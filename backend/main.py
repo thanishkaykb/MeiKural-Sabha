@@ -147,7 +147,10 @@ def ensure_ready():
 @asynccontextmanager
 async def lifespan(_app):
     if not config_error():
-        ensure_ready()
+        try:
+            ensure_ready()
+        except Exception as e:  # don't kill the whole server at start-up; each request retries and reports the reason
+            print(f"WARNING: start-up database setup failed ({type(e).__name__}: {e}); will retry per request.", flush=True)
         if hrm_config.scheduler_enabled():
             hrm_reminders.start_scheduler()  # WhatsApp/SMS reminders (serverless hosts use /api/hrm/cron/reminders)
     yield
@@ -155,6 +158,19 @@ async def lifespan(_app):
 
 app = FastAPI(title="Sabha Pramaan API", version="3.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json")
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    """Unexpected server errors come back as JSON with a short reason (never secrets or a stack trace), so the
+    page can show what went wrong instead of a bare "Something went wrong" and the Vercel log names the cause."""
+    import traceback
+    traceback.print_exception(exc)
+    reason = f"{type(exc).__name__}"
+    if isinstance(exc, getattr(db, "PG_ERRORS", ())):
+        reason += " (database)"
+    return JSONResponse({"detail": f"Server error: {reason}. Please try again in a minute."}, status_code=500,
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.middleware("http")

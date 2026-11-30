@@ -34,7 +34,8 @@ async function api(path, o = {}) {
   if (!r.ok) {
     if (r.status === 401 && ME && !path.startsWith("/api/auth/")) { ME = null; go("login"); }
     let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => String(x.msg || "").replace(/^Value error, /, "")).join(" ");
-    const e = new Error(m || t("err_generic")); e.status = r.status; throw e;
+    // No reason from our API (e.g. the hosting platform's own error page): show the status code so it can be traced.
+    const e = new Error(m || (t("err_generic") + " (HTTP " + r.status + (r.headers.get("x-vercel-error") ? ", " + r.headers.get("x-vercel-error") : "") + ")")); e.status = r.status; throw e;
   }
   return d;
 }
