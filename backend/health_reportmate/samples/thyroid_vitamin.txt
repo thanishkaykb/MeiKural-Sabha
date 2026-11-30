@@ -1,0 +1,7 @@
+Patient Name: Smt. Kamala   Age/Sex: 71/F   Date: 05/09/2026
+TSH                    6.8     uIU/mL      0.4 - 4.0
+Vitamin B12            168     pg/mL       200 - 900
+Vitamin D (25-OH)      18.0    ng/mL       30 - 100
+Serum Calcium          8.9     mg/dL       8.5 - 10.5
+Haemoglobin            10.9    g/dL        12.0 - 15.5
+Serum Sodium           131     mmol/L      135 - 145

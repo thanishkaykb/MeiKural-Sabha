@@ -92,19 +92,20 @@ const ROUTES = {
   records: { render: pgRecords, nav: "n_records", icon: "doc" }, works: { render: pgWorks, nav: "n_works", icon: "build" },
   grievance: { render: pgGrievance, nav: "n_grievance", icon: "chat" }, health: { render: pgHealth, nav: "n_health", icon: "heart" },
   women: { render: pgWomen, nav: "n_women", icon: "women" },
+  hrm: { citizen: true, href: "/health", render: (v) => { location.assign("/health"); }, nav: "n_hrm", icon: "pulse" },
   desk: { official: true, render: pgDesk, nav: "n_desk", icon: "desk" }, calls: { official: true, render: pgCalls, nav: "n_calls", icon: "phone" },
   admin: { admin: true, render: pgAdmin, nav: "n_admin", icon: "shield" }, app: { pub: true, render: pgApp, nav: "n_app", icon: "phone2" },
 };
-const NAV_IN = ["home", "panchayat", "meetings", "checkin", "records", "works", "grievance", "health", "women", "desk", "calls", "admin", "app"];
+const NAV_IN = ["home", "panchayat", "meetings", "checkin", "records", "works", "grievance", "health", "hrm", "women", "desk", "calls", "admin", "app"];
 const NAV_OUT = ["login", "checkin", "panchayat", "app"];
-const ICONS = { home: '<path d="M3 11 12 4l9 7v9H3z"/>', home2: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>', build: '<path d="M2 20h20M5 20V8l7-4 7 4v12"/><path d="M9 20v-5h6v5"/>', chat: '<path d="M4 5h16v11H8l-4 4z"/>', heart: '<path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z"/>', women: '<circle cx="12" cy="8" r="4"/><path d="M12 12v9M9 18h6"/>', desk: '<path d="M3 7h18v10H3z"/><path d="M7 21h10M12 17v4"/>', phone: '<path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', phone2: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', login: '<path d="M15 3h4v18h-4M10 17l5-5-5-5M15 12H3"/>' };
+const ICONS = { home: '<path d="M3 11 12 4l9 7v9H3z"/>', home2: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>', build: '<path d="M2 20h20M5 20V8l7-4 7 4v12"/><path d="M9 20v-5h6v5"/>', chat: '<path d="M4 5h16v11H8l-4 4z"/>', heart: '<path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z"/>', women: '<circle cx="12" cy="8" r="4"/><path d="M12 12v9M9 18h6"/>', desk: '<path d="M3 7h18v10H3z"/><path d="M7 21h10M12 17v4"/>', phone: '<path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', phone2: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', login: '<path d="M15 3h4v18h-4M10 17l5-5-5-5M15 12H3"/>', pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>' };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
-function allowed(n) { const r = ROUTES[n]; if (!r) return false; if (r.pub) return true; if (!ME) return false; if (r.admin) return ME.role === "admin"; if (r.official) return ME.role !== "citizen"; return true; }
+function allowed(n) { const r = ROUTES[n]; if (!r) return false; if (r.pub) return true; if (!ME) return false; if (r.admin) return ME.role === "admin"; if (r.official) return ME.role !== "citizen"; if (r.citizen) return ME.role === "citizen"; return true; }
 function go(n) { if (location.hash !== "#" + n) location.hash = n; else render(); }
 function current() { const h = location.hash.replace(/^#/, ""); return ROUTES[h] ? h : (ME ? "home" : "login"); }
 function buildNav() {
   const list = (ME ? NAV_IN : NAV_OUT).filter(allowed);
-  $("#navList").innerHTML = list.map(n => `<li><a href="#${n}" data-r="${n}">${esc(t(ROUTES[n].nav || "n_login"))}</a></li>`).join("");
+  $("#navList").innerHTML = list.map(n => `<li><a href="${ROUTES[n].href || "#" + n}" data-r="${n}">${esc(t(ROUTES[n].nav || "n_login"))}</a></li>`).join("");
   const mob = ME ? ["home", "meetings", "checkin", "grievance", "panchayat"] : ["login", "checkin", "panchayat", "app"];
   $("#bnav").innerHTML = mob.map(n => `<a href="#${n}" data-r="${n}">${ic(ROUTES[n].icon || "login")}<span>${esc(t(ROUTES[n].nav || "n_login"))}</span></a>`).join("");
   $("#userBox").hidden = !ME;
@@ -198,7 +199,7 @@ async function pgHome(v) {
        ${g.governance ? `<div class="gov"><span>${t("theme7")}</span><b>${num(g.governance[0])}</b></div>` : ""}<span class="more">${t("see_pai")} →</span></a></div></section>
    <section class="band"><div class="wrap"><div class="kpis">${kpi(d.my_open_grievances, t("my_open_grievances"))}${kpi(d.camps_upcoming, t("camps_upcoming"))}${kpi(d.works, t("works_tracked"))}${off ? kpi(d.open_grievances, t("open_grievances_gp")) + kpi(d.pending_calls, t("pending_calls")) : ""}</div>
      <div class="g2"><div class="card notice-card"><h3>${t("next_meeting")}</h3>${n ? `<div class="date">${esc(fDT(n.starts_at))}</div>${n.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<p><b>${esc(n.title)}</b><br>${esc(n.venue)}${n.ward ? " · " + t("ward") + " " + esc(n.ward) : ""}</p>${n.agenda_items.length ? `<p class="hint">${n.agenda_items.map(esc).join(" · ")}</p>` : ""}<a class="btn o sm" href="#meetings">${t("details")}</a>` : empty(t("no_meeting"))}</div>
-     <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health", "women", "app"].concat(off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="#${r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div></div></section>`;
+     <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health"].concat(off ? [] : ["hrm"], ["women", "app"], off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div></div></section>`;
 }
 
 // ------------------------------------------------------------------ panchayat & PAI
@@ -484,7 +485,7 @@ async function pgHealth(v, alive) {
   if (!ME.gp) { v.innerHTML = needGp(); return; }
   const d = await api("/api/camps"); if (!alive()) return;
   const off = ME.role !== "citizen", list = d.camps.filter(c => c.when === CAMPTAB).sort((a, b) => CAMPTAB === "past" ? b.starts_at - a.starts_at : a.starts_at - b.starts_at);
-  v.innerHTML = page(t("n_health"), t("health_sub"), `<div class="tabs inline">${["today", "upcoming", "past"].map(x => `<button data-w="${x}" aria-selected="${CAMPTAB === x}">${t("camp_" + x)} (${d.camps.filter(c => c.when === x).length})</button>`).join("")}</div>
+  v.innerHTML = page(t("n_health"), t("health_sub"), `${off ? "" : `<div class="card mb hrm-card"><h3>${ic("pulse")} ${esc(t("n_hrm"))}</h3><p>${esc(t("hrm_desc"))}</p><a class="btn p sm" href="/health">${esc(t("hrm_open"))}</a></div>`}<div class="tabs inline">${["today", "upcoming", "past"].map(x => `<button data-w="${x}" aria-selected="${CAMPTAB === x}">${t("camp_" + x)} (${d.camps.filter(c => c.when === x).length})</button>`).join("")}</div>
     ${off ? `<details class="card mb mt"><summary><b>${t("add_camp")}</b></summary><form id="cf" class="mt"><div class="g2"><div><label for="c_t">${t("camp_name")}</label><input id="c_t" maxlength="120"></div><div><label for="c_y">${t("camp_type")}</label><select id="c_y">${d.types.map(x => `<option>${esc(x)}</option>`).join("")}</select></div></div>
       <div class="g2"><div><label for="c_o">${t("organiser")}</label><input id="c_o" maxlength="120" placeholder="${esc(t("organiser_ph"))}"></div><div><label for="c_v">${t("venue")}</label><input id="c_v" maxlength="160"></div></div>
       <div class="g3"><div><label for="c_s">${t("starts")}</label><input id="c_s" type="datetime-local"></div><div><label for="c_d">${t("duration_min")}</label><input id="c_d" inputmode="numeric" value="240"></div><div><label for="c_c">${t("capacity")}</label><input id="c_c" inputmode="numeric"></div></div>

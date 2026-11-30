@@ -1,0 +1,890 @@
+0001	Reports
+0002	Add report
+0003	Trends
+0004	Ask
+0005	Care
+0006	Family
+0007	Privacy
+0008	Sign out
+0009	Me
+0010	Everyone
+0011	Hello, {0}
+0012	Open on phone
+0013	Offline mode
+0014	Install app
+0015	Loading…
+0016	Language
+0017	Listen
+0018	Normal
+0019	Worth noting
+0020	See a doctor soon
+0021	Urgent
+0022	Low
+0023	High
+0024	Normal range
+0025	normal range
+0026	Book
+0027	Remind me
+0028	Close
+0029	Cancel
+0030	Delete
+0031	Save
+0032	Remove
+0033	Done
+0034	Cancelled
+0035	Sent
+0036	Failed
+0037	Missed
+0038	OK
+0039	Reminder
+0040	Next
+0041	Medical reports, explained at home
+0042	Understand every report in the language you think in.
+0043	Sign in
+0044	Create account
+0045	Your name
+0046	Age
+0047	Gender
+0048	Prefer not to say
+0049	Male
+0050	Female
+0051	Not set
+0052	Email
+0053	Password
+0054	Preferred language
+0055	I agree that my reports are stored encrypted on this computer, and that only name-removed, simplified text is sent for translation or voice. I can export or delete everything at any time.
+0056	Keep me signed in on this device
+0057	Signing in…
+0058	Creating…
+0059	My reports
+0060	Family reports
+0061	{0}'s reports
+0062	Doctor visit summary
+0063	Open a report to read it in simple words. Change the language at the top right anytime.
+0064	Install on iPhone: tap Share, then “Add to Home Screen”.
+0065	No reports here yet
+0066	Add a blood test, scan or X-ray report. You can paste the text or upload the PDF from the lab.
+0067	Add a report
+0068	Load a demo family
+0069	Adding demo reports…
+0070	Demo family added with 6 reports.
+0071	All reports
+0072	A few lines couldn't be translated this time and are shown in English. Open the report again to retry.
+0073	Please act on this
+0074	Doctor's conclusion
+0075	Everything in the report
+0076	Your results, line by line
+0077	What you can do
+0078	Suggestions
+0079	Who to show this to
+0080	Your family doctor at the next routine visit.
+0081	These are general suggestions, not a diagnosis or prescription.
+0082	Remind me to repeat these tests
+0083	Values outside the normal range are usually re-checked after a few weeks or months. Your doctor decides the exact timing.
+0084	around {0}
+0085	reminder set for {0}
+0086	WhatsApp reminder set for {0}
+0087	Saving…
+0088	Ask about this report
+0089	Delete report
+0090	See the original report and what gets shared
+0091	Delete this report permanently?
+0092	Report deleted.
+0093	Before any text leaves this computer (for translation, voice or AI chat), {0} personal detail is removed. This is exactly what an outside service could see:
+0094	Before any text leaves this computer (for translation, voice or AI chat), {0} personal details are removed. This is exactly what an outside service could see:
+0095	Original, stored encrypted on this computer:
+0096	Up from {0} on {1}: {2}
+0097	Down from {0} on {1}: {2}
+0098	Same as {0} on {1}: {2}
+0099	no change
+0100	still normal
+0101	moving the right way
+0102	moving away from normal
+0103	Upload the PDF from the lab, or copy the report text and paste it below. The report is analysed on this computer and stored encrypted.
+0104	Whose report is this?
+0105	Report date
+0106	Leave empty to read it from the report
+0107	Name (optional)
+0108	e.g. Blood test, Chest X-ray
+0109	Upload PDF, photo or text file
+0110	Take a photo
+0111	Photos are read by Google Gemini. A photo can show the patient's name, so it reaches Google as is. To avoid that, upload the lab's PDF or paste the text instead.
+0112	Offline mode is on: photos can only be read if Tesseract OCR is installed on this computer.
+0113	Reading photos needs a free Gemini key: run <strong>set_gemini_key.bat</strong> in the ReportMate folder, then restart the app.
+0114	…or paste the report text
+0115	Explain this report
+0116	Try a sample:
+0117	Choose…
+0118	Reading the photo…
+0119	Reading your report…
+0120	No test results to compare yet
+0121	Add blood test reports for {0}. With two or more, you'll see how each value is changing.
+0122	yourself
+0123	How my results are changing
+0124	How {0}'s results are changing
+0125	The green band is the normal range. Pick a test to see it in detail.
+0126	Only one {0} result so far. Add another report to see the change.
+0127	{0} went {1} by {2}% between {3} and {4}, and {5}.
+0128	up
+0129	down
+0130	nowhere
+0131	is now in the normal range
+0132	is still low
+0133	is still high
+0134	Ask about my reports
+0135	Ask about {0}'s reports
+0136	Type or tap the mic and speak in your language.
+0137	Report
+0138	Read answers aloud
+0139	Is this report serious?
+0140	What should I eat?
+0141	Which doctor should I see?
+0142	Is my sugar improving?
+0143	What does fatty liver mean?
+0144	No reports yet
+0145	Ask anything about this report…
+0146	Hello! I've read this report. Ask me what any word or value means, what to eat, or which doctor to see.
+0147	AI answer
+0148	From your report
+0149	Keep reports for parents, children and your partner in one place. Age and gender help pick the right normal ranges.
+0150	{0} yrs
+0151	{0} report
+0152	{0} reports
+0153	View reports
+0154	Add a family member
+0155	Name
+0156	Relation
+0157	Add member
+0158	Remove this member and all their reports?
+0159	Member removed.
+0160	Member added.
+0161	Self
+0162	Mother
+0163	Father
+0164	Wife
+0165	Husband
+0166	Son
+0167	Daughter
+0168	Grandmother
+0169	Grandfather
+0170	Sister
+0171	Brother
+0172	Other
+0173	Book an appointment
+0174	Print or save as PDF
+0175	prepared {0}
+0176	Compiled by ReportMate from the patient's own lab and imaging reports. Values are as printed by the lab; please verify against the originals.
+0177	Needs prompt attention
+0178	Lab results, most concerning first
+0179	Test
+0180	Latest
+0181	Previous
+0182	Ref. range
+0183	Status
+0184	Imaging
+0185	No abnormality reported
+0186	Questions to ask
+0187	My {0} is {1} {2}. What should I do about it, and when should I test again?
+0188	What does my {0} result mean, and do I need any follow-up?
+0189	Do I need to change any of my current medicines?
+0190	Suggested specialists:
+0191	Your health reports stay on this computer. Here's how they are protected and what you control.
+0192	Nothing leaves this computer. Reports are explained with the built-in translations, and voice uses only your browser's own voices. Turn off to also use online translation and online voice.
+0193	How your data is protected
+0194	Encrypted at rest
+0195	Every report and its explanation is encrypted (Fernet / AES) before it is saved in the local database.
+0196	Names removed first
+0197	Names, phone numbers, Aadhaar numbers, patient IDs and addresses are stripped before any text goes to a translation or AI service. Open any report to see exactly what is shared.
+0198	Analysed on this computer
+0199	Reading values, ranges and scan findings happens locally. An AI model ({0}) is used for chat answers, with names removed.
+0200	Reading values, ranges and scan findings happens locally. No AI model is connected, so chat answers are built locally.
+0201	Protected sign-in
+0202	Passwords are salted and hashed. Sessions expire after 12 hours and end when you close the tab. Repeated wrong passwords are blocked.
+0203	Your data
+0204	Download all my data
+0205	Delete my account and all reports
+0206	Recent activity
+0207	No activity yet
+0208	Offline mode on. Nothing leaves this computer.
+0209	Offline mode off. Online translation and online voice are available.
+0210	This permanently deletes your account, family members and every report. Type DELETE to confirm.
+0211	Account deleted.
+0212	signup
+0213	login
+0214	report added
+0215	report viewed
+0216	report deleted
+0217	member added
+0218	member deleted
+0219	chat
+0220	data exported
+0221	summary viewed
+0222	appointment added
+0223	reminder added
+0224	phone saved
+0225	phone removed
+0226	offline mode on
+0227	offline mode off
+0228	test message
+0229	whatsapp sent
+0230	sms sent
+0231	Appointments & reminders
+0232	Keep track of doctor visits and get reminders for visits, medicines and repeat tests.
+0233	Keep track of doctor visits and get reminders for visits, medicines and repeat tests on WhatsApp.
+0234	Add reminder
+0235	Upcoming appointments
+0236	No upcoming visits. Book one from here, or tap <strong>Book</strong> next to a specialist on any report.
+0237	Reminders
+0238	No reminders set. Add medicine times, repeat tests, or anything else.
+0239	Recently sent ({0})
+0240	Past and cancelled visits ({0})
+0241	WhatsApp & SMS
+0242	Offline mode is on, so no WhatsApp or SMS messages are sent. Reminders still appear on screen.
+0243	Add the number each reminder should go to. Each person must <strong>join once from their own WhatsApp</strong> (Twilio's test service), and again every 3 days:
+0244	Add the number each reminder should go to.
+0245	Open WhatsApp to join
+0246	or send <code>join {0}</code> to {1}
+0247	Send test
+0248	Numbers are stored encrypted on this computer. Messages say only what the reminder is for and when, never test results.
+0249	Numbers are stored encrypted on this computer. Messages say only what the reminder is for and when, never test results. SMS to Indian numbers may arrive from a random short number (India's DLT rules).
+0250	<strong>WhatsApp reminders aren't set up yet.</strong> Run <strong>set_messaging.bat</strong> in the ReportMate folder (free Twilio account, about 5 minutes), then restart the app.
+0251	Until then, reminders pop up on screen while ReportMate is open, and <strong>Add to calendar</strong> on any appointment puts alarms in your phone's calendar.
+0252	Add to calendar
+0253	Directions
+0254	Call
+0255	Share on WhatsApp
+0256	Mark done
+0257	Open the downloaded file to add it to your calendar with alarms.
+0258	Cancel this appointment and its reminders?
+0259	Marked as done.
+0260	Appointment cancelled.
+0261	Delete this appointment?
+0262	Sending…
+0263	Sent. Check the phone.
+0264	Number saved.
+0265	Number removed.
+0266	Test sent. Check WhatsApp.
+0267	Appointment
+0268	Medicine
+0269	Repeat test
+0270	On screen
+0271	WhatsApp
+0272	SMS
+0273	Once
+0274	Every day
+0275	Every week
+0276	Every month
+0277	Send now
+0278	Send reminder by
+0279	WhatsApp/SMS need a one-time setup: run set_messaging.bat.
+0280	For
+0281	Specialty
+0282	Find a doctor near me
+0283	opens Google Maps; book there by phone or the hospital's site, then save the details here
+0284	Doctor's name
+0285	Hospital or clinic
+0286	Date
+0287	Time
+0288	Clinic phone (optional)
+0289	Note (optional)
+0290	Dr. …
+0291	e.g. Ask about thyroid results
+0292	Take along: the <strong>doctor visit summary</strong> ({0} report) opens from the appointment card.
+0293	Take along: the <strong>doctor visit summary</strong> ({0} reports) opens from the appointment card.
+0294	Remind
+0295	1 day before
+0296	2 hours before
+0297	Save appointment
+0298	Saved with {0} reminder ({1}).
+0299	Saved with {0} reminders ({1}).
+0300	Appointment saved.
+0301	Type
+0302	Medicine (as your doctor prescribed)
+0303	Which test
+0304	What to remind about
+0305	e.g. thyroid tablet
+0306	e.g. HbA1c
+0307	e.g. Collect X-ray report
+0308	Repeat
+0309	Save reminder
+0310	Reminder set for {0}.
+0311	ReportMate is installed. Open it from your home screen.
+0312	Use ReportMate as an app on your phone. Your reports stay on this computer; the phone connects to it.
+0313	Scan with your phone camera
+0314	Open the link in Chrome (Android) or Safari (iPhone).
+0315	Sign in with the same account.
+0316	Android: tap <strong>Install app</strong> at the top, or menu ⋮ → Install app. iPhone: Share → Add to Home Screen.
+0317	This is a Wi-Fi link without HTTPS. The app opens, but phones block voice typing and installing on plain HTTP. Close this and run <strong>run_mobile.bat</strong> after installing cloudflared (<code>winget install --id Cloudflare.cloudflared</code>) for a secure link.
+0318	Phone mode isn't running
+0319	Stop this server (Ctrl + C) and start it with <strong>run_mobile.bat</strong> instead. It creates a secure link and a QR code for your phone.
+0320	Can't reach your ReportMate server
+0321	You're offline
+0322	For your privacy, reports are never stored on this phone. Connect to the internet to see them.
+0323	Try again
+0324	{0} If you're on your phone, check the laptop is still running run_mobile.bat.
+0325	Can't reach the ReportMate server. Check that 'python app.py' is still running.
+0326	Your session has ended. Please sign in again.
+0327	Something went wrong.
+0328	Voice typing works in Chrome or Edge. Please type your question instead.
+0329	Allow microphone access in the browser to use voice.
+0330	Didn't catch that. Try again.
+0331	Account not found. Please sign in again.
+0332	An account with this email already exists. Sign in instead.
+0333	Appointment not found.
+0334	Choose a family member first.
+0335	Choose the appointment date and time.
+0336	Choose the date and time.
+0337	Choose who the appointment is for.
+0338	Choose who the reminder is for.
+0339	Choose whose report this is.
+0340	Email or password is incorrect.
+0341	Enter a 10-digit Indian mobile number, or a full number starting with +.
+0342	Enter the doctor's name or choose a specialty.
+0343	Enter the family member's name.
+0344	Enter your name and a valid email.
+0345	In-app reminders appear on screen at their time. Choose WhatsApp or SMS to send a message.
+0346	Member not found.
+0347	Not found
+0348	Offline mode is on, so no messages are sent. Turn it off in Privacy first.
+0349	Offline mode is on, so server voice is disabled. Your browser voice will be used if available.
+0350	Paste the report text or upload a PDF.
+0351	Please agree to the privacy terms to continue.
+0352	Reminder not found.
+0353	Report not found.
+0354	That time has already passed. Choose a future date and time.
+0355	That time has already passed. Choose a future time.
+0356	Too many wrong attempts. Try again in 10 minutes.
+0357	Type or say a question.
+0358	Unknown language.
+0359	Unknown reminder type.
+0360	Unknown status.
+0361	Use a password with at least 8 characters.
+0362	WhatsApp/SMS isn't set up yet. Run set_messaging.bat, or choose 'In the app'.
+0363	Your own profile can't be removed. Delete your account from Privacy instead.
+0364	Enter the medicine name.
+0365	Enter which test to repeat.
+0366	Enter what to remind about.
+0367	This PDF is a scanned image with no text inside. Take a clear photo of each page and upload the photo instead.
+0368	Couldn't find readable text in this photo. Take it in good light, straight on, with the whole page in view.
+0369	Offline mode is on, so photos can only be read with Tesseract OCR installed. Paste the text or upload the lab's PDF instead.
+0370	Photo reading isn't set up yet. Run set_gemini_key.bat in the ReportMate folder (takes 2 minutes), then restart the app. Meanwhile you can paste the text or upload the lab's PDF.
+0371	I couldn't find lab values or scan findings in this text. Check that the full report was pasted.
+0372	Offline mode is on, so no messages are sent. Turn it off in Privacy to use WhatsApp/SMS.
+0373	WhatsApp/SMS isn't set up. Run set_messaging.bat in the ReportMate folder.
+0374	No valid phone number for this person. Add one on the Care page or in Family.
+0375	Couldn't reach Twilio. Check the laptop's internet connection.
+0376	This number hasn't joined the WhatsApp sandbox yet (or joined over 3 days ago). From that phone, send the join message shown on the Care page, then try again.
+0377	WhatsApp only allows these messages within 24 hours of the person last messaging the sandbox. From that phone, send any message (e.g. 'hi') to the sandbox number, then try again.
+0378	Twilio trial accounts can only text verified numbers. Verify this number in the Twilio console, or use WhatsApp.
+0379	This phone number isn't valid. Use a 10-digit Indian mobile number.
+0380	This number can't receive SMS. Use WhatsApp instead.
+0381	Twilio rejected the Account SID or Auth Token. Run set_messaging.bat again.
+0382	Not shown in time: the app wasn't open.
+0383	Your report looks normal overall.
+0384	Mostly fine. A few things are worth mentioning at your next doctor visit.
+0385	Some results need a doctor's review soon.
+0386	Important: some results may need urgent medical attention. Please contact your doctor today.
+0387	Ultrasound
+0388	CT scan
+0389	MRI
+0390	X-ray
+0391	Mammogram
+0392	Echo / ECG
+0393	Blood test
+0394	{0}: looks normal.
+0395	This part looks normal.
+0396	Good news: no sign of {0}.
+0397	Possible {0} (not certain)
+0398	The doctor may order more tests to confirm.
+0399	{0} is at a level that needs prompt medical attention ({1}).
+0400	{0} was reported.
+0401	mild
+0402	moderate
+0403	severe
+0404	on the right side
+0405	on the left side
+0406	on both sides
+0407	liver
+0408	spleen
+0409	kidney
+0410	kidneys
+0411	right kidney
+0412	left kidney
+0413	gallbladder
+0414	gall bladder
+0415	pancreas
+0416	urinary bladder
+0417	bladder
+0418	uterus
+0419	ovaries
+0420	prostate
+0421	heart
+0422	lungs
+0423	right lung
+0424	left lung
+0425	spine
+0426	bones
+0427	bile duct
+0428	aorta
+0429	thyroid
+0430	stomach
+0431	bowel
+0432	lymph nodes
+0433	Contact your doctor or visit the hospital today with this report.
+0434	Book a doctor appointment in the next few days and carry this report.
+0435	Mention these results at your next routine check-up.
+0436	Keep up your healthy habits and repeat routine tests as your doctor advises.
+0437	Avoid alcohol completely
+0438	Reduce sugar, sweets and fried food
+0439	Aim for 30–45 minutes of brisk walking daily
+0440	Lose 5–10% of body weight if overweight
+0441	Drink 2.5–3 litres of water a day unless your doctor limits fluids
+0442	Reduce salt and packaged food
+0443	Eat smaller, low-fat meals
+0444	Seek care if you get severe pain in the upper right tummy, fever or yellow eyes
+0445	Take the full course of any antibiotics your doctor prescribes
+0446	Rest, drink warm fluids, and seek care quickly if breathing becomes difficult
+0447	Check your blood pressure regularly
+0448	Your doctor may advise an ECG or echo test
+0449	Limit salt in food
+0450	Keep a good posture and avoid lifting heavy weights
+0451	Gentle back-strengthening exercises (ask a physiotherapist)
+0452	{0} is {1} (normal is below {2}).
+0453	{0} is {1} (normal is {2} to {3}).
+0454	{0} is {1} (normal is above {2}).
+0455	It measures {0}.
+0456	Your value is normal.
+0457	Your value is much lower than normal — please contact a doctor today.
+0458	Your value is much higher than normal — please contact a doctor today.
+0459	Your value is clearly lower than normal; show this to your doctor soon.
+0460	Your value is clearly higher than normal; show this to your doctor soon.
+0461	Your value is slightly lower than normal.
+0462	Your value is slightly higher than normal.
+0463	Liver measures {0} cm, which is enlarged (normal usually under 15 cm; above 20 cm is enlarged).
+0464	Liver measures {0} cm, a little above the usual size (under 15 cm).
+0465	Liver size {0} cm is normal.
+0466	Bile duct is {0} mm wide — wider than normal (6 mm or more needs further checking).
+0467	Bile duct width {0} mm is normal.
+0468	Gallbladder wall is {0} mm thick — thicker than normal (under 3 mm), which can happen with inflammation.
+0469	Gallbladder wall {0} mm is normal.
+0470	Spleen measures {0} cm — larger than usual (about 12–13 cm).
+0471	Spleen size {0} cm is normal.
+0472	Right kidney is {0} cm — outside the usual adult length of 9–12 cm.
+0473	Right kidney size {0} cm is normal (9–12 cm).
+0474	Left kidney is {0} cm — outside the usual adult length of 9–12 cm.
+0475	Left kidney size {0} cm is normal (9–12 cm).
+0476	The two kidneys differ in length by more than 2 cm; your doctor may want to check this.
+0477	{0} (urgent)
+0478	{0} (oncology)
+0479	{0} (low)
+0480	{0} (high)
+0481	{0} (normal)
+0482	General physician
+0483	Diabetologist
+0484	Endocrinologist
+0485	Nephrologist
+0486	Neurologist
+0487	ENT specialist
+0488	Dermatologist
+0489	Paediatrician
+0490	Ophthalmologist
+0491	Psychiatrist
+0492	Dentist
+0493	This is general information, not a diagnosis. Please confirm with your doctor.
+0494	Please open or upload a report first, then ask me about it. You can type or use the mic.
+0495	Hello! Ask me anything about this report, for example: 'Is my sugar okay?', 'What should I eat?', or 'Which doctor should I see?'
+0496	{0} went up from {1} ({2}) to {3} ({4}).
+0497	{0} went down from {1} ({2}) to {3} ({4}).
+0498	{0} stayed the same from {1} ({2}) to {3} ({4}).
+0499	It is now back in the normal range — good progress!
+0500	It is still {0}.
+0501	low
+0502	high
+0503	See the Trends tab for the full graph.
+0504	I need at least two reports of the same test to compare. Upload an older report to see the trend.
+0505	This report does not include {0}.
+0506	Tips: {0}.
+0507	'{0}' means {1}.
+0508	Usually seen by: {0}.
+0509	Here is what can help: {0}.
+0510	You can show this report to: {0}.
+0511	Your report looks normal; a routine visit to your family doctor is enough.
+0512	Urgent points: {0}
+0513	Values outside normal: {0}.
+0514	Main findings: {0}.
+0515	I can explain values (e.g. 'what is HbA1c?'), findings (e.g. 'what is fatty liver?'), food tips, which doctor to see, or how your results changed over time.
+0516	ReportMate reminder:
+0517	ReportMate reminder: {0} appointment with {1} is {2}{3}. Please carry the reports and the doctor visit summary.
+0518	ReportMate reminder: time to take {0}{1}.
+0519	ReportMate reminder: it's time to repeat the {0} test{1}. Ask your doctor if you're unsure whether it's needed.
+0520	ReportMate reminder: {0}{1}.
+0521	your
+0522	{0}'s
+0523	the doctor
+0524	(for {0})
+0525	today at {0}
+0526	tomorrow at {0}
+0527	on {0} at {1}
+0528	Mon
+0529	Tue
+0530	Wed
+0531	Thu
+0532	Fri
+0533	Sat
+0534	Sun
+0535	Jan
+0536	Feb
+0537	Mar
+0538	Apr
+0539	May
+0540	Jun
+0541	Jul
+0542	Aug
+0543	Sep
+0544	Oct
+0545	Nov
+0546	Dec
+0547	HbA1c (3-month sugar)
+0548	your average blood sugar over the last 2–3 months
+0549	Diabetologist / Physician
+0550	Cut down sugar, sweets, sweet drinks and white rice/maida
+0551	Walk 30 minutes daily
+0552	Ask your doctor about diabetes testing and follow-up
+0553	Fasting blood sugar
+0554	the sugar in your blood after not eating overnight
+0555	Eat regular meals; do not skip breakfast
+0556	If you feel shaky or sweaty, take something sweet and inform your doctor
+0557	Reduce sugar and refined carbs (white rice, maida, sweets)
+0558	Increase vegetables, whole grains and daily walking
+0559	Sugar after food (PP)
+0560	the sugar in your blood about 2 hours after a meal
+0561	Eat smaller meals with more fibre
+0562	Take a 10–15 minute walk after meals
+0563	Random blood sugar
+0564	the sugar in your blood at any time of the day
+0565	Physician
+0566	Reduce sugar and refined carbs
+0567	Get a fasting sugar / HbA1c test
+0568	Haemoglobin
+0569	the protein in red blood cells that carries oxygen
+0570	Eat iron-rich food: greens (spinach, drumstick leaves), dates, jaggery, pulses, ragi, eggs/meat if you eat them
+0571	Have vitamin C (lemon, amla, guava) with meals to absorb iron
+0572	Avoid tea/coffee right after meals
+0573	Ask your doctor whether you need iron tablets
+0574	Drink enough water
+0575	Tell your doctor if you smoke or live at high altitude
+0576	Red blood cells (RBC)
+0577	the number of oxygen-carrying red cells
+0578	Eat iron, B12 and folate-rich food
+0579	White blood cells (WBC)
+0580	the cells that fight infection
+0581	Avoid crowded places if you feel unwell
+0582	Your doctor may repeat the test
+0583	High WBC often means your body is fighting an infection
+0584	Tell your doctor about any fever or pain
+0585	Platelets
+0586	tiny cells that help blood to clot
+0587	Avoid painkillers like aspirin/ibuprofen unless your doctor says so
+0588	Watch for unusual bruising or bleeding
+0589	In fever season, ask your doctor about dengue testing
+0590	Stay hydrated; your doctor may repeat the test
+0591	ESR
+0592	a general marker of inflammation in the body
+0593	A raised ESR is non-specific; your doctor will look for the cause
+0594	HDL (good cholesterol)
+0595	the 'good' cholesterol that protects the heart
+0596	Physician / Cardiologist
+0597	Exercise regularly — it raises good cholesterol
+0598	Use healthy fats: nuts, seeds, small amounts of oil
+0599	Stop smoking
+0600	LDL (bad cholesterol)
+0601	the 'bad' cholesterol that can block blood vessels
+0602	Reduce fried food, ghee/vanaspati, bakery items and red meat
+0603	Add oats, fruits, vegetables and pulses
+0604	Walk at least 30 minutes a day
+0605	VLDL
+0606	a type of fat-carrying particle
+0607	Reduce sugar and fried food
+0608	Triglycerides
+0609	a type of fat in your blood, raised by sugar, alcohol and fried food
+0610	Cut sugar, sweets and alcohol
+0611	Reduce fried and refined food
+0612	Exercise regularly
+0613	Total cholesterol
+0614	the total amount of cholesterol (fat) in your blood
+0615	Reduce fried food, ghee and bakery items
+0616	Eat more fibre: oats, vegetables, fruits, pulses
+0617	Creatinine (kidney)
+0618	a waste product cleared by the kidneys, so it shows how well they work
+0619	Nephrologist / Physician
+0620	Drink enough water unless your doctor limits fluids
+0621	Avoid over-the-counter painkillers
+0622	Control BP and sugar
+0623	Urea
+0624	a waste product cleared by the kidneys
+0625	Avoid very high-protein diets unless advised
+0626	BUN
+0627	a kidney waste marker
+0628	Uric acid
+0629	a waste product; high levels can cause gout (joint pain)
+0630	Drink more water
+0631	Reduce red meat, organ meat, alcohol and sugary drinks
+0632	SGPT / ALT (liver)
+0633	a liver enzyme; high values mean the liver is irritated
+0634	Gastroenterologist / Physician
+0635	Avoid alcohol
+0636	Reduce oily food and sugar
+0637	Lose weight gradually if overweight
+0638	Don't take herbal/OTC medicines without advice
+0639	SGOT / AST (liver)
+0640	a liver/muscle enzyme
+0641	Reduce oily food
+0642	Total bilirubin
+0643	a yellow pigment; high levels cause jaundice (yellow eyes)
+0644	Gastroenterologist
+0645	Rest, drink water and avoid alcohol
+0646	See a doctor if eyes/urine turn yellow
+0647	Alkaline phosphatase
+0648	an enzyme from liver and bones
+0649	Your doctor will check liver and bone health
+0650	Albumin
+0651	a protein made by the liver that keeps fluid in blood vessels
+0652	Include protein: dal, paneer, eggs, milk, pulses
+0653	TSH (thyroid)
+0654	the hormone that controls your thyroid gland
+0655	Endocrinologist / Physician
+0656	Low TSH can mean an overactive thyroid; your doctor will check T3/T4
+0657	High TSH can mean an underactive thyroid (tiredness, weight gain)
+0658	Take thyroid tablets on an empty stomach if prescribed
+0659	Vitamin D
+0660	the vitamin that keeps bones and muscles strong
+0661	Get 15–20 minutes of morning sunlight on arms and face
+0662	Eat eggs, fish, fortified milk
+0663	Ask your doctor about vitamin D supplements
+0664	Stop extra supplements unless your doctor says
+0665	Vitamin B12
+0666	a vitamin needed for nerves and blood
+0667	Include milk, curd, paneer, eggs, fish
+0668	Vegetarians often need B12 supplements — ask your doctor
+0669	Sodium
+0670	a salt that controls water balance
+0671	Tell your doctor about vomiting, diarrhoea or water pills
+0672	Drink enough water; reduce very salty food
+0673	Potassium
+0674	a mineral important for heart rhythm and muscles
+0675	Eat bananas, coconut water, oranges (if kidneys are normal)
+0676	Avoid potassium supplements/salt substitutes unless advised
+0677	Calcium
+0678	a mineral for bones, nerves and muscles
+0679	Include milk, curd, ragi, sesame
+0680	Check vitamin D
+0681	Your doctor will check the cause
+0682	collapsed lung (air leak)
+0683	Air has leaked into the space around the lung, which can make the lung collapse.
+0684	Emergency doctor
+0685	fluid around the lungs
+0686	Fluid has collected between the lung and the chest wall. Doctors look for the cause, such as infection, heart or kidney problems.
+0687	Chest physician
+0688	lung infection patch
+0689	A part of the lung is filled with fluid or pus instead of air, often seen in pneumonia.
+0690	lung infection
+0691	An infection that inflames the air sacs of the lungs.
+0692	hazy area in the lung
+0693	A faint hazy patch in the lung. It can be due to infection, inflammation or other causes.
+0694	shadow on the scan
+0695	A whiter area on the X-ray/CT than expected. It needs to be matched with symptoms.
+0696	shadows on the scan
+0697	Whiter areas on the X-ray/CT than expected. They need to be matched with symptoms.
+0698	patchy change in the lung
+0699	An area where something (fluid, cells) has spread into the lung tissue.
+0700	partly deflated lung area
+0701	A small part of the lung is not fully expanded. Often mild and improves with breathing exercises.
+0702	enlarged heart
+0703	The heart looks bigger than normal on the image. A heart check-up (ECG/echo) is usually advised.
+0704	Cardiologist
+0705	damaged air sacs in lungs
+0706	The tiny air sacs of the lungs are damaged, often linked to smoking.
+0707	scarring
+0708	Some tissue has become scarred and stiff.
+0709	Specialist doctor
+0710	scarred
+0711	Some tissue shows scarring.
+0712	widened airways
+0713	Some air tubes in the lungs are permanently widened, which can trap mucus.
+0714	bottom corner of the lung
+0715	The lower corner of the lung on an X-ray; blunting can mean a little fluid.
+0716	centre of the lungs
+0717	The area where blood vessels and airways enter the lungs.
+0718	blood clot in the lung
+0719	A blood clot is blocking a blood vessel in the lung. This is an emergency.
+0720	small spot / lump
+0721	A small round spot. Most are harmless, but doctors may repeat the scan to check it does not grow.
+0722	lump / growth
+0723	An abnormal lump. Further tests are needed to know what it is.
+0724	Specialist doctor (oncology)
+0725	TB infection
+0726	Signs of tuberculosis, a treatable lung infection.
+0727	Signs of tuberculosis (Koch's), a treatable infection.
+0728	fat in the liver
+0729	Extra fat has built up in the liver. Diet, exercise and weight control usually help.
+0730	Physician / Gastroenterologist
+0731	enlarged liver
+0732	The liver is bigger than usual.
+0733	enlarged spleen
+0734	The spleen is bigger than usual; it can happen with infections or blood conditions.
+0735	scarred liver
+0736	Long-term liver damage with scarring.
+0737	Gastroenterologist / Hepatologist
+0738	gallstones
+0739	Stones in the gallbladder. Many cause no problems; pain after fatty food is a common sign.
+0740	General surgeon
+0741	stone
+0742	A hard stone has formed (for example in the kidney or gallbladder).
+0743	Urologist / Surgeon
+0744	stones
+0745	Hard stones have formed (for example in the kidney or gallbladder).
+0746	kidney stones
+0747	Stones in the kidney. Drinking more water often helps small ones.
+0748	Urologist
+0749	kidney stone
+0750	A stone in the kidney. Drinking more water often helps small ones.
+0751	swollen kidney (blocked urine)
+0752	The kidney is swollen because urine is not draining well, often due to a stone or blockage.
+0753	inflamed gallbladder
+0754	The gallbladder is swollen and irritated, often due to stones.
+0755	fluid in the tummy
+0756	Fluid has collected inside the abdomen.
+0757	Some loose fluid is seen inside the abdomen or pelvis.
+0758	fluid-filled sac
+0759	A small bag filled with fluid. Simple cysts are usually harmless.
+0760	fluid-filled sacs
+0761	Small bags filled with fluid. Simple cysts are usually harmless.
+0762	small growth on lining
+0763	A small growth from an inner lining. Most are harmless but may be watched.
+0764	fibroid (non-cancer lump in womb)
+0765	A common, usually non-cancerous muscle lump in the uterus.
+0766	Gynaecologist
+0767	larger womb
+0768	The uterus is a little larger than usual.
+0769	cyst in the ovary
+0770	A fluid-filled sac in the ovary. Many go away on their own.
+0771	many small cysts (PCOS pattern)
+0772	The ovary has many small follicles, a pattern seen in PCOS.
+0773	enlarged prostate
+0774	The prostate gland is bigger, common with age; it can affect urine flow.
+0775	inflamed appendix
+0776	The appendix is inflamed. This usually needs urgent care.
+0777	Emergency surgeon
+0778	blocked intestine
+0779	The intestine is blocked. This needs urgent care.
+0780	air leak in the abdomen
+0781	Air outside the bowel can mean a tear. This is an emergency.
+0782	bulging blood vessel
+0783	A blood vessel wall is ballooning out.
+0784	Vascular surgeon
+0785	blood clot
+0786	A blood clot has formed in a blood vessel.
+0787	Doctor (urgent)
+0788	pregnancy outside the womb
+0789	The pregnancy is outside the uterus. This is an emergency.
+0790	Emergency gynaecologist
+0791	bleeding
+0792	There is bleeding.
+0793	area damaged by blocked blood supply (stroke)
+0794	A part of tissue did not get enough blood (for the brain this is a stroke).
+0795	Neurologist (urgent)
+0796	reduced blood supply
+0797	A part of the body is not getting enough blood.
+0798	brain pushed to one side
+0799	Pressure is pushing the brain off-centre. This is an emergency.
+0800	Emergency neurosurgeon
+0801	broken bone
+0802	A bone has a break or crack.
+0803	Orthopaedic doctor
+0804	bulging spinal disc
+0805	A cushion between the spine bones is bulging slightly; common and often managed with exercise.
+0806	Orthopaedic / Spine specialist
+0807	slipped disc
+0808	The cushion between spine bones has pushed out and may press on a nerve.
+0809	Spine specialist
+0810	bone spurs
+0811	Small bony outgrowths from wear and tear with age.
+0812	wear-and-tear of the spine
+0813	Age-related wear of the spine bones and discs.
+0814	age-related wear and tear
+0815	Changes from normal ageing and use.
+0816	narrowing
+0817	A passage (blood vessel or spinal canal) is narrower than normal.
+0818	slightly weak bones
+0819	Bone density is lower than normal (before osteoporosis).
+0820	weak, thin bones
+0821	Bones have become thin and can break more easily.
+0822	Orthopaedic / Physician
+0823	area of bone loss
+0824	An area where bone has been eaten away; needs further tests.
+0825	Orthopaedic / Oncology
+0826	hardened area
+0827	A denser/harder area of bone or tissue.
+0828	swelling (fluid)
+0829	Extra fluid is causing swelling.
+0830	swollen lymph nodes
+0831	Glands that fight infection are enlarged; often due to infection.
+0832	calcium deposit
+0833	Small calcium deposits, often from old healed changes; usually harmless.
+0834	abnormal area
+0835	An area that looks different from normal tissue; the doctor will decide if more tests are needed.
+0836	possible cancer
+0837	Features that could mean cancer. Further tests (like a biopsy) are needed to confirm.
+0838	Oncologist
+0839	cancer spread
+0840	Signs that cancer may have spread.
+0841	growth / tumour
+0842	A new abnormal growth; it may be harmless or not.
+0843	not cancer
+0844	Not cancer.
+0845	thickened wall
+0846	The wall/lining is thicker than usual.
+0847	inflammation
+0848	Redness/swelling from the body's reaction to injury or infection.
+0849	darker area on ultrasound
+0850	An area that looks darker on ultrasound; its meaning depends on the organ.
+0851	brighter area on ultrasound
+0852	An area that looks brighter on ultrasound, e.g. fat, stone or calcium.
+0853	fluid-filled (black) area
+0854	Looks black on ultrasound, which means it contains fluid.
+0855	bright on ultrasound
+0856	Looks brighter on ultrasound.
+0857	brighter than normal
+0858	The organ looks brighter than usual on ultrasound (in the liver this often means fat).
+0859	Me ({0})
+0860	{0} — {1}
+0861	#{0} for {1}
+0862	{0} via {1}
+0863	app
+0864	{0} over time
+0865	Delete reminder
+0866	Main
+0867	Read this line aloud
+0868	Send
+0869	Speak your question
+0870	Your question
+0871	Whose reports
+0872	Ultrasound abdomen
+0873	Chest X-ray
+0874	Thyroid & vitamins
+0875	Use my location
+0876	Looking for doctors near you…
+0877	{0} km
+0878	{0} km away
+0879	Open in Google Maps
+0880	No matching clinics found on the map nearby. Try a wider distance or open Google Maps.
+0881	Your location is used only for this search. Nothing from your reports is sent.
+0882	Allow location access in the browser to find doctors near you.
+0883	Turn off offline mode in Privacy to search for doctors.
+0884	Couldn't load nearby places. Open Google Maps instead.
+0885	Distance
+0886	Hospital
+0887	Clinic
+0888	Doctor
+0889	Find doctors who match your report, then call or get directions.
+0890	Results come from OpenStreetMap, so some clinics may be missing. Check by phone before you go.

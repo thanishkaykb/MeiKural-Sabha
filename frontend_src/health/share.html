@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Shared health records – Sabha Pramaan</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f2ee,#121014);--card:light-dark(#fff,#211d23);--ink:light-dark(#1d1a1c,#f1ece8);--mute:light-dark(#5d5559,#b9b0b4);
+--line:light-dark(#e4dcd6,#3a3338);--m:#7a1f2b;--ok:light-dark(#11713a,#5fd08f);--warn:light-dark(#9a5a00,#f0b15a);--bad:light-dark(#b42318,#ff8a80)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans",system-ui,sans-serif}
+.tri{height:5px;background:linear-gradient(90deg,#e8731a 33%,#fff 33% 66%,#138808 66%)}
+main{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+h1{color:var(--m);margin:.2em 0}h2{margin:1.4em 0 .4em;font-size:1.25rem}h3{margin:0 0 .3em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0}
+.muted{color:var(--mute)}.err{color:var(--bad);font-weight:600}
+input{font:inherit;font-size:22px;letter-spacing:.3em;padding:10px 12px;border:2px solid var(--line);border-radius:10px;width:12ch;background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:700;background:var(--m);color:#fff;border:0;border-radius:10px;padding:12px 18px;cursor:pointer}
+button.ghost{background:transparent;color:var(--m);border:2px solid var(--m)}
+:focus-visible{outline:3px solid #e8731a;outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:13px;font-weight:700;border:1px solid currentColor}
+.s-high,.s-low,.l2,.l3{color:var(--bad)}.l1{color:var(--warn)}.s-normal,.l0{color:var(--ok)}
+.notice{border-inline-start:5px solid var(--warn)}
+@media print{button,.noprint{display:none!important}body{background:#fff;color:#000}.card{border-color:#ccc}}
+</style>
+</head>
+<body>
+<div class="tri"></div>
+<main>
+  <p class="muted" style="margin:0">Sabha Pramaan · Health ReportMate</p>
+  <h1>Shared health records</h1>
+  <div id="out">
+    <form class="card" id="f">
+      <p>The patient shared these records with you. Enter the PIN they gave you.</p>
+      <label for="pin"><b>PIN</b></label><br>
+      <input id="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,12}" maxlength="12" required>
+      <button>Open</button>
+      <p class="err" id="err" role="alert"></p>
+      <p class="muted" style="font-size:14px;margin-bottom:0">Every attempt is shown to the patient. After 5 wrong PINs the link stops working.</p>
+    </form>
+  </div>
+</main>
+<script>
+"use strict";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const LV = ["Normal", "Worth noting", "See a doctor soon", "Urgent"];
+const ts = (s) => new Date(s * 1000).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+const num = (v) => (typeof v === "number" ? +v.toFixed(2) : esc(v));
+const range = (l) => (l.low != null && l.high != null ? `${num(l.low)}–${num(l.high)}` : l.high != null ? `< ${num(l.high)}` : l.low != null ? `> ${num(l.low)}` : "");
+const token = location.hash.slice(1);
+history.replaceState(null, "", location.pathname);   // keep the token out of the address bar after reading it
+const f = document.getElementById("f");
+if (!token) { f.innerHTML = `<p class="err">This link is incomplete. Ask the patient to share it again.</p>`; }
+f.onsubmit = async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("err"), btn = f.querySelector("button");
+  err.textContent = ""; btn.disabled = true;
+  try {
+    const r = await fetch("/api/hrm/shared/" + encodeURIComponent(token), { method: "POST", credentials: "omit",
+      headers: { "Content-Type": "application/json", "X-SP-Request": "1" }, body: JSON.stringify({ pin: document.getElementById("pin").value.trim() }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Could not open the records.");
+    render(d);
+  } catch (x) { err.textContent = x.message; btn.disabled = false; }
+};
+function labTable(labs, prev) {
+  if (!labs.length) return "";
+  return `<table><thead><tr><th>Test</th><th>Value</th><th>Normal range</th>${prev ? "<th>Previous</th>" : ""}<th>Status</th></tr></thead><tbody>${labs.map((l) => `
+    <tr><td>${esc(l.name)}${l.date ? `<br><small class="muted">${esc(l.date)}</small>` : ""}</td><td><b>${num(l.value)}</b> ${esc(l.unit)}</td><td>${range(l)} ${esc(l.unit)}</td>
+    ${prev ? `<td>${l.previous ? `${num(l.previous.value)} <small class="muted">(${esc(l.previous.date)})</small>` : "–"}</td>` : ""}
+    <td><span class="tag s-${esc(l.status)}">${esc(l.status)}</span></td></tr>`).join("")}</tbody></table>`;
+}
+function render(d) {
+  const p = d.patient || {};
+  const s = d.summary;
+  document.getElementById("out").innerHTML = `
+    <div class="card notice"><b>${esc(d.notice)}</b><br><span class="muted">Link expires ${ts(d.expires_at)}.</span></div>
+    <div class="card"><h3>${esc(p.name)}</h3><div class="muted">${[p.age ? p.age + " years" : "", p.gender].filter(Boolean).map(esc).join(" · ")}</div>
+      ${d.recipient ? `<div>Shared with: ${esc(d.recipient)}</div>` : ""}
+      ${d.camp ? `<div>Health camp: ${esc(d.camp.title)}, ${esc(d.camp.venue)} (${ts(d.camp.starts_at)})</div>` : ""}
+      <p class="noprint"><button class="ghost" onclick="print()">Print</button></p></div>
+    ${s ? `<h2>Doctor visit summary</h2>
+      ${s.critical.length ? `<div class="card" style="border-color:var(--bad)"><b class="l3">Needs attention:</b><ul>${s.critical.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
+      <div class="card"><p class="muted" style="margin-top:0">Latest value of each test from ${s.report_count} report(s), with the previous value.</p>${labTable(s.labs, true) || "<p>No lab values.</p>"}</div>
+      ${s.scans.length ? `<div class="card"><h3>Scan conclusions</h3>${s.scans.map((x) => `<p><b>${esc(x.title)}</b> <small class="muted">${esc(x.date)}</small><br>${x.impression.map(esc).join("<br>")}</p>`).join("")}</div>` : ""}` : ""}
+    ${d.reports.length ? `<h2>Shared reports</h2>${d.reports.map((r) => `
+      <div class="card"><h3>${esc(r.title)} <span class="tag l${r.level}">${LV[r.level] || ""}</span></h3>
+        <div class="muted">${esc(r.date)}${r.modality ? " · " + esc(r.modality) : ""}</div>
+        ${r.critical.length ? `<p class="l3"><b>${r.critical.map(esc).join("<br>")}</b></p>` : ""}
+        ${labTable(r.labs, false)}
+        ${r.findings.length ? `<h3 style="margin-top:12px">Findings</h3><ul>${r.findings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      </div>`).join("")}` : ""}
+    <p class="muted" style="font-size:14px">Values are as printed by the lab and read automatically. Please confirm against the original report. Health ReportMate does not diagnose or prescribe.</p>`;
+}
+</script>
+</body>
+</html>

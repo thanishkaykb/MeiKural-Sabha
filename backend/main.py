@@ -27,6 +27,9 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))  # importable as "main
 import db  # noqa: E402
 import detector  # noqa: E402
 import imaging  # noqa: E402
+from health_reportmate import config as hrm_config, store as hrm_store  # noqa: E402
+from health_reportmate.router import create_router as hrm_router  # noqa: E402
+from health_reportmate.services import reminders as hrm_reminders  # noqa: E402
 from security import (CODE_WINDOW_SECONDS, DUMMY_HASH, current_window, hash_password, limiter,  # noqa: E402
                       meeting_code, new_session_token, password_problem, token_digest, verify_password)
 
@@ -131,6 +134,7 @@ def ensure_ready():
             ensure_admin(con)
         finally:
             con.close()
+        hrm_store.ensure_ready()  # Health ReportMate tables (own migrations; never touches the tables above)
         _ready = True
 
 
@@ -138,6 +142,8 @@ def ensure_ready():
 async def lifespan(_app):
     if not config_error():
         ensure_ready()
+        if hrm_config.scheduler_enabled():
+            hrm_reminders.start_scheduler()  # WhatsApp/SMS reminders (serverless hosts use /api/hrm/cron/reminders)
     yield
 
 
@@ -157,10 +163,11 @@ async def guard(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "same-origin"
-    resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=()"
+    resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(self)"  # mic: voice questions in Health ReportMate
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; "
+        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; "
+        "connect-src 'self' https://overpass-api.de; frame-ancestors 'none'; "
         "base-uri 'self'; form-action 'self'")
     if path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
@@ -1862,7 +1869,23 @@ def audit_log(user=Depends(admin), con=Depends(get_db)):
 @app.get("/api/health")
 def health():
     return {"ok": config_error() is None, "database": "postgres" if db.IS_PG else "sqlite", "problem": config_error(),
-            "headcount_model": detector.available()}
+            "headcount_model": detector.available(), "health_reportmate": "ready" if _ready and hrm_store.ensure_ready() is None else
+            ("not started" if not _ready else "needs HEALTH_ENCRYPTION_KEY")}
+
+
+# ---------------------------------------------------------------- Health ReportMate (citizen medical reports module)
+app.include_router(hrm_router(get_db=get_db, current_user=current_user, client_ip=client_ip))
+
+
+@app.get("/health")
+def health_reportmate_page():
+    return FileResponse(FRONTEND / "health.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/health-share")
+def health_share_page():
+    return FileResponse(FRONTEND / "health-share.html", media_type="text/html",
+                        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
 # ---------------------------------------------------------------- frontend files
