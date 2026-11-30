@@ -1,0 +1,313 @@
+"""API tests. Run from the project folder:  python -m pytest -q
+Uses a temporary SQLite database, or Postgres if DATABASE_URL is set."""
+import io
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+os.environ.setdefault("SP_DATA_DIR", tempfile.mkdtemp())
+os.environ["SP_ADMIN_MOBILE"] = "9000000001"
+os.environ["SP_ADMIN_PASSWORD"] = "AdminPass123"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+from fastapi.testclient import TestClient  # noqa: E402
+import main  # noqa: E402
+from security import limiter  # noqa: E402
+
+H = {"X-SP-Request": "1"}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def app_client():
+    with TestClient(main.app) as c:
+        yield c
+
+
+def C():
+    return TestClient(main.app)
+
+
+def setup_function(_):
+    limiter.reset()
+
+
+def a_gp(c, idx=0):
+    d = c.get("/api/pai/districts").json()["districts"][0]
+    b = c.get("/api/pai/blocks", params={"district_id": d["id"]}).json()["blocks"][0]
+    return c.get("/api/pai/gps", params={"block_id": b["id"]}).json()["gps"][idx]["id"]
+
+
+def register(c, mobile, gp, name="Test Citizen", gender="female", pw="Secret123"):
+    return c.post("/api/auth/register", json={"name": name, "mobile": mobile, "gender": gender, "ward": "3", "gp_id": gp, "password": pw}, headers=H)
+
+
+def login(c, mobile, pw, portal="citizen"):
+    return c.post("/api/auth/login", json={"mobile": mobile, "password": pw, "portal": portal}, headers=H)
+
+
+def admin():
+    c = C()
+    assert login(c, "9000000001", "AdminPass123", "official").status_code == 200
+    return c
+
+
+def official(gp, mobile):
+    a = admin()
+    r = a.post("/api/admin/officials", json={"name": "Village Officer", "mobile": mobile, "gp_id": gp, "designation": "Special Officer", "password": "Temp1234x"}, headers=H)
+    assert r.status_code == 201, r.text
+    o = C()
+    assert login(o, mobile, "Temp1234x", "official").status_code == 200
+    return o
+
+
+def jpeg(seed=1, size=(1024, 768)):
+    a = np.random.default_rng(seed).integers(0, 255, (size[1], size[0], 3), dtype=np.uint8)
+    b = io.BytesIO(); Image.fromarray(a).save(b, "JPEG"); return b.getvalue()
+
+
+# ------------------------------------------------------------------ PAI directory
+def test_pai_directory_is_real_and_complete():
+    c = C()
+    d = c.get("/api/pai/districts").json()
+    assert len(d["districts"]) == 37 and "pai.gov.in" in d["meta"]["source"]
+    total = sum(x["gps"] for x in d["districts"])
+    assert total > 12000  # Tamil Nadu has about 12,500 village panchayats
+    gp = a_gp(c)
+    g = c.get(f"/api/pai/gp/{gp}").json()
+    assert g["pai2"]["year"] == "2023-24" and len(g["pai2"]["themes"]) == 9
+    assert g["pai2"]["themes"][7]["theme"] == "Good Governance"
+    assert g["rank"]["state"]["of"] > 12000 and 1 <= g["rank"]["block"]["rank"] <= g["rank"]["block"]["of"]
+    assert c.get("/api/pai/search", params={"q": "pal"}).json()["gps"]
+    top = c.get("/api/pai/top", params={"theme": 7}).json()
+    assert top["top"][0]["score"] >= top["top"][-1]["score"] and sum(top["grades"].values()) == top["count"]
+
+
+# ------------------------------------------------------------------ two logins
+def test_citizen_and_official_portals_are_separate():
+    gp = a_gp(C())
+    c = C()
+    assert register(c, "9876500001", gp).status_code == 201
+    assert c.get("/api/auth/me").json()["user"]["gp"]["id"] == gp
+    c.post("/api/auth/logout", headers=H)
+    assert login(C(), "9876500001", "Secret123", "official").status_code == 403  # citizen on officials' login
+    assert login(C(), "9876500001", "Secret123", "citizen").status_code == 200
+    assert login(C(), "9000000001", "AdminPass123", "citizen").status_code == 403  # admin on citizens' login
+    assert register(C(), "9876500002", 99999999).status_code == 422  # unknown village
+
+
+def test_password_hashing_lockout_csrf_and_forced_change():
+    gp = a_gp(C())
+    c = C(); register(c, "9876500003", gp)
+    con = main.db.connect(); h = con.execute("SELECT pw_hash FROM users WHERE mobile='9876500003'").fetchone()["pw_hash"]; con.close()
+    assert h.startswith("scrypt$") and "Secret123" not in h
+    d = C()
+    for _ in range(4):
+        assert login(d, "9876500003", "Wrong1234").status_code == 401
+    assert login(d, "9876500003", "Wrong1234").status_code == 423
+    assert C().post("/api/auth/login", json={"mobile": "9000000001", "password": "x", "portal": "official"}).status_code == 403
+    o = official(gp, "9876500004")
+    assert o.get("/api/auth/me").json()["user"]["must_change_pw"] is True
+    assert o.post("/api/auth/password", json={"current": "Temp1234x", "new": "NewPass789"}, headers=H).status_code == 200
+    assert o.get("/api/auth/me").json()["user"]["must_change_pw"] is False
+
+
+# ------------------------------------------------------------------ meetings, check-in, verification, photos, minutes
+def test_meeting_checkin_flow_with_verification():
+    gp = a_gp(C(), 1)
+    o = official(gp, "9876500010")
+    assert o.put(f"/api/gp/{gp}/info", json={"population": 2400, "head_title": "Special Officer", "head_name": "R. Kumar"}, headers=H).json()["quorum"] == 100
+    cit = C(); register(cit, "9876500011", gp)
+    assert cit.post("/api/meetings", json={"occasion": "x", "venue": "y", "starts_at": time.time()}, headers=H).status_code == 403
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Special", "venue": "School", "ward": "2", "starts_at": time.time() - 60,
+                                        "agenda_items": ["Drinking water supply"]}, headers=H).json()["id"]
+    m = o.get(f"/api/meetings/{mid}").json()
+    assert m["quorum"] == 100  # from population
+    code = o.get(f"/api/meetings/{mid}/code").json()["code"]
+    assert cit.get(f"/api/meetings/{mid}/code").status_code == 403
+    pub = C()  # check-in works without an account
+    assert pub.post("/api/checkin/start", json={"code": "000000" if code != "000000" else "111111"}, headers=H).status_code == 422
+    tok = pub.post("/api/checkin/start", json={"code": code}, headers=H).json()["token"]
+    body = {"token": tok, "name": "Meena Kumari", "aadhaar_last4": "1234", "gender": "female", "mobile": "9876543210", "phone_owner": "own"}
+    r = pub.post("/api/checkin", json=body, headers=H)
+    assert r.status_code == 201 and r.json()["masked_aadhaar"] == "XXXX XXXX 1234"
+    assert pub.post("/api/checkin", json=body, headers=H).status_code == 409  # same person again
+    assert pub.post("/api/checkin", json={**body, "name": "Raju", "aadhaar_last4": "5678", "gender": "male", "phone_owner": "family"}, headers=H).status_code == 201
+    assert pub.post("/api/checkin", json={**body, "aadhaar_last4": "12345"}, headers=H).status_code == 422
+    assert pub.post("/api/checkin", json={**body, "token": tok[:-1] + ("0" if tok[-1] != "0" else "1")}, headers=H).status_code == 422
+    assert o.post(f"/api/meetings/{mid}/desk", json={"name": "Selvi", "aadhaar_last4": "4321", "gender": "female", "mobile": "9123456780"}, headers=H).status_code == 201
+    m = o.get(f"/api/meetings/{mid}").json()
+    assert m["checkins"] == 3 and m["women"] == 2 and m["assisted"] == 1
+    # photo: automatic headcount
+    r = o.post(f"/api/meetings/{mid}/photos", files={"file": ("a.jpg", jpeg(1), "image/jpeg")}, headers=H)
+    assert r.status_code == 201, r.text
+    assert isinstance(r.json()["person_count"], int) and "YOLO" in r.json()["model"]
+    assert any("duplicate" in f for f in o.post(f"/api/meetings/{mid}/photos", files={"file": ("b.jpg", jpeg(1), "image/jpeg")}, headers=H).json()["flags"])
+    assert o.post(f"/api/meetings/{mid}/photos", files={"file": ("x.jpg", b"nope", "image/jpeg")}, headers=H).status_code == 422
+    # minutes: file or text
+    assert o.post(f"/api/meetings/{mid}/mom", data={"text": ""}, headers=H).status_code == 422
+    assert o.post(f"/api/meetings/{mid}/mom", files={"file": ("m.pdf", b"not a pdf", "application/pdf")}, headers=H).status_code == 422
+    assert o.post(f"/api/meetings/{mid}/mom", files={"file": ("minutes.pdf", b"%PDF-1.4 minutes", "application/pdf")}, data={"text": "Meeting opened at 11."}, headers=H).status_code == 200
+    f = cit.get(f"/api/meetings/{mid}/mom/file")
+    assert f.status_code == 200 and f.content.startswith(b"%PDF") and "attachment" in f.headers["content-disposition"]
+    assert cit.get(f"/api/meetings/{mid}").json()["mom_text"] == "Meeting opened at 11."
+    # verification calls after the meeting ends
+    con = main.db.connect(); con.execute("UPDATE meetings SET ends_at=? WHERE id=?", (time.time() - 10, mid)); con.close()
+    calls = o.get("/api/calls", params={"meeting_id": mid}).json()["calls"]
+    assert len(calls) == 3 and calls[0]["aadhaar"].startswith("XXXX XXXX")
+    for c_ in calls[:2]:
+        assert o.patch(f"/api/checkins/{c_['id']}/verify", json={"status": "verified"}, headers=H).status_code == 200
+    assert cit.get("/api/calls").status_code == 403
+    integ = o.get(f"/api/meetings/{mid}").json()["integrity"]
+    assert integ["score"] is not None and any("Verification calls" in r["text"] for r in integ["reasons"])
+    # another panchayat's official cannot see this meeting
+    other = official(a_gp(C(), 2), "9876500019")
+    assert other.get(f"/api/meetings/{mid}").status_code == 404
+
+
+def test_headcount_on_real_photo_if_available():
+    import detector
+    p = Path("/usr/local/lib/python3.13/site-packages/ultralytics/assets/bus.jpg")
+    if not p.exists():
+        pytest.skip("sample photo not available")
+    n, boxes = detector.count_people(Image.open(p))
+    assert n == 4 and len(boxes) == 4
+
+
+# ------------------------------------------------------------------ resolutions are tamper-evident
+def test_resolution_versions_and_hash_chain():
+    gp = a_gp(C(), 3)
+    o = official(gp, "9876500020")
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Res", "venue": "Hall", "starts_at": time.time() - 30, "quorum": 50}, headers=H).json()["id"]
+    r = o.post("/api/resolutions", data={"meeting_id": mid, "subject": "Hand pump repair", "text": "Repair the hand pump near the temple.", "decision": "Passed",
+                                          "votes_for": "40", "votes_against": "2", "impl_status": "Not started"},
+               files={"file": ("r.pdf", b"%PDF-1.4 signed", "application/pdf")}, headers=H)
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    assert o.patch(f"/api/resolutions/{rid}", json={"impl_status": "Work started", "reason": "Contractor started"}, headers=H).json()["version"] == 1
+    assert o.patch(f"/api/resolutions/{rid}", json={"text": "Repair two hand pumps near the temple.", "reason": "Corrected count"}, headers=H).json()["version"] == 2
+    assert o.patch(f"/api/resolutions/{rid}", json={"impl_status": "Completed", "reason": "x"}, headers=H).status_code == 422  # reason too short
+    cit = C(); register(cit, "9876500021", gp)
+    h = cit.get(f"/api/resolutions/{rid}/history").json()
+    assert h["chain_valid"] is True and len(h["history"]) == 3
+    con = main.db.connect(); con.execute("UPDATE resolution_versions SET snapshot=REPLACE(snapshot,'two','three') WHERE resolution_id=? AND version=2", (rid,)); con.close()
+    assert cit.get(f"/api/resolutions/{rid}/history").json()["chain_valid"] is False  # tampering detected
+    assert cit.get(f"/api/resolutions/{rid}/document").content.startswith(b"%PDF")
+
+
+def test_budget_funds_documents():
+    gp = a_gp(C(), 4)
+    o = official(gp, "9876500030")
+    assert o.post("/api/budget/lines", json={"year": "2026-27", "kind": "receipt", "head": "SFC devolution", "amount": 1250000}, headers=H).status_code == 201
+    assert o.post("/api/budget/lines", json={"year": "2026-27", "kind": "expenditure", "head": "Street lights", "amount": 300000}, headers=H).status_code == 201
+    assert o.post("/api/budget/lines", json={"year": "26-27", "kind": "receipt", "head": "x", "amount": 1}, headers=H).status_code == 422
+    assert o.post("/api/budget/funds", json={"year": "2026-27", "scheme": "15th FC Tied", "opening": 100, "received": 500, "spent": 200}, headers=H).status_code == 200
+    assert o.post("/api/documents", data={"category": "Budget", "title": "Budget 2026-27", "year": "2026-27"},
+                  files={"file": ("b.pdf", b"%PDF-1.4 budget", "application/pdf")}, headers=H).status_code == 201
+    assert o.post("/api/documents", data={"category": "Budget", "title": "Bad"}, files={"file": ("b.exe", b"MZ\x90", "application/pdf")}, headers=H).status_code == 422
+    cit = C(); register(cit, "9876500031", gp)
+    b = cit.get("/api/budget").json()
+    assert b["totals"] == {"receipts": 1250000, "expenditure": 300000, "surplus": 950000}
+    assert b["funds"][0]["balance"] == 400 and len(b["documents"]) == 1
+    assert cit.post("/api/budget/lines", json={"year": "2026-27", "kind": "receipt", "head": "x", "amount": 1}, headers=H).status_code == 403
+
+
+# ------------------------------------------------------------------ grievances: accept, reply, progress, funding, resolve, feedback
+def test_grievance_full_lifecycle():
+    gp = a_gp(C(), 5)
+    o = official(gp, "9876500040")
+    cit = C(); register(cit, "9876500041", gp)
+    r = cit.post("/api/grievances", data={"category": "Drinking water", "subject": "No water in Ward 3", "details": "The street tap has been dry for four days.",
+                                           "lat": "13.08", "lng": "80.27"}, files={"photo": ("p.jpg", jpeg(3, (200, 150)), "image/jpeg")}, headers=H)
+    assert r.status_code == 201, r.text
+    ref = r.json()["ref"]
+    other = C(); register(other, "9876500042", gp)
+    assert other.get(f"/api/grievances/{ref}").status_code == 404
+    act = lambda **b: o.post(f"/api/grievances/{ref}/action", json=b, headers=H)  # noqa: E731
+    assert act(action="accept", assigned_to="Water linesman", expected_date="2026-12-10", message="We will inspect tomorrow.").json()["status"] == "Accepted"
+    assert act(action="progress", progress=40, message="Pipe leak found").json()["status"] == "In progress"
+    assert act(action="funding", funding_amount=45000, funding_source="15th Finance Commission – Tied", funding_date="2026-12-02", message="Funds sanctioned").json()["status"] == "Funding sanctioned"
+    assert act(action="note", message="Check stock of pipes").status_code == 200
+    assert act(action="reject", message="").status_code == 422
+    assert cit.post(f"/api/grievances/{ref}/messages", json={"body": "Thank you, please hurry."}, headers=H).status_code == 201
+    assert cit.post(f"/api/grievances/{ref}/feedback", json={"rating": 4}, headers=H).status_code == 409  # not resolved yet
+    assert act(action="resolve", message="New pipe laid; water restored.").json()["status"] == "Resolved"
+    d = cit.get(f"/api/grievances/{ref}").json()
+    g = d["grievance"]
+    assert g["progress"] == 100 and g["funding_amount"] == 45000 and g["assigned_to"] == "Water linesman" and g["has_photo"]
+    assert not any(m["internal"] for m in d["messages"])  # internal note hidden from citizen
+    assert any(m["internal"] for m in o.get(f"/api/grievances/{ref}").json()["messages"])
+    assert cit.get(f"/api/grievances/{ref}/photo").status_code == 200
+    assert cit.post(f"/api/grievances/{ref}/feedback", json={"rating": 2, "comment": "Water stopped again", "reopen": True}, headers=H).json()["status"] == "Reopened"
+    q = o.get("/api/grievances", params={"scope": "all"}).json()
+    assert q["counts"].get("Reopened") == 1
+    assert cit.get("/api/grievances", params={"scope": "all"}).status_code == 403
+
+
+# ------------------------------------------------------------------ health camps with family registration
+def test_health_camps_family_registration():
+    gp = a_gp(C(), 6)
+    o = official(gp, "9876500050")
+    cid = o.post("/api/camps", json={"title": "Eye screening", "camp_type": "Eye screening", "organiser": "Primary Health Centre", "venue": "School",
+                                     "starts_at": time.time() + 86400, "capacity": 5}, headers=H).json()["id"]
+    assert o.post("/api/camps", json={"title": "x camp", "camp_type": "Magic", "organiser": "x", "venue": "y", "starts_at": time.time(), "capacity": 1}, headers=H).status_code == 422
+    cit = C(); register(cit, "9876500051", gp, name="Lakshmi")
+    fam = [{"name": "Lakshmi", "age": 41, "gender": "female", "relation": "Self"}, {"name": "Murugan", "age": 45, "gender": "male", "relation": "Spouse"},
+           {"name": "Kavya", "age": 12, "gender": "female", "relation": "Daughter"}]
+    r = cit.post(f"/api/camps/{cid}/registrations", json={"people": fam}, headers=H)
+    assert r.status_code == 201 and len(r.json()["registered"]) == 3
+    assert cit.post(f"/api/camps/{cid}/registrations", json={"people": fam[:1]}, headers=H).status_code == 409  # duplicate person
+    other = C(); register(other, "9876500052", gp)
+    assert other.post(f"/api/camps/{cid}/registrations", json={"people": fam * 1}, headers=H).status_code == 409  # only 2 places left
+    camps = cit.get("/api/camps").json()["camps"]
+    c0 = next(c for c in camps if c["id"] == cid)
+    assert c0["when"] == "upcoming" and c0["registered"] == 3 and len(c0["mine"]) == 3
+    regs = o.get(f"/api/camps/{cid}/registrations").json()["registrations"]
+    assert o.post(f"/api/camps/registrations/{regs[0]['id']}/attended", headers=H).json()["attended"] is True
+    assert cit.delete(f"/api/camps/registrations/{c0['mine'][2]['id']}", headers=H).status_code == 200
+    past = o.post("/api/camps", json={"title": "Old camp", "camp_type": "Dental", "organiser": "PHC", "venue": "Hall", "starts_at": time.time() - 3 * 86400, "duration_minutes": 60, "capacity": 9}, headers=H)
+    assert past.status_code == 201
+    assert next(c for c in cit.get("/api/camps").json()["camps"] if c["id"] == past.json()["id"])["when"] == "past"
+
+
+# ------------------------------------------------------------------ women, works, suggestions, admin
+def test_women_works_suggestions_admin():
+    gp = a_gp(C(), 7)
+    o = official(gp, "9876500060")
+    cit = C(); register(cit, "9876500061", gp)
+    assert o.post("/api/shgs", json={"name": "Annai SHG", "activity": "Tailoring", "members": 14, "bank_linked": True}, headers=H).status_code == 201
+    w = cit.get("/api/women").json()
+    assert w["shgs"][0]["name"] == "Annai SHG" and w["pai_women"] is not None and len(w["schemes"]) == 5 and w["helplines"][0]["number"] == "181"
+    wid = o.post("/api/works", json={"name": "Bus shelter", "scheme": "15th FC", "sanctioned": 150000}, headers=H).json()["id"]
+    assert o.patch(f"/api/works/{wid}", json={"progress": 100, "spent": 148000}, headers=H).status_code == 200
+    assert cit.post(f"/api/works/{wid}/feedback", json={"rating": 4, "comment": "Good"}, headers=H).status_code == 201
+    wk = cit.get("/api/works").json()["works"][0]
+    assert wk["status"] == "Completed" and wk["avg_rating"] == 4.0
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Next", "venue": "Hall", "starts_at": time.time() + 9 * 86400, "quorum": 100}, headers=H).json()["id"]
+    sid = cit.post(f"/api/meetings/{mid}/suggestions", json={"text": "Street light near bus stop"}, headers=H).json()["id"]
+    assert o.patch(f"/api/suggestions/{sid}", json={"status": "Accepted"}, headers=H).status_code == 200
+    assert "Street light near bus stop" in cit.get(f"/api/meetings/{mid}").json()["agenda_items"]
+    a = admin()
+    users = a.get("/api/admin/users", params={"role": "official"}).json()["users"]
+    assert any(u["mobile"] == "9876500060" for u in users)
+    uid = next(u["id"] for u in users if u["mobile"] == "9876500060")
+    tmp = a.post(f"/api/admin/users/{uid}/reset-password", headers=H).json()["temporary_password"]
+    assert login(C(), "9876500060", tmp, "official").status_code == 200
+    assert a.patch(f"/api/admin/users/{uid}", json={"active": False}, headers=H).status_code == 200
+    assert login(C(), "9876500060", tmp, "official").status_code == 403
+    assert cit.get("/api/admin/users").status_code == 403
+    assert any(x["action"] == "official_created" for x in a.get("/api/admin/audit").json()["audit"])
+
+
+def test_frontend_and_headers():
+    r = C().get("/")
+    assert r.status_code == 200 and "Sabha Pramaan" in r.text and "I18N.ta" in r.text and "I18N.ur" in r.text
+    assert r.headers["x-frame-options"] == "DENY"
+    for f in ["manifest.webmanifest", "sw.js", "icon.svg"]:
+        assert C().get("/" + f).status_code == 200
+    assert C().get("/api/health").json()["headcount_model"] is True

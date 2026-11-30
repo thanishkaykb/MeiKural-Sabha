@@ -1,0 +1,373 @@
+"""Storage: PostgreSQL when DATABASE_URL / POSTGRES_URL is set (Vercel, Neon, Supabase...),
+otherwise a local SQLite file. The rest of the app writes SQLite-style SQL with ? placeholders;
+this module translates it for Postgres."""
+import os
+import re
+import sqlite3
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+IST = timezone(timedelta(hours=5, minutes=30))
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+DATABASE_URL = (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
+IS_PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+_default_dir = Path("/tmp/sabha-pramaan") if ON_VERCEL else Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(os.environ.get("SP_DATA_DIR", _default_dir))
+DB_PATH = DATA_DIR / "sabha_pramaan.db"
+UPLOAD_DIR = DATA_DIR / "uploads"  # only used for photos saved by older versions
+
+if IS_PG:
+    import psycopg
+    IntegrityError = (sqlite3.IntegrityError, psycopg.errors.IntegrityError)
+else:
+    IntegrityError = (sqlite3.IntegrityError,)
+
+
+class Row(dict):
+    """A dict that also allows row[0] like sqlite3.Row."""
+    def __getitem__(self, k):
+        if isinstance(k, int):
+            return list(self.values())[k]
+        return dict.__getitem__(self, k)
+
+
+class Result:
+    def __init__(self, cur, lastrowid=None, rows=None):
+        self._cur, self.lastrowid, self._rows = cur, lastrowid, rows
+        self.rowcount = cur.rowcount
+
+    def fetchone(self):
+        if self._rows is not None:
+            return self._rows.pop(0) if self._rows else None
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        if self._rows is not None:
+            r, self._rows = self._rows, []
+            return r
+        return self._cur.fetchall()
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+
+ID_TABLES = {"users", "meetings", "checkins", "photos", "resolutions", "resolution_versions", "grievances",
+             "grievance_messages", "camps", "camp_regs", "budget_lines", "scheme_funds", "documents", "works", "shgs",
+             "audit", "suggestions"}
+
+_cache = {}
+
+
+def to_pg(sql: str):
+    """Returns (postgres_sql, adds_returning)."""
+    if sql in _cache:
+        return _cache[sql]
+    q = sql.replace("%", "%%").replace("?", "%s")
+    ignore = q.lstrip().upper().startswith("INSERT OR IGNORE")
+    if ignore:
+        q = re.sub(r"(?i)INSERT OR IGNORE", "INSERT", q, count=1) + " ON CONFLICT DO NOTHING"
+    m = re.match(r"(?is)\s*INSERT\s+INTO\s+(\w+)", q)
+    ret = bool(m and m.group(1) in ID_TABLES and "RETURNING" not in q.upper() and not ignore)
+    if ret:
+        q += " RETURNING id"
+    _cache[sql] = (q, ret)
+    return _cache[sql]
+
+
+def _sqlite_row(cursor, values):
+    return Row(zip([d[0] for d in cursor.description], values))
+
+
+def _pg_row_factory(cursor):
+    names = [c.name for c in cursor.description] if cursor.description else []
+    return lambda values: Row(zip(names, values))
+
+
+class Conn:
+    def __init__(self):
+        if IS_PG:
+            self.raw = psycopg.connect(DATABASE_URL, autocommit=True, row_factory=_pg_row_factory,
+                                       prepare_threshold=None, connect_timeout=10)
+        else:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            # autocommit; explicit BEGIN where needed. One connection per request.
+            self.raw = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None, check_same_thread=False)
+            self.raw.row_factory = _sqlite_row
+            self.raw.execute("PRAGMA foreign_keys = ON")
+            self.raw.execute("PRAGMA journal_mode = WAL")
+
+    def execute(self, sql, params=()):
+        if not IS_PG:
+            cur = self.raw.execute(sql, params)
+            return Result(cur, cur.lastrowid)
+        q, ret = to_pg(sql)
+        cur = self.raw.cursor()
+        cur.execute(q, params)
+        if ret:
+            row = cur.fetchone()
+            return Result(cur, row["id"] if row else None, [])
+        return Result(cur)
+
+    def executescript(self, script):
+        if IS_PG:
+            self.raw.execute(script)
+        else:
+            self.raw.executescript(script)
+
+    def close(self):
+        self.raw.close()
+
+
+def connect() -> Conn:
+    return Conn()
+
+
+
+
+SCHEMA_VERSION = 3
+
+SCHEMA = """
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gps(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, state TEXT NOT NULL, district_id INTEGER NOT NULL, district TEXT NOT NULL,
+  block_id INTEGER NOT NULL, block TEXT NOT NULL, name TEXT NOT NULL,
+  pai2 REAL, pai2_themes TEXT, pai1 REAL, pai1_themes TEXT, UNIQUE(block_id, name));
+CREATE TABLE IF NOT EXISTS gp_info(
+  gp_id INTEGER PRIMARY KEY REFERENCES gps(id) ON DELETE CASCADE,
+  head_title TEXT NOT NULL DEFAULT '', head_name TEXT NOT NULL DEFAULT '', head_phone TEXT NOT NULL DEFAULT '',
+  secretary_name TEXT NOT NULL DEFAULT '', secretary_phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+  office_address TEXT NOT NULL DEFAULT '', office_hours TEXT NOT NULL DEFAULT '', lgd_code TEXT NOT NULL DEFAULT '',
+  population INTEGER, households INTEGER, wards INTEGER, updated_by INTEGER, updated_at REAL);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, mobile TEXT NOT NULL UNIQUE, gender TEXT NOT NULL, ward TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'citizen' CHECK(role IN ('citizen','official','admin')),
+  designation TEXT NOT NULL DEFAULT '', gp_id INTEGER REFERENCES gps(id),
+  pw_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, must_change_pw INTEGER NOT NULL DEFAULT 0,
+  failed_logins INTEGER NOT NULL DEFAULT 0, locked_until REAL NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL, last_login REAL);
+CREATE TABLE IF NOT EXISTS sessions(
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at REAL NOT NULL, expires_at REAL NOT NULL, ip TEXT, user_agent TEXT);
+CREATE TABLE IF NOT EXISTS meetings(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id),
+  kind TEXT NOT NULL CHECK(kind IN ('gram','mahila','special')), title TEXT NOT NULL, occasion TEXT NOT NULL DEFAULT '',
+  venue TEXT NOT NULL, ward TEXT NOT NULL DEFAULT '', agenda_items TEXT NOT NULL DEFAULT '', agenda_notes TEXT NOT NULL DEFAULT '',
+  chairperson TEXT NOT NULL DEFAULT '', departments TEXT NOT NULL DEFAULT '',
+  starts_at REAL NOT NULL, ends_at REAL NOT NULL, quorum INTEGER NOT NULL DEFAULT 0,
+  venue_lat REAL, venue_lng REAL, created_by INTEGER REFERENCES users(id), created_at REAL NOT NULL,
+  mom_text TEXT NOT NULL DEFAULT '', mom_file BLOB, mom_name TEXT NOT NULL DEFAULT '', mom_mime TEXT NOT NULL DEFAULT '',
+  mom_by INTEGER REFERENCES users(id), mom_at REAL);
+CREATE TABLE IF NOT EXISTS checkins(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, name_key TEXT NOT NULL, aadhaar_last4 TEXT NOT NULL, mobile TEXT NOT NULL,
+  phone_owner TEXT NOT NULL CHECK(phone_owner IN ('own','family','borrowed','desk')),
+  gender TEXT NOT NULL, user_id INTEGER REFERENCES users(id), recorded_by INTEGER REFERENCES users(id),
+  created_at REAL NOT NULL, ip TEXT NOT NULL DEFAULT '',
+  verify_status TEXT NOT NULL DEFAULT 'pending', verify_note TEXT NOT NULL DEFAULT '', verified_by INTEGER, verified_at REAL,
+  UNIQUE(meeting_id, name_key, aadhaar_last4));
+CREATE TABLE IF NOT EXISTS photos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  sha256 TEXT NOT NULL, dhash TEXT NOT NULL, width INTEGER, height INTEGER, brightness REAL, sharpness REAL,
+  taken_at REAL, lat REAL, lng REAL, distance_m REAL, person_count INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '',
+  boxes TEXT NOT NULL DEFAULT '[]', flags TEXT NOT NULL DEFAULT '', data BLOB,
+  uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS resolutions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  number TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, moved_by TEXT NOT NULL DEFAULT '',
+  seconded_by TEXT NOT NULL DEFAULT '', decision TEXT NOT NULL, votes_for INTEGER, votes_against INTEGER, votes_abstain INTEGER,
+  impl_status TEXT NOT NULL DEFAULT 'Not started', version INTEGER NOT NULL DEFAULT 1, hash TEXT NOT NULL,
+  doc BLOB, doc_name TEXT NOT NULL DEFAULT '', doc_mime TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS resolution_versions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, resolution_id INTEGER NOT NULL REFERENCES resolutions(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL, snapshot TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', prev_hash TEXT NOT NULL,
+  hash TEXT NOT NULL, changed_by INTEGER REFERENCES users(id), changed_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS budget_lines(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), year TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('receipt','expenditure')), head TEXT NOT NULL, amount REAL NOT NULL,
+  notes TEXT NOT NULL DEFAULT '', updated_by INTEGER REFERENCES users(id), updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS scheme_funds(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), year TEXT NOT NULL, scheme TEXT NOT NULL,
+  opening REAL NOT NULL DEFAULT 0, received REAL NOT NULL DEFAULT 0, spent REAL NOT NULL DEFAULT 0,
+  updated_by INTEGER REFERENCES users(id), updated_at REAL, UNIQUE(gp_id, year, scheme));
+CREATE TABLE IF NOT EXISTS documents(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), category TEXT NOT NULL,
+  title TEXT NOT NULL, year TEXT NOT NULL DEFAULT '', data BLOB NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL,
+  sha256 TEXT NOT NULL, uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS works(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), name TEXT NOT NULL,
+  scheme TEXT NOT NULL DEFAULT '', ward TEXT NOT NULL DEFAULT '', agency TEXT NOT NULL DEFAULT '',
+  sanctioned REAL NOT NULL DEFAULT 0, spent REAL NOT NULL DEFAULT 0, progress INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Not started', start_date TEXT NOT NULL DEFAULT '', end_date TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id), updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS work_feedback(
+  work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5), comment TEXT NOT NULL DEFAULT '', at REAL NOT NULL,
+  PRIMARY KEY(work_id, user_id));
+CREATE TABLE IF NOT EXISTS grievances(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), ref TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id), category TEXT NOT NULL, subject TEXT NOT NULL, details TEXT NOT NULL,
+  private INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Submitted', progress INTEGER NOT NULL DEFAULT 0,
+  assigned_to TEXT NOT NULL DEFAULT '', funding_amount REAL, funding_source TEXT NOT NULL DEFAULT '', funding_date TEXT NOT NULL DEFAULT '',
+  expected_date TEXT NOT NULL DEFAULT '', lat REAL, lng REAL, photo BLOB, photo_mime TEXT NOT NULL DEFAULT '',
+  rating INTEGER, feedback TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL, resolved_at REAL);
+CREATE TABLE IF NOT EXISTS grievance_messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, grievance_id INTEGER NOT NULL REFERENCES grievances(id) ON DELETE CASCADE,
+  author_id INTEGER REFERENCES users(id), author_role TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
+  meta TEXT NOT NULL DEFAULT '{}', internal INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS camps(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), title TEXT NOT NULL,
+  camp_type TEXT NOT NULL, organiser TEXT NOT NULL, venue TEXT NOT NULL, starts_at REAL NOT NULL, ends_at REAL NOT NULL,
+  capacity INTEGER NOT NULL, services TEXT NOT NULL DEFAULT '', contact_phone TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '', cancelled INTEGER NOT NULL DEFAULT 0, created_by INTEGER REFERENCES users(id), created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS camp_regs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL, name_key TEXT NOT NULL, age INTEGER NOT NULL,
+  gender TEXT NOT NULL, relation TEXT NOT NULL, token TEXT NOT NULL, attended INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL,
+  UNIQUE(camp_id, user_id, name_key));
+CREATE TABLE IF NOT EXISTS shgs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), name TEXT NOT NULL,
+  activity TEXT NOT NULL DEFAULT '', members INTEGER NOT NULL DEFAULT 0, leader TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '', formed_year INTEGER, bank_linked INTEGER NOT NULL DEFAULT 0, products TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id), updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS suggestions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id), text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Open', created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS suggestion_votes(
+  suggestion_id INTEGER NOT NULL REFERENCES suggestions(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(suggestion_id, user_id));
+CREATE TABLE IF NOT EXISTS audit(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, user_id INTEGER, gp_id INTEGER, action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_gps_block ON gps(block_id);
+CREATE INDEX IF NOT EXISTS idx_gps_district ON gps(district_id);
+CREATE INDEX IF NOT EXISTS idx_meet_gp ON meetings(gp_id);
+CREATE INDEX IF NOT EXISTS idx_checkins_meeting ON checkins(meeting_id);
+CREATE INDEX IF NOT EXISTS idx_griev_gp ON grievances(gp_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+"""
+
+# Tables of earlier versions that held sample records; removed when upgrading to version 3.
+OLD_TABLES = ["suggestion_votes", "suggestions", "work_feedback", "camp_regs", "camps", "grievance_updates",
+              "grievance_messages", "grievances", "resolution_versions", "resolutions", "photos", "checkins", "meetings",
+              "budget", "budget_lines", "scheme_funds", "works", "shgs", "reps", "committees", "documents"]
+
+# Tamil Nadu Grama Sabha quorum by Village Panchayat population (G.O. Ms. No. 130, RD&PR, 25.09.2006)
+QUORUM_TABLE = [(500, 50), (3000, 100), (10000, 200), (None, 300)]
+
+
+def quorum_for(population) -> int:
+    try:
+        p = int(population)
+    except (TypeError, ValueError):
+        return 0
+    for limit, q in QUORUM_TABLE:
+        if limit is None or p <= limit:
+            return q
+    return 300
+
+
+def pg_schema() -> str:
+    q = SCHEMA.replace("PRAGMA foreign_keys = ON;", "")
+    q = q.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY").replace("INTEGER", "BIGINT")
+    return q.replace(" REAL", " DOUBLE PRECISION").replace("BLOB", "BYTEA")
+
+
+def _version(con) -> int:
+    try:
+        row = con.execute("SELECT value FROM settings WHERE key='schema_version'").fetchone()
+        return int(row["value"]) if row else (2 if _has_table(con, "meetings") else 0)
+    except Exception:
+        return 2 if _has_table(con, "meetings") else 0
+
+
+def _has_table(con, name) -> bool:
+    if IS_PG:
+        return bool(con.execute("SELECT 1 FROM information_schema.tables WHERE table_name=?", (name,)).fetchone())
+    return bool(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+
+
+def _cols(con, table):
+    if IS_PG:
+        return {r["column_name"] for r in con.execute("SELECT column_name FROM information_schema.columns WHERE table_name=?", (table,))}
+    return {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+
+
+def init_db():
+    con = connect()
+    try:
+        if IS_PG:
+            con.execute("SELECT pg_advisory_lock(727201)")
+        if _version(con) < SCHEMA_VERSION:
+            for t in OLD_TABLES:  # earlier versions only held sample data in these tables
+                con.execute(f"DROP TABLE IF EXISTS {t}" + (" CASCADE" if IS_PG else ""))
+            if _has_table(con, "settings"):
+                con.execute("DELETE FROM settings WHERE key IN ('profile')")
+        if _has_table(con, "users"):  # keep accounts; add the new columns
+            have = _cols(con, "users")
+            for c, typ in [("designation", "TEXT NOT NULL DEFAULT ''"), ("gp_id", "INTEGER"), ("must_change_pw", "INTEGER NOT NULL DEFAULT 0")]:
+                if c not in have:
+                    con.execute(f"ALTER TABLE users ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT') if IS_PG else typ}")
+        if _has_table(con, "audit") and "gp_id" not in _cols(con, "audit"):
+            con.execute("ALTER TABLE audit ADD COLUMN gp_id " + ("BIGINT" if IS_PG else "INTEGER"))
+        con.executescript(pg_schema() if IS_PG else SCHEMA)
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
+        con.execute("UPDATE settings SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
+        load_pai(con)
+    finally:
+        if IS_PG:
+            con.execute("SELECT pg_advisory_unlock(727201)")
+        con.close()
+
+
+PAI_DIR = Path(__file__).resolve().parent / "data"
+
+
+def load_pai(con):
+    """Loads official PAI scores (downloaded from pai.gov.in by tools/fetch_pai.py) into the gps table."""
+    import gzip
+    import json
+    for f in sorted(PAI_DIR.glob("pai_*.json.gz")):
+        stamp = f"{f.name}:{f.stat().st_size}"
+        if con.execute("SELECT 1 FROM settings WHERE key=? AND value=?", ("pai_loaded:" + f.name, stamp)).fetchone():
+            continue
+        data = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+        state = data.get("state", "Tamil Nadu")
+        years = data["years"]
+        y2, y1 = years.get("2023-24", {}), years.get("2022-23", {})
+        recs = []
+        for d in data["districts"]:
+            for b in d["blocks"]:
+                rows = {}
+                for r in y2.get(str(d["id"]), {}).get(str(b["id"]), []):
+                    rows.setdefault(r["gp"], {})["p2"] = r
+                for r in y1.get(str(d["id"]), {}).get(str(b["id"]), []):
+                    rows.setdefault(r["gp"], {})["p1"] = r
+                for name, v in rows.items():
+                    p2, p1 = v.get("p2"), v.get("p1")
+                    recs.append((state, d["id"], d["name"], b["id"], b["name"], name,
+                                 p2["overall"] if p2 else None, json.dumps(p2["themes"]) if p2 else None,
+                                 p1["overall"] if p1 else None, json.dumps(p1["themes"]) if p1 else None))
+        con.execute("BEGIN")
+        for i in range(0, len(recs), 300):  # batched upsert: fast even over a remote database connection
+            chunk = recs[i:i + 300]
+            con.execute("INSERT INTO gps(state,district_id,district,block_id,block,name,pai2,pai2_themes,pai1,pai1_themes) VALUES "
+                        + ",".join(["(?,?,?,?,?,?,?,?,?,?)"] * len(chunk))
+                        + " ON CONFLICT(block_id, name) DO UPDATE SET pai2=excluded.pai2, pai2_themes=excluded.pai2_themes,"
+                          " pai1=excluded.pai1, pai1_themes=excluded.pai1_themes, district=excluded.district, block=excluded.block",
+                        tuple(v for r in chunk for v in r))
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", ("pai_loaded:" + f.name, stamp))
+        con.execute("UPDATE settings SET value=? WHERE key=?", (stamp, "pai_loaded:" + f.name))
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('pai_meta',?)", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
+        con.execute("UPDATE settings SET value=? WHERE key='pai_meta'", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
+        con.execute("COMMIT")
+
+
+def get_setting(con, key: str, factory) -> str:
+    row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    if row:
+        return row["value"]
+    con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, factory()))
+    return con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()["value"]

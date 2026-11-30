@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#7a1f2b"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#f3c56b" stroke-width="10"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="#f3c56b" stroke-width="3" stroke-dasharray="4 10"/>
+  <!-- banyan canopy -->
+  <path d="M256 104c-46 0-84 26-92 62-30 6-50 30-46 58 4 30 34 50 66 44 14 18 40 26 72 26s58-8 72-26c32 6 62-14 66-44 4-28-16-52-46-58-8-36-46-62-92-62z" fill="#f3c56b"/>
+  <path d="M248 290h16v42h-16z" fill="#f3c56b"/>
+  <!-- assembly -->
+  <g fill="#fff">
+    <circle cx="160" cy="344" r="15"/><path d="M136 392c0-20 11-32 24-32s24 12 24 32z"/>
+    <circle cx="208" cy="338" r="15"/><path d="M184 386c0-20 11-32 24-32s24 12 24 32z"/>
+    <circle cx="256" cy="334" r="16"/><path d="M230 384c0-22 12-34 26-34s26 12 26 34z"/>
+    <circle cx="304" cy="338" r="15"/><path d="M280 386c0-20 11-32 24-32s24 12 24 32z"/>
+    <circle cx="352" cy="344" r="15"/><path d="M328 392c0-20 11-32 24-32s24 12 24 32z"/>
+  </g>
+  <!-- verified tick -->
+  <circle cx="256" cy="200" r="44" fill="#7a1f2b"/>
+  <path d="M234 200l16 16 30-32" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,8 @@
+.pytest_cache
+__pycache__
+data
+tests
+tools
+run.bat
+run.sh
+render.yaml

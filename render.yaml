@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: sabha-pramaan
+    runtime: python
+    plan: starter        # automatic headcount needs about 600 MB RAM
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /api/health
+    envVars:
+      - key: SP_SECRET
+        generateValue: true
+      - key: SP_ADMIN_MOBILE
+        value: "9000000001"
+      - key: SP_ADMIN_PASSWORD
+        sync: false   # type this in the Render dashboard
+      - key: DATABASE_URL
+        sync: false   # Neon / Render Postgres connection string

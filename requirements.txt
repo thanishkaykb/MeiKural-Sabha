@@ -1,0 +1,8 @@
+fastapi==0.118.0
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pillow>=10.0
+numpy>=1.26
+psycopg[binary]>=3.2
+onnx>=1.16
+onnxruntime>=1.18

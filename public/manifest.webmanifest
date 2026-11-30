@@ -1,0 +1,18 @@
+{
+  "name": "Sabha Pramaan – Smart Gram Sabha Portal",
+  "short_name": "Sabha Pramaan",
+  "description": "Citizen-verified Gram Sabha attendance, resolutions, budget, Mahila Sabha, health camps and grievances.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#7a1f2b",
+  "theme_color": "#7a1f2b",
+  "lang": "en-IN",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}
+  ]
+}
