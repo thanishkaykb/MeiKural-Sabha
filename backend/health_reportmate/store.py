@@ -86,7 +86,7 @@ CREATE INDEX IF NOT EXISTS idx_hr_share_views ON hr_share_views(share_id);
 """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
-_LOCK_ID = 727202
+_LOCK_ID = 727212
 
 
 def _pg(sql: str) -> str:
@@ -105,30 +105,31 @@ def _set(con, key, value):
 
 
 def migrate(con=None):
-    """Apply pending migrations inside a transaction (all or nothing). Safe to call on every start."""
+    """Apply pending migrations inside a transaction (all or nothing). Safe to call on every start.
+
+    On PostgreSQL the lock is transaction-scoped (pg_advisory_xact_lock), never a session lock: pooled connections
+    (Neon/Vercel, PgBouncer in transaction mode) would otherwise keep a session lock held on a pooled backend and
+    every later cold start would wait on it forever. The key also differs from the old session-lock key (727202) so
+    a lock leaked by an older deployment cannot block this one."""
     own = con is None
     con = con or db.connect()
     try:
-        if db.IS_PG:
-            con.execute("SELECT pg_advisory_lock(?)", (_LOCK_ID,))
+        con.execute("BEGIN")
         try:
-            have = _version(con)
-            pending = [(v, sql) for v, sql in MIGRATIONS if v > have]
-            if pending:
-                con.execute("BEGIN")
-                try:
-                    for v, sql in pending:
-                        for stmt in [s.strip() for s in (_pg(sql) if db.IS_PG else sql).split(";") if s.strip()]:
-                            con.execute(stmt)
-                        _set(con, "hrm_schema_version", str(v))
-                    con.execute("COMMIT")
-                except Exception:
-                    con.execute("ROLLBACK")
-                    raise
-            _check_key(con)
-        finally:
             if db.IS_PG:
-                con.execute("SELECT pg_advisory_unlock(?)", (_LOCK_ID,))
+                con.execute("SET LOCAL lock_timeout = '25s'")
+                con.execute("SELECT pg_advisory_xact_lock(?)", (_LOCK_ID,))
+            have = _version(con)
+            for v, sql in MIGRATIONS:
+                if v > have:
+                    for stmt in [s.strip() for s in (_pg(sql) if db.IS_PG else sql).split(";") if s.strip()]:
+                        con.execute(stmt)
+                    _set(con, "hrm_schema_version", str(v))
+            _check_key(con)
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
     finally:
         if own:
             con.close()

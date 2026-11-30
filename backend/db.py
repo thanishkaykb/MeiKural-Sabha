@@ -288,11 +288,12 @@ def pg_schema() -> str:
 
 
 def _version(con) -> int:
-    try:
-        row = con.execute("SELECT value FROM settings WHERE key='schema_version'").fetchone()
-        return int(row["value"]) if row else (2 if _has_table(con, "meetings") else 0)
-    except Exception:
+    # Check for the table first instead of catching the error: on PostgreSQL a failed query would abort the
+    # surrounding init transaction.
+    if not _has_table(con, "settings"):
         return 2 if _has_table(con, "meetings") else 0
+    row = con.execute("SELECT value FROM settings WHERE key='schema_version'").fetchone()
+    return int(row["value"]) if row else (2 if _has_table(con, "meetings") else 0)
 
 
 def _has_table(con, name) -> bool:
@@ -311,36 +312,57 @@ def init_db():
     con = connect()
     try:
         if IS_PG:
-            con.execute("SELECT pg_advisory_lock(727201)")
-        if _version(con) < SCHEMA_VERSION:
-            for t in OLD_TABLES:  # earlier versions only held sample data in these tables
-                con.execute(f"DROP TABLE IF EXISTS {t}" + (" CASCADE" if IS_PG else ""))
-            if _has_table(con, "settings"):
-                con.execute("DELETE FROM settings WHERE key IN ('profile')")
-        if _has_table(con, "users"):  # keep accounts; add the new columns
-            have = _cols(con, "users")
-            for c, typ in [("designation", "TEXT NOT NULL DEFAULT ''"), ("gp_id", "INTEGER"), ("must_change_pw", "INTEGER NOT NULL DEFAULT 0"),
-                           ("email", "TEXT"), ("email_verified_at", "REAL"), ("google_sub", "TEXT"),
-                           ("pw_login", "INTEGER NOT NULL DEFAULT 1"), ("deleted_at", "REAL")]:
-                if c not in have:
-                    con.execute(f"ALTER TABLE users ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT').replace('REAL', 'DOUBLE PRECISION') if IS_PG else typ}")
-        if _has_table(con, "audit") and "gp_id" not in _cols(con, "audit"):
-            con.execute("ALTER TABLE audit ADD COLUMN gp_id " + ("BIGINT" if IS_PG else "INTEGER"))
-        con.executescript(pg_schema() if IS_PG else SCHEMA)
-        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
-        con.execute("UPDATE settings SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
-        load_pai(con)
-    finally:
+            # Transaction-scoped lock, never a session lock: Neon/Vercel hand out pooled connections (PgBouncer in
+            # transaction mode), where a session lock stays held on a pooled backend after the request ends and every
+            # later cold start waits on it forever (the location dropdowns then time out and show "Retry").
+            # The key differs from the old session-lock key so a lock leaked by an older deployment cannot block this one.
+            con.execute("BEGIN")
+            con.execute("SET LOCAL lock_timeout = '25s'")
+            con.execute(f"SELECT pg_advisory_xact_lock({PG_INIT_LOCK})")
+        _init_schema(con)
         if IS_PG:
-            con.execute("SELECT pg_advisory_unlock(727201)")
+            con.execute("COMMIT")
+    except BaseException:
+        if IS_PG:
+            try:
+                con.execute("ROLLBACK")
+            except Exception:
+                pass
+        raise
+    finally:
         con.close()
+
+
+PG_INIT_LOCK = 727211
+
+
+def _init_schema(con):
+    if _version(con) < SCHEMA_VERSION:
+        for t in OLD_TABLES:  # earlier versions only held sample data in these tables
+            con.execute(f"DROP TABLE IF EXISTS {t}" + (" CASCADE" if IS_PG else ""))
+        if _has_table(con, "settings"):
+            con.execute("DELETE FROM settings WHERE key IN ('profile')")
+    if _has_table(con, "users"):  # keep accounts; add the new columns
+        have = _cols(con, "users")
+        for c, typ in [("designation", "TEXT NOT NULL DEFAULT ''"), ("gp_id", "INTEGER"), ("must_change_pw", "INTEGER NOT NULL DEFAULT 0"),
+                       ("email", "TEXT"), ("email_verified_at", "REAL"), ("google_sub", "TEXT"),
+                       ("pw_login", "INTEGER NOT NULL DEFAULT 1"), ("deleted_at", "REAL")]:
+            if c not in have:
+                con.execute(f"ALTER TABLE users ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT').replace('REAL', 'DOUBLE PRECISION') if IS_PG else typ}")
+    if _has_table(con, "audit") and "gp_id" not in _cols(con, "audit"):
+        con.execute("ALTER TABLE audit ADD COLUMN gp_id " + ("BIGINT" if IS_PG else "INTEGER"))
+    con.executescript(pg_schema() if IS_PG else SCHEMA)
+    con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
+    con.execute("UPDATE settings SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
+    load_pai(con, in_tx=IS_PG)
 
 
 PAI_DIR = Path(__file__).resolve().parent / "data"
 
 
-def load_pai(con):
-    """Loads official PAI scores (downloaded from pai.gov.in by tools/fetch_pai.py) into the gps table."""
+def load_pai(con, in_tx=False):
+    """Loads official PAI scores (downloaded from pai.gov.in by tools/fetch_pai.py) into the gps table.
+    in_tx: the caller already holds an open transaction (PostgreSQL init), so do not BEGIN/COMMIT here."""
     import gzip
     import json
     files = sorted(PAI_DIR.glob("pai_*.json.gz"))
@@ -367,7 +389,8 @@ def load_pai(con):
                     recs.append((state, d["id"], d["name"], b["id"], b["name"], name,
                                  p2["overall"] if p2 else None, json.dumps(p2["themes"]) if p2 else None,
                                  p1["overall"] if p1 else None, json.dumps(p1["themes"]) if p1 else None))
-        con.execute("BEGIN")
+        if not in_tx:
+            con.execute("BEGIN")
         for i in range(0, len(recs), 300):  # batched upsert: fast even over a remote database connection
             chunk = recs[i:i + 300]
             con.execute("INSERT INTO gps(state,district_id,district,block_id,block,name,pai2,pai2_themes,pai1,pai1_themes) VALUES "
@@ -379,7 +402,8 @@ def load_pai(con):
         con.execute("UPDATE settings SET value=? WHERE key=?", (stamp, "pai_loaded:" + f.name))
         con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('pai_meta',?)", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
         con.execute("UPDATE settings SET value=? WHERE key='pai_meta'", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
-        con.execute("COMMIT")
+        if not in_tx:
+            con.execute("COMMIT")
 
 
 def get_setting(con, key: str, factory) -> str:
