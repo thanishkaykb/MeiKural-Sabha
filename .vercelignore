@@ -1,8 +1,13 @@
-.pytest_cache
+# Patterns here follow .gitignore rules: a bare name matches at ANY depth.
+# Anchor with a leading slash so only top-level folders are skipped.
+# (A bare `data` used to also drop backend/data/pai_*.json.gz, leaving the
+# location tables empty on Vercel and every District/Block/Village dropdown blank.)
+/.pytest_cache
 __pycache__
-data
-tests
-tools
-run.bat
-run.sh
-render.yaml
+/data
+/tests
+/tools
+/run.bat
+/run.sh
+/render.yaml
+/docs

@@ -54,7 +54,7 @@ class Result:
 
 ID_TABLES = {"users", "meetings", "checkins", "photos", "resolutions", "resolution_versions", "grievances",
              "grievance_messages", "camps", "camp_regs", "budget_lines", "scheme_funds", "documents", "works", "shgs",
-             "audit", "suggestions"}
+             "audit", "suggestions", "user_gp_history"}
 
 _cache = {}
 
@@ -147,7 +147,15 @@ CREATE TABLE IF NOT EXISTS users(
   designation TEXT NOT NULL DEFAULT '', gp_id INTEGER REFERENCES gps(id),
   pw_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, must_change_pw INTEGER NOT NULL DEFAULT 0,
   failed_logins INTEGER NOT NULL DEFAULT 0, locked_until REAL NOT NULL DEFAULT 0,
-  created_at REAL NOT NULL, last_login REAL);
+  created_at REAL NOT NULL, last_login REAL,
+  email TEXT, email_verified_at REAL, google_sub TEXT, pw_login INTEGER NOT NULL DEFAULT 1, deleted_at REAL);
+CREATE TABLE IF NOT EXISTS auth_tokens(
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK(purpose IN ('verify_email','reset_password')), data TEXT NOT NULL DEFAULT '',
+  created_at REAL NOT NULL, expires_at REAL NOT NULL, used_at REAL);
+CREATE TABLE IF NOT EXISTS user_gp_history(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  gp_id INTEGER REFERENCES gps(id), ward TEXT NOT NULL DEFAULT '', from_at REAL NOT NULL, to_at REAL);
 CREATE TABLE IF NOT EXISTS sessions(
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at REAL NOT NULL, expires_at REAL NOT NULL, ip TEXT, user_agent TEXT);
@@ -247,6 +255,10 @@ CREATE INDEX IF NOT EXISTS idx_meet_gp ON meetings(gp_id);
 CREATE INDEX IF NOT EXISTS idx_checkins_meeting ON checkins(meeting_id);
 CREATE INDEX IF NOT EXISTS idx_griev_gp ON grievances(gp_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub) WHERE google_sub IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_tokens_user ON auth_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_gp_hist_user ON user_gp_history(user_id);
 """
 
 # Tables of earlier versions that held sample records; removed when upgrading to version 3.
@@ -307,9 +319,11 @@ def init_db():
                 con.execute("DELETE FROM settings WHERE key IN ('profile')")
         if _has_table(con, "users"):  # keep accounts; add the new columns
             have = _cols(con, "users")
-            for c, typ in [("designation", "TEXT NOT NULL DEFAULT ''"), ("gp_id", "INTEGER"), ("must_change_pw", "INTEGER NOT NULL DEFAULT 0")]:
+            for c, typ in [("designation", "TEXT NOT NULL DEFAULT ''"), ("gp_id", "INTEGER"), ("must_change_pw", "INTEGER NOT NULL DEFAULT 0"),
+                           ("email", "TEXT"), ("email_verified_at", "REAL"), ("google_sub", "TEXT"),
+                           ("pw_login", "INTEGER NOT NULL DEFAULT 1"), ("deleted_at", "REAL")]:
                 if c not in have:
-                    con.execute(f"ALTER TABLE users ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT') if IS_PG else typ}")
+                    con.execute(f"ALTER TABLE users ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT').replace('REAL', 'DOUBLE PRECISION') if IS_PG else typ}")
         if _has_table(con, "audit") and "gp_id" not in _cols(con, "audit"):
             con.execute("ALTER TABLE audit ADD COLUMN gp_id " + ("BIGINT" if IS_PG else "INTEGER"))
         con.executescript(pg_schema() if IS_PG else SCHEMA)
@@ -329,7 +343,10 @@ def load_pai(con):
     """Loads official PAI scores (downloaded from pai.gov.in by tools/fetch_pai.py) into the gps table."""
     import gzip
     import json
-    for f in sorted(PAI_DIR.glob("pai_*.json.gz")):
+    files = sorted(PAI_DIR.glob("pai_*.json.gz"))
+    if not files:
+        print(f"WARNING: no PAI/location data files in {PAI_DIR}; district/block/village lists will be empty.", flush=True)
+    for f in files:
         stamp = f"{f.name}:{f.stat().st_size}"
         if con.execute("SELECT 1 FROM settings WHERE key=? AND value=?", ("pai_loaded:" + f.name, stamp)).fetchone():
             continue

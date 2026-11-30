@@ -51,6 +51,10 @@ An existing database upgrades itself on first start: earlier sample meetings/rec
 
 Photos are resized in the browser before upload because Vercel accepts at most 4.5 MB per request.
 
+## 2a. Accounts and email (optional)
+
+Citizens can sign in with mobile number **or** email, confirm their email, reset a forgotten password by email, change password/email, see and sign out other devices, change their village panchayat (history kept), and delete their account. Email features need an email provider; until it is set, the site works as before and says the feature is not set up. Exact steps: [docs/SETUP_ACCOUNTS.md](docs/SETUP_ACCOUNTS.md).
+
 ## 3. Install on phones
 
 Open the https link on the phone → **Download App** (or scan the QR on the Mobile app page) → Install / Add to Home screen.
