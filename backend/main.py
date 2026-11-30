@@ -27,6 +27,7 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))  # importable as "main
 import db  # noqa: E402
 import detector  # noqa: E402
 import imaging  # noqa: E402
+import mailer  # noqa: E402
 from health_reportmate import config as hrm_config, store as hrm_store  # noqa: E402
 from health_reportmate.router import create_router as hrm_router  # noqa: E402
 from health_reportmate.services import reminders as hrm_reminders  # noqa: E402
@@ -40,6 +41,8 @@ COOKIE = "sp_session"
 MAX_FAILED, LOCK_MINUTES = 5, 15
 MAX_FILE = 4 * 1024 * 1024
 MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
+VERIFY_HOURS, RESET_MINUTES = 48, 30
 LAST4_RE = re.compile(r"^\d{4}$")
 GRADES = [(90, "A+", "Achiever"), (75, "A", "Front Runner"), (60, "B", "Performer"), (40, "C", "Aspirant"), (0, "D", "Beginner")]
 THEMES = ["Poverty Free and Enhanced Livelihoods", "Healthy", "Child Friendly", "Water Sufficient", "Clean and Green",
@@ -214,7 +217,13 @@ def public_user(con, u) -> dict:
     g = gp_row(con, u["gp_id"])
     return {"id": u["id"], "name": u["name"], "mobile": u["mobile"], "gender": u["gender"], "ward": u["ward"],
             "role": u["role"], "designation": u["designation"], "must_change_pw": bool(u["must_change_pw"]),
+            "email": u.get("email"), "email_verified": bool(u.get("email_verified_at")), "needs_email_verification": needs_verification(u),
             "gp": dict(g) if g else None}
+
+
+def needs_verification(u) -> bool:
+    """A citizen who registered with an email must confirm it before using services (enforced only when email works)."""
+    return bool(mailer.configured() and u["role"] == "citizen" and u.get("email") and not u.get("email_verified_at"))
 
 
 def current_user(request: Request, con=Depends(get_db)):
@@ -225,6 +234,8 @@ def current_user(request: Request, con=Depends(get_db)):
                       (token_digest(token),)).fetchone()
     if not row or row["expires_at"] < time.time() or not row["active"]:
         raise HTTPException(401, "Your session has ended. Please sign in again.")
+    if needs_verification(row) and not request.url.path.startswith("/api/auth/"):
+        raise HTTPException(403, "Please confirm your email address first. Open the link we emailed you, or resend it from Account settings.")
     return row
 
 
@@ -329,12 +340,27 @@ def _clean(v):
     return " ".join(str(v).split())
 
 
+def _email(v):
+    v = (v or "").strip().lower()
+    if not EMAIL_RE.match(v):
+        raise ValueError("Enter a valid email address.")
+    return v
+
+
 class RegisterIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     mobile: str
     gender: Gender
     ward: str = Field(default="", max_length=20)
     gp_id: int
+    district_id: Optional[int] = None  # optional: when sent, must be the parent of gp_id
+    block_id: Optional[int] = None
+    email: Optional[str] = Field(default=None, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def v_email(cls, v):
+        return _email(v) if v and v.strip() else None
     password: str
 
     @field_validator("mobile")
@@ -349,7 +375,7 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    mobile: str = Field(max_length=15)
+    mobile: str = Field(max_length=254)  # mobile number or email address
     password: str = Field(max_length=128)
     portal: Literal["citizen", "official"] = "citizen"
 
@@ -607,24 +633,37 @@ def register(body: RegisterIn, request: Request, response: Response, con=Depends
     problem = password_problem(body.password)
     if problem:
         raise HTTPException(422, problem)
-    if not gp_row(con, body.gp_id):
+    g = gp_row(con, body.gp_id)
+    if not g:
         raise HTTPException(422, "Choose your village panchayat from the list.")
+    if (body.block_id is not None and body.block_id != g["block_id"]) or (body.district_id is not None and body.district_id != g["district_id"]):
+        raise HTTPException(422, "The selected village panchayat does not belong to the selected block and district.")
     if con.execute("SELECT 1 FROM users WHERE mobile=?", (body.mobile,)).fetchone():
         raise HTTPException(409, "An account with this mobile number already exists. Please sign in.")
+    if body.email and con.execute("SELECT 1 FROM users WHERE email=?", (body.email,)).fetchone():
+        raise HTTPException(409, "An account with this email already exists. Please sign in or reset your password.")
     now = time.time()
-    uid = con.execute("INSERT INTO users(name,mobile,gender,ward,role,gp_id,pw_hash,created_at,last_login) VALUES(?,?,?,?,'citizen',?,?,?,?)",
-                      (body.name, body.mobile, body.gender, body.ward, body.gp_id, hash_password(body.password), now, now)).lastrowid
+    uid = con.execute("INSERT INTO users(name,mobile,gender,ward,role,gp_id,pw_hash,created_at,last_login,email) VALUES(?,?,?,?,'citizen',?,?,?,?,?)",
+                      (body.name, body.mobile, body.gender, body.ward, body.gp_id, hash_password(body.password), now, now, body.email)).lastrowid
+    con.execute("INSERT INTO user_gp_history(user_id,gp_id,ward,from_at) VALUES(?,?,?,?)", (uid, body.gp_id, body.ward, now))
     u = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
     audit(con, request, u, "register", mask(body.mobile))
+    email_status = send_verification(con, request, u, body.email) if body.email else "none"
     start_session(con, request, response, uid)
-    return {"user": public_user(con, u)}
+    return {"user": public_user(con, u), "email_status": email_status}
 
 
 @app.post("/api/auth/login")
 def login(body: LoginIn, request: Request, response: Response, con=Depends(get_db)):
     if not limiter.allow("login:" + client_ip(request), 20, 600):
         raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")
-    u = con.execute("SELECT * FROM users WHERE mobile=?", (body.mobile.strip(),)).fetchone()
+    ident = body.mobile.strip()
+    if "@" in ident:
+        u = con.execute("SELECT * FROM users WHERE email=?", (ident.lower(),)).fetchone()
+    else:
+        u = con.execute("SELECT * FROM users WHERE mobile=?", (ident,)).fetchone()
+    if u and (u["deleted_at"] or not u["pw_login"]):
+        u = None  # deleted accounts cannot sign in
     now = time.time()
     if u and u["locked_until"] > now:
         raise HTTPException(423, f"Account locked after repeated wrong passwords. Try again in {int((u['locked_until'] - now) // 60) + 1} minute(s).")
@@ -636,7 +675,7 @@ def login(body: LoginIn, request: Request, response: Response, con=Depends(get_d
             audit(con, request, u, "login_failed", "locked" if lock else f"attempt {failed}")
             if lock:
                 raise HTTPException(423, f"Too many wrong passwords. Account locked for {LOCK_MINUTES} minutes.")
-        raise HTTPException(401, "Mobile number or password is incorrect.")
+        raise HTTPException(401, "Mobile number / email or password is incorrect.")
     if not u["active"]:
         raise HTTPException(403, "This account has been disabled. Contact the Panchayat office.")
     if body.portal == "official" and u["role"] == "citizen":
@@ -670,6 +709,13 @@ def update_me(body: MeIn, request: Request, user=Depends(current_user), con=Depe
             raise HTTPException(403, "Officials are attached to their Panchayat by the administrator.")
         if not gp_row(con, body.gp_id):
             raise HTTPException(422, "Unknown village panchayat.")
+        if body.gp_id != user["gp_id"]:
+            # Keep history: old grievances, check-ins and camp registrations stay linked to the old panchayat.
+            now = time.time()
+            con.execute("UPDATE user_gp_history SET to_at=? WHERE user_id=? AND to_at IS NULL", (now, user["id"]))
+            con.execute("INSERT INTO user_gp_history(user_id,gp_id,ward,from_at) VALUES(?,?,?,?)",
+                        (user["id"], body.gp_id, _clean(body.ward) if body.ward is not None else user["ward"], now))
+            audit(con, request, user, "panchayat_changed", f"{user['gp_id']} -> {body.gp_id}")
         con.execute("UPDATE users SET gp_id=? WHERE id=?", (body.gp_id, user["id"]))
     if body.name:
         con.execute("UPDATE users SET name=? WHERE id=?", (_clean(body.name), user["id"]))
@@ -693,7 +739,264 @@ def change_password(body: PasswordIn, request: Request, response: Response, user
     con.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
     start_session(con, request, response, user["id"])
     audit(con, request, user, "password_changed")
+    notify(user, "Your Sabha Pramaan password was changed",
+           "The password for your Sabha Pramaan account was just changed and other devices were signed out.\n\n"
+           "If you did not do this, reset your password at once using 'Forgot password' on the sign-in page.")
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- account: email, password reset, sessions
+def public_url(request: Request) -> str:
+    """Base URL for links in emails. Never taken from the Host header in production."""
+    env = os.environ.get("SP_PUBLIC_URL", "").strip().rstrip("/")
+    if env:
+        return env
+    prod = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip()
+    if prod:
+        return "https://" + prod
+    return str(request.base_url).rstrip("/")
+
+
+def new_token(con, user_id: int, purpose: str, minutes: int, data: str = "") -> str:
+    tok = secrets.token_urlsafe(32)
+    now = time.time()
+    con.execute("DELETE FROM auth_tokens WHERE expires_at < ?", (now - 86400,))
+    con.execute("UPDATE auth_tokens SET used_at=? WHERE user_id=? AND purpose=? AND used_at IS NULL", (now, user_id, purpose))
+    con.execute("INSERT INTO auth_tokens(token_hash,user_id,purpose,data,created_at,expires_at) VALUES(?,?,?,?,?,?)",
+                (token_digest(tok), user_id, purpose, data, now, now + minutes * 60))
+    return tok
+
+
+def take_token(con, tok: str, purpose: str):
+    """Single use: marks the token used and returns its row, or raises."""
+    now = time.time()
+    row = con.execute("SELECT * FROM auth_tokens WHERE token_hash=? AND purpose=?", (token_digest(tok or ""), purpose)).fetchone()
+    if not row or row["used_at"] or row["expires_at"] < now:
+        raise HTTPException(400, "This link is invalid or has expired. Please request a new one.")
+    cur = con.execute("UPDATE auth_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL", (now, row["token_hash"]))
+    if cur.rowcount != 1:
+        raise HTTPException(400, "This link has already been used.")
+    return row
+
+
+def notify(user, subject: str, text: str, to: Optional[str] = None):
+    """Best-effort security notice; never blocks the action that triggered it."""
+    addr = to or (user.get("email") if hasattr(user, "get") else None)
+    if not addr or not mailer.configured():
+        return
+    try:
+        mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– Sabha Pramaan")
+    except Exception as e:
+        print(f"notify failed: {type(e).__name__}", flush=True)
+
+
+def send_verification(con, request: Request, user, email: str) -> str:
+    """Returns 'sent', 'not_configured' or 'failed'."""
+    if not mailer.configured():
+        return "not_configured"
+    tok = new_token(con, user["id"], "verify_email", VERIFY_HOURS * 60, email)
+    link = f"{public_url(request)}/#verify?token={tok}"
+    try:
+        mailer.send(email, "Confirm your email for Sabha Pramaan",
+                    f"Hello {user['name']},\n\nYour Sabha Pramaan account was created for the email address {email}.\n\n"
+                    f"Confirm this address by opening the link below (valid for {VERIFY_HOURS} hours):\n{link}\n\n"
+                    "If you did not create this account, ignore this email.\n\n– Sabha Pramaan")
+        return "sent"
+    except Exception as e:
+        print(f"verification mail failed: {e}", flush=True)
+        return "failed"
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(max_length=128)
+
+
+class EmailChangeIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: Optional[str] = Field(default=None, max_length=128)
+
+
+class DeleteIn(BaseModel):
+    password: Optional[str] = Field(default=None, max_length=128)
+    confirm: str = Field(max_length=20)
+
+
+def check_password(user, password: Optional[str]):
+    """Sensitive changes need the current password."""
+    if not password or not verify_password(password, user["pw_hash"]):
+        raise HTTPException(401, "Current password is incorrect.")
+
+
+@app.get("/api/auth/config")
+def auth_config():
+    return {"email": mailer.configured(), "email_provider": mailer.provider()}
+
+
+@app.post("/api/auth/email/verify")
+def verify_email(body: TokenIn, request: Request, con=Depends(get_db)):
+    if not limiter.allow("verify:" + client_ip(request), 30, 3600):
+        raise HTTPException(429, "Too many attempts. Try again later.")
+    row = take_token(con, body.token, "verify_email")
+    email = row["data"]
+    clash = con.execute("SELECT id FROM users WHERE email=? AND id<>?", (email, row["user_id"])).fetchone()
+    if clash:
+        raise HTTPException(409, "This email address is already used by another account.")
+    u = con.execute("SELECT * FROM users WHERE id=?", (row["user_id"],)).fetchone()
+    old = u["email"]
+    con.execute("UPDATE users SET email=?, email_verified_at=? WHERE id=?", (email, time.time(), row["user_id"]))
+    audit(con, request, u, "email_verified", email)
+    if old and old != email:
+        notify(u, "Your Sabha Pramaan email was changed", f"The email for your account was changed from {old} to {email}. "
+               "If you did not do this, contact the Panchayat office.", to=old)
+    return {"ok": True, "email": email}
+
+
+@app.post("/api/auth/email/resend")
+def resend_verification(request: Request, user=Depends(current_user), con=Depends(get_db)):
+    if not limiter.allow("resend:" + str(user["id"]), 3, 3600):
+        raise HTTPException(429, "You can resend the email 3 times an hour. Check your spam folder.")
+    pending = con.execute("SELECT data FROM auth_tokens WHERE user_id=? AND purpose='verify_email' AND used_at IS NULL ORDER BY created_at DESC",
+                          (user["id"],)).fetchone()
+    email = (pending and pending["data"]) or (user["email"] if not user["email_verified_at"] else None)
+    if not email:
+        raise HTTPException(409, "Your email address is already confirmed.")
+    status = send_verification(con, request, user, email)
+    if status == "not_configured":
+        raise HTTPException(503, "Email sending is not configured on this server yet.")
+    if status == "failed":
+        raise HTTPException(502, "The email could not be sent. Please try again later.")
+    return {"ok": True, "email": email}
+
+
+@app.post("/api/auth/email/change")
+def change_email(body: EmailChangeIn, request: Request, user=Depends(current_user), con=Depends(get_db)):
+    try:
+        email = _email(body.email)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    check_password(user, body.password)
+    if con.execute("SELECT 1 FROM users WHERE email=? AND id<>?", (email, user["id"])).fetchone():
+        raise HTTPException(409, "This email address is already used by another account.")
+    if not mailer.configured():
+        raise HTTPException(503, "Email sending is not configured on this server yet.")
+    if not user["email"]:  # first email on an older mobile-only account: store it now, unverified
+        con.execute("UPDATE users SET email=? WHERE id=?", (email, user["id"]))
+    status = send_verification(con, request, user, email)
+    if status != "sent":
+        raise HTTPException(502, "The confirmation email could not be sent. Please try again later.")
+    audit(con, request, user, "email_change_requested", email)
+    return {"ok": True, "pending_email": email}
+
+
+@app.post("/api/auth/password/forgot")
+def forgot_password(body: ForgotIn, request: Request, con=Depends(get_db)):
+    """Always answers the same way, so it cannot be used to find out which emails have accounts."""
+    if not limiter.allow("forgot:" + client_ip(request), 5, 900):
+        raise HTTPException(429, "Too many requests. Try again in a few minutes.")
+    if not mailer.configured():
+        raise HTTPException(503, "Password reset by email is not available on this server yet. Contact the Panchayat office.")
+    generic = {"ok": True, "message": "If an account uses this email, a reset link has been sent. It is valid for 30 minutes."}
+    email = (body.email or "").strip().lower()
+    if not EMAIL_RE.match(email) or not limiter.allow("forgot-addr:" + email, 3, 3600):
+        return generic
+    u = con.execute("SELECT * FROM users WHERE email=? AND active=1 AND deleted_at IS NULL", (email,)).fetchone()
+    if u:
+        tok = new_token(con, u["id"], "reset_password", RESET_MINUTES)
+        try:
+            mailer.send(email, "Reset your Sabha Pramaan password",
+                        f"Hello {u['name']},\n\nSomeone asked to reset the password for the Sabha Pramaan account using {email}.\n\n"
+                        f"Open this link within {RESET_MINUTES} minutes to choose a new password (it works once):\n"
+                        f"{public_url(request)}/#reset?token={tok}\n\nIf this was not you, ignore this email; your password is unchanged.\n\n– Sabha Pramaan")
+            audit(con, request, u, "password_reset_requested")
+        except Exception as e:
+            print(f"reset mail failed: {e}", flush=True)
+    return generic
+
+
+@app.post("/api/auth/password/reset")
+def reset_password(body: ResetIn, request: Request, con=Depends(get_db)):
+    if not limiter.allow("reset:" + client_ip(request), 20, 3600):
+        raise HTTPException(429, "Too many attempts. Try again later.")
+    problem = password_problem(body.password)
+    if problem:
+        raise HTTPException(422, problem)
+    row = take_token(con, body.token, "reset_password")
+    u = con.execute("SELECT * FROM users WHERE id=?", (row["user_id"],)).fetchone()
+    if not u or not u["active"] or u["deleted_at"]:
+        raise HTTPException(400, "This account is not active.")
+    # The reset link proved ownership of the email, so it is also confirmed.
+    con.execute("UPDATE users SET pw_hash=?, pw_login=1, must_change_pw=0, failed_logins=0, locked_until=0, "
+                "email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?", (hash_password(body.password), time.time(), u["id"]))
+    con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+    audit(con, request, u, "password_reset")
+    notify(u, "Your Sabha Pramaan password was reset", "Your password was reset and all devices were signed out. "
+           "If you did not do this, contact the Panchayat office.")
+    return {"ok": True}
+
+
+@app.get("/api/auth/sessions")
+def list_sessions(request: Request, user=Depends(current_user), con=Depends(get_db)):
+    mine = token_digest(request.cookies.get(COOKIE, ""))
+    rows = con.execute("SELECT token_hash, created_at, expires_at, ip, user_agent FROM sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC",
+                       (user["id"], time.time())).fetchall()
+    return {"sessions": [{"id": r["token_hash"][:16], "created_at": r["created_at"], "expires_at": r["expires_at"],
+                          "ip": r["ip"], "device": (r["user_agent"] or "")[:120], "current": r["token_hash"] == mine} for r in rows]}
+
+
+@app.post("/api/auth/sessions/revoke-others")
+def revoke_other_sessions(request: Request, user=Depends(current_user), con=Depends(get_db)):
+    mine = token_digest(request.cookies.get(COOKIE, ""))
+    n = con.execute("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", (user["id"], mine)).rowcount
+    audit(con, request, user, "sessions_revoked", str(n))
+    return {"ok": True, "signed_out": n}
+
+
+@app.delete("/api/auth/sessions/{sid}")
+def revoke_session(sid: str, request: Request, user=Depends(current_user), con=Depends(get_db)):
+    if not re.fullmatch(r"[0-9a-f]{16}", sid):
+        raise HTTPException(404, "Session not found.")
+    n = con.execute("DELETE FROM sessions WHERE user_id=? AND token_hash LIKE ?", (user["id"], sid + "%")).rowcount
+    return {"ok": bool(n)}
+
+
+@app.get("/api/auth/panchayat-history")
+def panchayat_history(user=Depends(current_user), con=Depends(get_db)):
+    rows = con.execute("SELECT h.gp_id, h.ward, h.from_at, h.to_at, g.name, g.block, g.district FROM user_gp_history h "
+                       "LEFT JOIN gps g ON g.id=h.gp_id WHERE h.user_id=? ORDER BY h.from_at DESC", (user["id"],)).fetchall()
+    return {"history": [dict(r) for r in rows]}
+
+
+@app.post("/api/auth/delete")
+def delete_account(body: DeleteIn, request: Request, response: Response, user=Depends(current_user), con=Depends(get_db)):
+    """Citizens can delete their own account. Personal details are erased; grievances and attendance records stay
+    (they belong to the Panchayat's public record) but are no longer linked to a name, phone or email."""
+    if user["role"] != "citizen":
+        raise HTTPException(403, "Official and administrator accounts are closed by the administrator.")
+    if body.confirm != "DELETE":
+        raise HTTPException(422, "Type DELETE to confirm.")
+    check_password(user, body.password)
+    email = user["email"]
+    hrm_store.delete_all(con, user["id"])  # the citizen's own medical records go with the account
+    con.execute("UPDATE users SET name='Deleted user', mobile=?, email=NULL, email_verified_at=NULL, google_sub=NULL, "
+                "pw_hash=?, pw_login=0, active=0, ward='', deleted_at=? WHERE id=?",
+                (f"deleted-{user['id']}", hash_password(secrets.token_hex(16)), time.time(), user["id"]))
+    con.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+    con.execute("DELETE FROM auth_tokens WHERE user_id=?", (user["id"],))
+    audit(con, request, user, "account_deleted")
+    response.delete_cookie(COOKIE, path="/")
+    if email:
+        notify(user, "Your Sabha Pramaan account was deleted", "Your account and personal details were deleted as you asked.", to=email)
+    return {"ok": True}
+
 
 
 # ---------------------------------------------------------------- PAI directory (public)
@@ -709,8 +1012,19 @@ def themes_of(raw):
     return [{"theme": THEMES[i], "score": s, "grade": g} for i, (s, g) in enumerate(t)]
 
 
+LOCATIONS_MISSING = ("Location data is not loaded on this server (backend/data/pai_*.json.gz was not deployed). "
+                     "The administrator must redeploy with the data file included.")
+
+
+def location_counts(con):
+    r = con.execute("SELECT COUNT(DISTINCT district_id) d, COUNT(DISTINCT block_id) b, COUNT(*) g FROM gps").fetchone()
+    return {"districts": int(r["d"] or 0), "blocks": int(r["b"] or 0), "gram_panchayats": int(r["g"] or 0)}
+
+
 @app.get("/api/pai/districts")
 def pai_districts(con=Depends(get_db)):
+    if not con.execute("SELECT 1 FROM gps LIMIT 1").fetchone():
+        raise HTTPException(503, LOCATIONS_MISSING)
     rows = con.execute("SELECT district_id id, district name, COUNT(*) gps, AVG(pai2) avg2, AVG(pai1) avg1 FROM gps "
                        "GROUP BY district_id, district ORDER BY district").fetchall()
     return {"districts": [dict(r, avg2=round(float(r["avg2"]), 2) if r["avg2"] is not None else None,
@@ -720,6 +1034,8 @@ def pai_districts(con=Depends(get_db)):
 
 @app.get("/api/pai/blocks")
 def pai_blocks(district_id: int, con=Depends(get_db)):
+    if not con.execute("SELECT 1 FROM gps WHERE district_id=? LIMIT 1", (district_id,)).fetchone():
+        raise HTTPException(404, "District not found.")
     rows = con.execute("SELECT block_id id, block name, COUNT(*) gps, AVG(pai2) avg2, AVG(pai1) avg1 FROM gps WHERE district_id=? "
                        "GROUP BY block_id, block ORDER BY block", (district_id,)).fetchall()
     return {"blocks": [dict(r, avg2=round(float(r["avg2"]), 2) if r["avg2"] is not None else None,
@@ -727,7 +1043,10 @@ def pai_blocks(district_id: int, con=Depends(get_db)):
 
 
 @app.get("/api/pai/gps")
-def pai_gps(block_id: int, con=Depends(get_db)):
+def pai_gps(block_id: int, district_id: Optional[int] = None, con=Depends(get_db)):
+    parent = con.execute("SELECT district_id FROM gps WHERE block_id=? LIMIT 1", (block_id,)).fetchone()
+    if not parent or (district_id is not None and parent["district_id"] != district_id):
+        raise HTTPException(404, "Block not found in the selected district.")
     rows = con.execute("SELECT id, name, pai2, pai1, pai2_themes FROM gps WHERE block_id=? ORDER BY name", (block_id,)).fetchall()
     out = []
     for r in rows:
@@ -782,6 +1101,65 @@ def pai_gp(gp_id: int, con=Depends(get_db)):
             "info": info, "quorum": db.quorum_for(info["population"]) if info and info.get("population") else None,
             "officials": [dict(r) for r in con.execute("SELECT name, designation FROM users WHERE gp_id=? AND role='official' AND active=1 ORDER BY name", (gp_id,))],
             "meta": pai_meta(con)}
+
+
+@app.get("/api/reports/pai.csv")
+def report_pai_csv(scope: Literal["state", "district", "block"] = "district", id: Optional[int] = None, con=Depends(get_db)):
+    """Downloadable PAI report straight from the stored official data, with source and reporting year on every row."""
+    import csv
+    where, args, label = "1=1", (), "tamil-nadu"
+    if scope in ("district", "block"):
+        if id is None:
+            raise HTTPException(422, "Choose a district or block.")
+        col = "district_id" if scope == "district" else "block_id"
+        where, args = f"{col}=?", (id,)
+    rows = con.execute(f"SELECT * FROM gps WHERE {where} ORDER BY district, block, name", args).fetchall()
+    if not rows:
+        raise HTTPException(404, "No records for this selection.")
+    if scope != "state":
+        label = re.sub(r"[^a-z0-9]+", "-", (rows[0]["district"] if scope == "district" else rows[0]["district"] + "-" + rows[0]["block"]).lower()).strip("-")
+    meta = pai_meta(con) or {}
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["state", "district_lgd_code", "district", "block_lgd_code", "block", "gram_panchayat",
+                "pai2_overall_2023_24", "pai2_grade"] + [f"pai2_{i + 1}_{t}" for i, t in enumerate(THEMES)]
+               + ["pai1_overall_2022_23"] + [f"pai1_{i + 1}_{t}" for i, t in enumerate(THEMES)]
+               + ["gp_lgd_code", "source", "retrieved_on"])
+    for r in rows:
+        t2 = json.loads(r["pai2_themes"]) if r["pai2_themes"] else [[None, None]] * 9
+        t1 = json.loads(r["pai1_themes"]) if r["pai1_themes"] else [[None, None]] * 9
+        g = grade_of(r["pai2"])
+        w.writerow([r["state"], r["district_id"], r["district"], r["block_id"], r["block"], r["name"],
+                    "" if r["pai2"] is None else r["pai2"], g["grade"] if g else ""]
+                   + ["" if x[0] is None else x[0] for x in t2] + ["" if r["pai1"] is None else r["pai1"]]
+                   + ["" if x[0] is None else x[0] for x in t1]
+                   + ["NOT AVAILABLE FROM SOURCE", meta.get("source", ""), meta.get("fetched_at", "")])
+    data = "\ufeff" + buf.getvalue()  # BOM so Excel opens Tamil text correctly
+    return RawResponse(data.encode("utf-8"), media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="pai-{scope}-{label}.csv"', "Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/api/data-sources")
+def data_sources(con=Depends(get_db)):
+    """What data the site holds, where it came from and how fresh it is."""
+    meta = pai_meta(con) or {}
+    c = location_counts(con)
+    scored = con.execute("SELECT COUNT(*) FROM gps WHERE pai2 IS NOT NULL").fetchone()[0]
+    return {"sources": [
+        {"category": "Location hierarchy (Tamil Nadu: district, block, village panchayat)", "status": "IMPLEMENTED",
+         "source": meta.get("source"), "retrieved_on": meta.get("fetched_at"), "counts": c,
+         "identifiers": "District and block LGD codes as published by pai.gov.in; village panchayat LGD codes not in this source."},
+        {"category": "Panchayat Advancement Index", "status": "IMPLEMENTED", "source": meta.get("source"),
+         "retrieved_on": meta.get("fetched_at"), "reporting_years": ["2023-24 (PAI 2.0)", "2022-23 (PAI 1.0)"],
+         "counts": {"scored_pai2": int(scored), "gram_panchayats": c["gram_panchayats"]}},
+        {"category": "Other states", "status": "PENDING", "note": "Not yet imported."},
+        {"category": "Meri Panchayat (profile, representatives, funds, plans, works, assets, meetings, notices, audit)",
+         "status": "PENDING", "note": "Integration options not yet investigated from an environment that can reach the portal."},
+        {"category": "TNRD databases (Tamil Nadu cross-check, Tamil names)", "status": "PENDING",
+         "note": "Not yet downloaded and reconciled."},
+        {"category": "Panchayat details entered by authorised officials", "status": "IMPLEMENTED",
+         "note": "Shown as entered by the Panchayat, with the date; never presented as government-portal data."},
+    ]}
 
 
 @app.get("/api/pai/top")
@@ -1868,8 +2246,23 @@ def audit_log(user=Depends(admin), con=Depends(get_db)):
 
 @app.get("/api/health")
 def health():
-    return {"ok": config_error() is None, "database": "postgres" if db.IS_PG else "sqlite", "problem": config_error(),
-            "headcount_model": detector.available(), "health_reportmate": "ready" if _ready and hrm_store.ensure_ready() is None else
+    problem, counts = config_error(), None
+    if not problem:
+        try:
+            ensure_ready()
+            con = db.connect()
+            try:
+                counts = location_counts(con)
+            finally:
+                con.close()
+            if not counts["gram_panchayats"]:
+                problem = LOCATIONS_MISSING
+        except Exception as e:  # report, don't crash the health check
+            problem = f"Database error: {type(e).__name__}"
+    return {"ok": problem is None, "database": "postgres" if db.IS_PG else "sqlite", "problem": problem,
+            "locations": counts, "pai_files": sorted(f.name for f in db.PAI_DIR.glob("pai_*.json.gz")),
+            "headcount_model": detector.available(),
+            "health_reportmate": "ready" if _ready and hrm_store.ensure_ready() is None else
             ("not started" if not _ready else "needs HEALTH_ENCRYPTION_KEY")}
 
 

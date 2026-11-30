@@ -375,6 +375,19 @@ def test_health_pin_export_and_delete():
     assert c2.get("/api/auth/me").status_code == 200                                         # Sabha Pramaan account untouched
 
 
+def test_deleting_the_sabha_account_also_deletes_health_records():
+    c = citizen()
+    add_text(c, BLOOD_JAN, me_self(c)["id"])
+    con = main.db.connect()
+    uid = con.execute("SELECT id FROM users WHERE mobile=?", (c.mobile,)).fetchone()["id"]
+    con.close()
+    assert c.post("/api/auth/delete", json={"confirm": "DELETE", "password": "Secret123"}, headers=H).status_code == 200
+    con = main.db.connect()
+    left = sum(con.execute(f"SELECT COUNT(*) FROM {t} WHERE user_id=?", (uid,)).fetchone()[0]
+               for t in ("hr_reports", "hr_members", "hr_profiles", "hr_audit"))
+    con.close()
+    assert left == 0
+
 def test_existing_pages_and_health_pages_are_served():
     c = C()
     assert c.get("/").status_code == 200

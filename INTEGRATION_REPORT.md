@@ -62,6 +62,7 @@ The source was the ReportMate Flask app from `ReportMate.zip`. Its `.env`, `secr
   - Download all data as JSON, including the original files.
   - Delete all health data (type `DELETE` to confirm). This is one transaction with `ON DELETE CASCADE`. There is no silent deletion.
   - Remove a family member, report, reminder or share link.
+  - Deleting the Sabha Pramaan account also deletes all of the citizen's health records.
 - **Rate limits** apply to uploads, chat (40 per 10 minutes), sharing, send-now, export, unlock and public share opening.
 - **Not in public data.** Medical tables are not used by any public dashboard, PAI statistic, Gram Sabha report or admin page.
 - **No caching of records.** The service worker never caches `/api/*`. All API responses are sent with `Cache-Control: no-store`.
@@ -192,9 +193,9 @@ cd backend && uvicorn main:app --reload  # http://localhost:8000
 
 ## 10. Test results
 
-- `python -m pytest -q` on **SQLite**: 23 passed, 1 skipped. The skip is a pre-existing headcount test that needs a sample photo not present here.
-- The same run on **PostgreSQL 16**: 23 passed, 1 skipped.
-- The 13 new tests are in `tests/test_health_reportmate.py`.
+- `python -m pytest -q` on **SQLite**: 42 passed, 1 skipped. The skip is a pre-existing headcount test that needs a sample photo not present here.
+- The same run on **PostgreSQL 16**: 42 passed, 1 skipped.
+- The 14 new tests are in `tests/test_health_reportmate.py`.
 - A headless Chromium walkthrough (Playwright) covered:
   - Opening `/health` with a Sabha Pramaan citizen session.
   - The privacy introduction.
@@ -223,7 +224,7 @@ cd backend && uvicorn main:app --reload  # http://localhost:8000
 | 16–18 Other citizen / official / admin blocked | `test_no_access_for_other_citizens_officials_or_admin` |
 | 19 Health camp integration | `test_health_camp_consent_share` |
 | 20 Existing Sabha Pramaan functionality | `tests/test_api.py` (unchanged, passing), `test_existing_pages_and_health_pages_are_served` |
-| Security extras | `test_csrf_header_and_cron_protection`, `test_health_pin_export_and_delete` |
+| Security extras | `test_csrf_header_and_cron_protection`, `test_health_pin_export_and_delete`, `test_deleting_the_sabha_account_also_deletes_health_records` |
 
 ## 11. Known limitations and remaining tasks
 

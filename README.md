@@ -51,6 +51,10 @@ An existing database upgrades itself on first start: earlier sample meetings/rec
 
 Photos are resized in the browser before upload because Vercel accepts at most 4.5 MB per request.
 
+## 2a. Accounts and email (optional)
+
+Citizens can sign in with mobile number **or** email, confirm their email, reset a forgotten password by email, change password/email, see and sign out other devices, change their village panchayat (history kept), and delete their account. Email features need an email provider; until it is set, the site works as before and says the feature is not set up. Exact steps: [docs/SETUP_ACCOUNTS.md](docs/SETUP_ACCOUNTS.md).
+
 ## Health ReportMate (citizen health module)
 
 Citizens open **Health ReportMate – Your Health, Your Understanding** from the menu, the home tiles or the Health camps page. It is at `/health` and uses the same sign-in.
