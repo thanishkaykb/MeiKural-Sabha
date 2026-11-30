@@ -137,7 +137,10 @@ def ensure_ready():
             ensure_admin(con)
         finally:
             con.close()
-        hrm_store.ensure_ready()  # Health ReportMate tables (own migrations; never touches the tables above)
+        try:  # Health ReportMate tables (own migrations; never touches the tables above)
+            hrm_store.ensure_ready()
+        except Exception as e:  # never let the health module take down sign-up, villages and the rest of the site
+            print(f"WARNING: Health ReportMate not ready yet ({type(e).__name__}: {e}); it retries on its next request.", flush=True)
         _ready = True
 
 
@@ -2262,8 +2265,17 @@ def health():
     return {"ok": problem is None, "database": "postgres" if db.IS_PG else "sqlite", "problem": problem,
             "locations": counts, "pai_files": sorted(f.name for f in db.PAI_DIR.glob("pai_*.json.gz")),
             "headcount_model": detector.available(),
-            "health_reportmate": "ready" if _ready and hrm_store.ensure_ready() is None else
-            ("not started" if not _ready else "needs HEALTH_ENCRYPTION_KEY")}
+            "health_reportmate": _hrm_status()}
+
+
+def _hrm_status():
+    if not _ready:
+        return "not started"
+    try:
+        err = hrm_store.ensure_ready()
+    except Exception as e:
+        return f"error: {type(e).__name__}"
+    return "ready" if err is None else "needs HEALTH_ENCRYPTION_KEY"
 
 
 # ---------------------------------------------------------------- Health ReportMate (citizen medical reports module)
