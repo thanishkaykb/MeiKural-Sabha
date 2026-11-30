@@ -55,6 +55,27 @@ Photos are resized in the browser before upload because Vercel accepts at most 4
 
 Citizens can sign in with mobile number **or** email, confirm their email, reset a forgotten password by email, change password/email, see and sign out other devices, change their village panchayat (history kept), and delete their account. Email features need an email provider; until it is set, the site works as before and says the feature is not set up. Exact steps: [docs/SETUP_ACCOUNTS.md](docs/SETUP_ACCOUNTS.md).
 
+## Health ReportMate (citizen health module)
+
+Citizens open **Health ReportMate – Your Health, Your Understanding** from the menu, the home tiles or the Health camps page. It is at `/health` and uses the same sign-in.
+
+* What it does: upload lab or scan reports (PDF, photo or text) and get them explained in simple words in 12 languages. It also covers family profiles, trends, an assistant, a doctor visit summary, appointments, medicine and repeat-test reminders, and consent-based sharing with a doctor or health camp.
+* Privacy: records are encrypted and visible only to the citizen. Officials and administrators cannot open them.
+* Set `HEALTH_ENCRYPTION_KEY` in production (Vercel/Render). Generate it with:
+  ```
+  python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  ```
+  Keep it safe: records cannot be read without it.
+* Optional keys enable online features, which citizens must consent to:
+  * `GEMINI_API_KEY` (photo reading, AI answers)
+  * `SARVAM_API_KEY` (voice/translation)
+  * `TWILIO_*` (WhatsApp/SMS reminders)
+  * `CRON_SECRET` (reminder cron on Vercel)
+
+  Without them everything still works offline.
+
+See **INTEGRATION_REPORT.md** for the database design, API, environment variables, deployment notes and limitations.
+
 ## 3. Install on phones
 
 Open the https link on the phone → **Download App** (or scan the QR on the Mobile app page) → Install / Add to Home screen.

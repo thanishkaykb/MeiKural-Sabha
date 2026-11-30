@@ -12,6 +12,11 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "onnx>=1.16",
     "onnxruntime>=1.18",
+    "cryptography>=42",
+    "pypdf>=4.0",
+    "requests>=2.31",
+    "gTTS>=2.5",
+    "deep-translator>=1.11",
 ]
 
 [tool.vercel]

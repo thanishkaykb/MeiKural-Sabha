@@ -15,3 +15,5 @@ services:
         sync: false   # type this in the Render dashboard
       - key: DATABASE_URL
         sync: false   # Neon / Render Postgres connection string
+      - key: HEALTH_ENCRYPTION_KEY
+        sync: false   # Health ReportMate: Fernet key (python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")

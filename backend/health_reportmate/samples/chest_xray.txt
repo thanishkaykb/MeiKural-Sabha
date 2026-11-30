@@ -1,0 +1,14 @@
+CHEST X-RAY PA VIEW
+Name: Mr. Ramesh Kumar   Age: 52   Date: 10/09/2026
+Indication: Cough and fever for 5 days.
+
+Findings:
+Mild cardiomegaly is noted.
+Patchy opacity in the right lower zone, possibly representing consolidation.
+No pleural effusion. No pneumothorax.
+Both costophrenic angles are clear.
+Bony thorax is intact.
+
+Impression:
+Right lower zone opacity - likely early pneumonia. Clinical correlation advised.
+Mild cardiomegaly.

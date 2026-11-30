@@ -1,0 +1,584 @@
+# One English string per line. {0} {1} ... are placeholders. Lines starting with # are comments.
+# ---- navigation and shell
+Reports
+Add report
+Trends
+Ask
+Care
+Family
+Privacy
+Sign out
+Me
+Everyone
+Hello, {0}
+Open on phone
+Offline mode
+Install app
+Loading…
+Language
+Listen
+Normal
+Worth noting
+See a doctor soon
+Urgent
+Low
+High
+Normal range
+normal range
+Book
+Remind me
+Close
+Cancel
+Delete
+Save
+Remove
+Done
+Cancelled
+Sent
+Failed
+Missed
+OK
+Reminder
+Next
+# ---- sign in / sign up
+Medical reports, explained at home
+Understand every report in the language you think in.
+Sign in
+Create account
+Your name
+Age
+Gender
+Prefer not to say
+Male
+Female
+Not set
+Email
+Password
+Preferred language
+I agree that my reports are stored encrypted on this computer, and that only name-removed, simplified text is sent for translation or voice. I can export or delete everything at any time.
+Keep me signed in on this device
+Signing in…
+Creating…
+# ---- reports list
+My reports
+Family reports
+{0}'s reports
+Doctor visit summary
+Open a report to read it in simple words. Change the language at the top right anytime.
+Install on iPhone: tap Share, then “Add to Home Screen”.
+No reports here yet
+Add a blood test, scan or X-ray report. You can paste the text or upload the PDF from the lab.
+Add a report
+Load a demo family
+Adding demo reports…
+Demo family added with 6 reports.
+All reports
+# ---- one report
+A few lines couldn't be translated this time and are shown in English. Open the report again to retry.
+Please act on this
+Doctor's conclusion
+Everything in the report
+Your results, line by line
+What you can do
+Suggestions
+Who to show this to
+Your family doctor at the next routine visit.
+These are general suggestions, not a diagnosis or prescription.
+Remind me to repeat these tests
+Values outside the normal range are usually re-checked after a few weeks or months. Your doctor decides the exact timing.
+around {0}
+reminder set for {0}
+WhatsApp reminder set for {0}
+Saving…
+Ask about this report
+Delete report
+See the original report and what gets shared
+Delete this report permanently?
+Report deleted.
+Before any text leaves this computer (for translation, voice or AI chat), {0} personal detail is removed. This is exactly what an outside service could see:
+Before any text leaves this computer (for translation, voice or AI chat), {0} personal details are removed. This is exactly what an outside service could see:
+Original, stored encrypted on this computer:
+Up from {0} on {1}: {2}
+Down from {0} on {1}: {2}
+Same as {0} on {1}: {2}
+no change
+still normal
+moving the right way
+moving away from normal
+# ---- add report
+Add a report
+Upload the PDF from the lab, or copy the report text and paste it below. The report is analysed on this computer and stored encrypted.
+Whose report is this?
+Report date
+Leave empty to read it from the report
+Name (optional)
+e.g. Blood test, Chest X-ray
+Upload PDF, photo or text file
+Take a photo
+Photos are read by Google Gemini. A photo can show the patient's name, so it reaches Google as is. To avoid that, upload the lab's PDF or paste the text instead.
+Offline mode is on: photos can only be read if Tesseract OCR is installed on this computer.
+Reading photos needs a free Gemini key: run <strong>set_gemini_key.bat</strong> in the ReportMate folder, then restart the app.
+…or paste the report text
+Explain this report
+Try a sample:
+Choose…
+Reading the photo…
+Reading your report…
+# ---- trends
+No test results to compare yet
+Add blood test reports for {0}. With two or more, you'll see how each value is changing.
+yourself
+How my results are changing
+How {0}'s results are changing
+The green band is the normal range. Pick a test to see it in detail.
+Only one {0} result so far. Add another report to see the change.
+{0} went {1} by {2}% between {3} and {4}, and {5}.
+up
+down
+nowhere
+is now in the normal range
+is still low
+is still high
+# ---- ask
+Ask about my reports
+Ask about {0}'s reports
+Type or tap the mic and speak in your language.
+Report
+Read answers aloud
+Is this report serious?
+What should I eat?
+Which doctor should I see?
+Is my sugar improving?
+What does fatty liver mean?
+No reports yet
+Ask anything about this report…
+Hello! I've read this report. Ask me what any word or value means, what to eat, or which doctor to see.
+AI answer
+From your report
+# ---- family
+Keep reports for parents, children and your partner in one place. Age and gender help pick the right normal ranges.
+{0} yrs
+{0} report
+{0} reports
+View reports
+Add a family member
+Name
+Relation
+Add member
+Remove this member and all their reports?
+Member removed.
+Member added.
+Self
+Mother
+Father
+Wife
+Husband
+Son
+Daughter
+Grandmother
+Grandfather
+Sister
+Brother
+Other
+# ---- doctor visit summary
+Book an appointment
+Print or save as PDF
+prepared {0}
+Compiled by ReportMate from the patient's own lab and imaging reports. Values are as printed by the lab; please verify against the originals.
+Needs prompt attention
+Lab results, most concerning first
+Test
+Latest
+Previous
+Ref. range
+Status
+Imaging
+No abnormality reported
+Questions to ask
+My {0} is {1} {2}. What should I do about it, and when should I test again?
+What does my {0} result mean, and do I need any follow-up?
+Do I need to change any of my current medicines?
+Suggested specialists:
+# ---- privacy
+Your health reports stay on this computer. Here's how they are protected and what you control.
+Nothing leaves this computer. Reports are explained with the built-in translations, and voice uses only your browser's own voices. Turn off to also use online translation and online voice.
+How your data is protected
+Encrypted at rest
+Every report and its explanation is encrypted (Fernet / AES) before it is saved in the local database.
+Names removed first
+Names, phone numbers, Aadhaar numbers, patient IDs and addresses are stripped before any text goes to a translation or AI service. Open any report to see exactly what is shared.
+Analysed on this computer
+Reading values, ranges and scan findings happens locally. An AI model ({0}) is used for chat answers, with names removed.
+Reading values, ranges and scan findings happens locally. No AI model is connected, so chat answers are built locally.
+Protected sign-in
+Passwords are salted and hashed. Sessions expire after 12 hours and end when you close the tab. Repeated wrong passwords are blocked.
+Your data
+Download all my data
+Delete my account and all reports
+Recent activity
+No activity yet
+Offline mode on. Nothing leaves this computer.
+Offline mode off. Online translation and online voice are available.
+This permanently deletes your account, family members and every report. Type DELETE to confirm.
+Account deleted.
+signup
+login
+report added
+report viewed
+report deleted
+member added
+member deleted
+chat
+data exported
+summary viewed
+appointment added
+reminder added
+phone saved
+phone removed
+offline mode on
+offline mode off
+test message
+whatsapp sent
+sms sent
+# ---- care, appointments, reminders
+Appointments & reminders
+Keep track of doctor visits and get reminders for visits, medicines and repeat tests.
+Keep track of doctor visits and get reminders for visits, medicines and repeat tests on WhatsApp.
+Add reminder
+Upcoming appointments
+No upcoming visits. Book one from here, or tap <strong>Book</strong> next to a specialist on any report.
+Reminders
+No reminders set. Add medicine times, repeat tests, or anything else.
+Recently sent ({0})
+Past and cancelled visits ({0})
+WhatsApp & SMS
+Offline mode is on, so no WhatsApp or SMS messages are sent. Reminders still appear on screen.
+Add the number each reminder should go to. Each person must <strong>join once from their own WhatsApp</strong> (Twilio's test service), and again every 3 days:
+Add the number each reminder should go to.
+Open WhatsApp to join
+or send <code>join {0}</code> to {1}
+Send test
+Numbers are stored encrypted on this computer. Messages say only what the reminder is for and when, never test results.
+Numbers are stored encrypted on this computer. Messages say only what the reminder is for and when, never test results. SMS to Indian numbers may arrive from a random short number (India's DLT rules).
+<strong>WhatsApp reminders aren't set up yet.</strong> Run <strong>set_messaging.bat</strong> in the ReportMate folder (free Twilio account, about 5 minutes), then restart the app.
+Until then, reminders pop up on screen while ReportMate is open, and <strong>Add to calendar</strong> on any appointment puts alarms in your phone's calendar.
+Add to calendar
+Directions
+Call
+Share on WhatsApp
+Mark done
+Open the downloaded file to add it to your calendar with alarms.
+Cancel this appointment and its reminders?
+Marked as done.
+Appointment cancelled.
+Delete this appointment?
+Sending…
+Sent. Check the phone.
+Number saved.
+Number removed.
+Test sent. Check WhatsApp.
+Appointment
+Medicine
+Repeat test
+On screen
+WhatsApp
+SMS
+Once
+Every day
+Every week
+Every month
+Send now
+Send reminder by
+WhatsApp/SMS need a one-time setup: run set_messaging.bat.
+For
+Specialty
+Find a doctor near me
+opens Google Maps; book there by phone or the hospital's site, then save the details here
+Doctor's name
+Hospital or clinic
+Date
+Time
+Clinic phone (optional)
+Note (optional)
+Dr. …
+e.g. Ask about thyroid results
+Take along: the <strong>doctor visit summary</strong> ({0} report) opens from the appointment card.
+Take along: the <strong>doctor visit summary</strong> ({0} reports) opens from the appointment card.
+Remind
+1 day before
+2 hours before
+Save appointment
+Saved with {0} reminder ({1}).
+Saved with {0} reminders ({1}).
+Appointment saved.
+Type
+Other
+Medicine (as your doctor prescribed)
+Which test
+What to remind about
+e.g. thyroid tablet
+e.g. HbA1c
+e.g. Collect X-ray report
+Repeat
+Save reminder
+Reminder set for {0}.
+# ---- phone / install / offline screens
+ReportMate is installed. Open it from your home screen.
+Use ReportMate as an app on your phone. Your reports stay on this computer; the phone connects to it.
+Scan with your phone camera
+Open the link in Chrome (Android) or Safari (iPhone).
+Sign in with the same account.
+Android: tap <strong>Install app</strong> at the top, or menu ⋮ → Install app. iPhone: Share → Add to Home Screen.
+This is a Wi-Fi link without HTTPS. The app opens, but phones block voice typing and installing on plain HTTP. Close this and run <strong>run_mobile.bat</strong> after installing cloudflared (<code>winget install --id Cloudflare.cloudflared</code>) for a secure link.
+Phone mode isn't running
+Stop this server (Ctrl + C) and start it with <strong>run_mobile.bat</strong> instead. It creates a secure link and a QR code for your phone.
+Can't reach your ReportMate server
+You're offline
+For your privacy, reports are never stored on this phone. Connect to the internet to see them.
+Try again
+{0} If you're on your phone, check the laptop is still running run_mobile.bat.
+# ---- messages from the app and server
+Can't reach the ReportMate server. Check that 'python app.py' is still running.
+Your session has ended. Please sign in again.
+Something went wrong.
+Voice typing works in Chrome or Edge. Please type your question instead.
+Allow microphone access in the browser to use voice.
+Didn't catch that. Try again.
+Account not found. Please sign in again.
+An account with this email already exists. Sign in instead.
+Appointment not found.
+Choose a family member first.
+Choose the appointment date and time.
+Choose the date and time.
+Choose who the appointment is for.
+Choose who the reminder is for.
+Choose whose report this is.
+Email or password is incorrect.
+Enter a 10-digit Indian mobile number, or a full number starting with +.
+Enter the doctor's name or choose a specialty.
+Enter the family member's name.
+Enter your name and a valid email.
+In-app reminders appear on screen at their time. Choose WhatsApp or SMS to send a message.
+Member not found.
+Not found
+Offline mode is on, so no messages are sent. Turn it off in Privacy first.
+Offline mode is on, so server voice is disabled. Your browser voice will be used if available.
+Paste the report text or upload a PDF.
+Please agree to the privacy terms to continue.
+Reminder not found.
+Report not found.
+That time has already passed. Choose a future date and time.
+That time has already passed. Choose a future time.
+Too many wrong attempts. Try again in 10 minutes.
+Type or say a question.
+Unknown language.
+Unknown reminder type.
+Unknown status.
+Use a password with at least 8 characters.
+WhatsApp/SMS isn't set up yet. Run set_messaging.bat, or choose 'In the app'.
+Your own profile can't be removed. Delete your account from Privacy instead.
+Enter the medicine name.
+Enter which test to repeat.
+Enter what to remind about.
+This PDF is a scanned image with no text inside. Take a clear photo of each page and upload the photo instead.
+Couldn't find readable text in this photo. Take it in good light, straight on, with the whole page in view.
+Offline mode is on, so photos can only be read with Tesseract OCR installed. Paste the text or upload the lab's PDF instead.
+Photo reading isn't set up yet. Run set_gemini_key.bat in the ReportMate folder (takes 2 minutes), then restart the app. Meanwhile you can paste the text or upload the lab's PDF.
+I couldn't find lab values or scan findings in this text. Check that the full report was pasted.
+Offline mode is on, so no messages are sent. Turn it off in Privacy to use WhatsApp/SMS.
+WhatsApp/SMS isn't set up. Run set_messaging.bat in the ReportMate folder.
+No valid phone number for this person. Add one on the Care page or in Family.
+Couldn't reach Twilio. Check the laptop's internet connection.
+This number hasn't joined the WhatsApp sandbox yet (or joined over 3 days ago). From that phone, send the join message shown on the Care page, then try again.
+WhatsApp only allows these messages within 24 hours of the person last messaging the sandbox. From that phone, send any message (e.g. 'hi') to the sandbox number, then try again.
+Twilio trial accounts can only text verified numbers. Verify this number in the Twilio console, or use WhatsApp.
+This phone number isn't valid. Use a 10-digit Indian mobile number.
+This number can't receive SMS. Use WhatsApp instead.
+Twilio rejected the Account SID or Auth Token. Run set_messaging.bat again.
+Not shown in time: the app wasn't open.
+# ---- report text: analyzer
+Your report looks normal overall.
+Mostly fine. A few things are worth mentioning at your next doctor visit.
+Some results need a doctor's review soon.
+Important: some results may need urgent medical attention. Please contact your doctor today.
+Ultrasound
+CT scan
+MRI
+X-ray
+Mammogram
+Echo / ECG
+Blood test
+{0} report
+{0}: looks normal.
+This part looks normal.
+Good news: no sign of {0}.
+Possible {0} (not certain)
+The doctor may order more tests to confirm.
+{0} is at a level that needs prompt medical attention ({1}).
+{0} was reported.
+mild
+moderate
+severe
+on the right side
+on the left side
+on both sides
+liver
+spleen
+kidney
+kidneys
+right kidney
+left kidney
+gallbladder
+gall bladder
+pancreas
+urinary bladder
+bladder
+uterus
+ovaries
+prostate
+heart
+lungs
+right lung
+left lung
+spine
+bones
+bile duct
+aorta
+thyroid
+stomach
+bowel
+lymph nodes
+Contact your doctor or visit the hospital today with this report.
+Book a doctor appointment in the next few days and carry this report.
+Mention these results at your next routine check-up.
+Keep up your healthy habits and repeat routine tests as your doctor advises.
+Avoid alcohol completely
+Reduce sugar, sweets and fried food
+Aim for 30–45 minutes of brisk walking daily
+Lose 5–10% of body weight if overweight
+Drink 2.5–3 litres of water a day unless your doctor limits fluids
+Reduce salt and packaged food
+Eat smaller, low-fat meals
+Seek care if you get severe pain in the upper right tummy, fever or yellow eyes
+Take the full course of any antibiotics your doctor prescribes
+Rest, drink warm fluids, and seek care quickly if breathing becomes difficult
+Check your blood pressure regularly
+Your doctor may advise an ECG or echo test
+Limit salt in food
+Keep a good posture and avoid lifting heavy weights
+Gentle back-strengthening exercises (ask a physiotherapist)
+{0} is {1} (normal is below {2}).
+{0} is {1} (normal is {2} to {3}).
+{0} is {1} (normal is above {2}).
+It measures {0}.
+Your value is normal.
+Your value is much lower than normal — please contact a doctor today.
+Your value is much higher than normal — please contact a doctor today.
+Your value is clearly lower than normal; show this to your doctor soon.
+Your value is clearly higher than normal; show this to your doctor soon.
+Your value is slightly lower than normal.
+Your value is slightly higher than normal.
+Liver measures {0} cm, which is enlarged (normal usually under 15 cm; above 20 cm is enlarged).
+Liver measures {0} cm, a little above the usual size (under 15 cm).
+Liver size {0} cm is normal.
+Bile duct is {0} mm wide — wider than normal (6 mm or more needs further checking).
+Bile duct width {0} mm is normal.
+Gallbladder wall is {0} mm thick — thicker than normal (under 3 mm), which can happen with inflammation.
+Gallbladder wall {0} mm is normal.
+Spleen measures {0} cm — larger than usual (about 12–13 cm).
+Spleen size {0} cm is normal.
+Right kidney is {0} cm — outside the usual adult length of 9–12 cm.
+Right kidney size {0} cm is normal (9–12 cm).
+Left kidney is {0} cm — outside the usual adult length of 9–12 cm.
+Left kidney size {0} cm is normal (9–12 cm).
+The two kidneys differ in length by more than 2 cm; your doctor may want to check this.
+{0} (urgent)
+{0} (oncology)
+{0} (low)
+{0} (high)
+{0} (normal)
+General physician
+Diabetologist
+Endocrinologist
+Nephrologist
+Neurologist
+ENT specialist
+Dermatologist
+Paediatrician
+Ophthalmologist
+Psychiatrist
+Dentist
+# ---- chat answers
+This is general information, not a diagnosis. Please confirm with your doctor.
+Please open or upload a report first, then ask me about it. You can type or use the mic.
+Hello! Ask me anything about this report, for example: 'Is my sugar okay?', 'What should I eat?', or 'Which doctor should I see?'
+{0} went up from {1} ({2}) to {3} ({4}).
+{0} went down from {1} ({2}) to {3} ({4}).
+{0} stayed the same from {1} ({2}) to {3} ({4}).
+It is now back in the normal range — good progress!
+It is still {0}.
+low
+high
+See the Trends tab for the full graph.
+I need at least two reports of the same test to compare. Upload an older report to see the trend.
+This report does not include {0}.
+Tips: {0}.
+'{0}' means {1}.
+Usually seen by: {0}.
+Here is what can help: {0}.
+You can show this report to: {0}.
+Your report looks normal; a routine visit to your family doctor is enough.
+Urgent points: {0}
+Values outside normal: {0}.
+Main findings: {0}.
+I can explain values (e.g. 'what is HbA1c?'), findings (e.g. 'what is fatty liver?'), food tips, which doctor to see, or how your results changed over time.
+# ---- reminder messages (sent on WhatsApp / SMS / shown on screen)
+ReportMate reminder:
+ReportMate reminder: {0} appointment with {1} is {2}{3}. Please carry the reports and the doctor visit summary.
+ReportMate reminder: time to take {0}{1}.
+ReportMate reminder: it's time to repeat the {0} test{1}. Ask your doctor if you're unsure whether it's needed.
+ReportMate reminder: {0}{1}.
+your
+{0}'s
+the doctor
+(for {0})
+today at {0}
+tomorrow at {0}
+on {0} at {1}
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+Sun
+Jan
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Sep
+Oct
+Nov
+Dec
+# ---- added after the first crawl
+Me ({0})
+{0} — {1}
+#{0} for {1}
+{0} via {1}
+app
+{0} over time
+Delete reminder
+Main
+Read this line aloud
+Send
+Speak your question
+Your question
+Whose reports
+Ultrasound abdomen
+Chest X-ray
+Thyroid & vitamins
+Blood test

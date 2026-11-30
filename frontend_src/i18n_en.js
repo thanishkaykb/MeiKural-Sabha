@@ -1,5 +1,6 @@
 const I18N = {};
 I18N.en = {
+n_hrm: "Health ReportMate", hrm_desc: "Your Health, Your Understanding. Private medical reports explained in simple words, family health records and reminders. Only you can see them.", hrm_open: "Open Health ReportMate →",
 _name: "English", _locale: "en-IN", _dir: "ltr",
 skip: "Skip to main content", tagline: "Citizen-verified Gram Sabha and Panchayat governance", contrast: "Contrast", tag: "Smart Gram Sabha & Panchayat Portal",
 download_app: "Download App", password: "Password", sign_out: "Sign out",
