@@ -75,6 +75,18 @@ WOMEN_SCHEMES = [  # verified official sources
      "what": "Helps Self-Help Group women reach a sustainable income of at least Rs 1 lakh a year.", "url": "https://lakhpatididi.gov.in"},
     {"name": "Mission Shakti – One Stop Centres", "by": "Ministry of Women and Child Development",
      "what": "Medical, legal, counselling and shelter support for women facing violence.", "url": "https://missionshakti.wcd.gov.in"},
+    {"name": "Vidiyal Payanam", "by": "Government of Tamil Nadu",
+     "what": "Free travel for women in Tamil Nadu government town buses.", "url": "https://www.tn.gov.in"},
+    {"name": "Pradhan Mantri Ujjwala Yojana (PMUY)", "by": "Ministry of Petroleum and Natural Gas",
+     "what": "Free LPG gas connection for women of poor households.", "url": "https://www.pmuy.gov.in"},
+    {"name": "Sukanya Samriddhi Yojana", "by": "Ministry of Finance",
+     "what": "Savings account for a girl child under 10 years, at post offices and banks, with tax-free interest.", "url": "https://www.nsiindia.gov.in"},
+    {"name": "Beti Bachao Beti Padhao", "by": "Ministry of Women and Child Development",
+     "what": "Campaign to protect the girl child and support her education.", "url": "https://wcd.gov.in"},
+    {"name": "Pradhan Mantri Awas Yojana – Gramin (PMAY-G)", "by": "Ministry of Rural Development",
+     "what": "Pucca house for rural families without one; the house is in the woman's name or joint name.", "url": "https://pmayg.nic.in"},
+    {"name": "Stand-Up India", "by": "Ministry of Finance",
+     "what": "Bank loans from Rs 10 lakh to Rs 1 crore for women starting a new enterprise.", "url": "https://www.standupmitra.in"},
 ]
 HELPLINES = [{"name": "Women Helpline (24x7, toll-free)", "number": "181"}, {"name": "Emergency (police, fire, ambulance)", "number": "112"}]
 
@@ -198,7 +210,7 @@ async def guard(request: Request, call_next):
     resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(self)"  # mic: voice questions in Health ReportMate
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; "
+        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; "
         "connect-src 'self' https://overpass-api.de; frame-ancestors 'none'; "
         "base-uri 'self'; form-action 'self'")
     if path.startswith("/api/"):
@@ -2058,6 +2070,7 @@ def _gview(g, owner=None):
     d = {k: g[k] for k in ("id", "ref", "category", "category_other", "subject", "details", "private", "status", "progress", "assigned_to", "funding_amount",
                            "funding_source", "funding_date", "expected_date", "lat", "lng", "rating", "feedback", "created_at", "updated_at", "resolved_at")}
     d["has_photo"] = bool(g["photo_mime"])
+    d["delete_until"] = g["created_at"] + GRIEVANCE_UNDO_SECONDS
     d["stage"] = GRIEVANCE_STAGES.index(_stage_of(g["status"]))
     if "gp_name" in g.keys():
         d["panchayat"] = f"{g['gp_name']}, {g['gp_block']}, {g['gp_district']}"
@@ -2068,7 +2081,7 @@ def _gview(g, owner=None):
 
 @app.post("/api/grievances", status_code=201)
 async def new_grievance(request: Request, category: str = Form(...), subject: str = Form(...), details: str = Form(...),
-                        category_other: str = Form(""),
+                        category_other: str = Form(""), private: str = Form(""),
                         lat: Optional[float] = Form(None), lng: Optional[float] = Form(None), photo: Optional[UploadFile] = File(None),
                         user=Depends(current_user), con=Depends(get_db)):
     gp = my_gp(user)
@@ -2091,12 +2104,15 @@ async def new_grievance(request: Request, category: str = Form(...), subject: st
     if lat is not None and not (-90 <= lat <= 90 and lng is not None and -180 <= lng <= 180):
         lat = lng = None
     now = time.time()
+    priv = int(category.startswith("Women") or private.lower() in ("1", "true", "on", "yes"))
+    # Every grievance is assigned the moment it is submitted, so the citizen sees who handles it and by when.
+    assignee, due = _default_assignee(con, gp), (datetime.now(IST) + timedelta(days=GRIEVANCE_DAYS)).strftime("%Y-%m-%d")
     for _ in range(5):
         ref = "SP" + datetime.now(IST).strftime("%y") + "-" + secrets.token_hex(3).upper()
         try:
-            gid = con.execute("INSERT INTO grievances(gp_id,ref,user_id,category,category_other,subject,details,private,lat,lng,photo,photo_mime,created_at,updated_at)"
-                              " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                              (gp, ref, user["id"], category, category_other, subject, details, int(category.startswith("Women")), lat, lng, pdata, pmime, now, now)).lastrowid
+            gid = con.execute("INSERT INTO grievances(gp_id,ref,user_id,category,category_other,subject,details,private,lat,lng,photo,photo_mime,created_at,updated_at,assigned_to,expected_date)"
+                              " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                              (gp, ref, user["id"], category, category_other, subject, details, priv, lat, lng, pdata, pmime, now, now, assignee, due)).lastrowid
             break
         except db.IntegrityError:
             continue
@@ -2104,8 +2120,38 @@ async def new_grievance(request: Request, category: str = Form(...), subject: st
         raise HTTPException(500, "Could not create a reference number. Try again.")
     con.execute("INSERT INTO grievance_messages(grievance_id,author_id,author_role,kind,body,at) VALUES(?,?,'citizen','status',?,?)",
                 (gid, user["id"], "Submitted", now))
+    con.execute("INSERT INTO grievance_messages(grievance_id,author_id,author_role,kind,body,meta,at) VALUES(?,NULL,'official','assign','',?,?)",
+                (gid, json.dumps({"assigned_to": assignee, "expected_date": due, "auto": True}), now))
     audit(con, request, user, "grievance_created", ref)
-    return {"ref": ref, "private": category.startswith("Women")}
+    return {"ref": ref, "private": bool(priv), "assigned_to": assignee, "expected_date": due, "delete_until": now + GRIEVANCE_UNDO_SECONDS}
+
+
+GRIEVANCE_DAYS = 30           # target date shown at once; the official can change it
+GRIEVANCE_UNDO_SECONDS = 300  # a citizen may withdraw a grievance within 5 minutes of submitting it
+
+
+def _default_assignee(con, gp):
+    """The panchayat's own official on this site (President first, then Secretary, then anyone), else the Secretary's office."""
+    r = con.execute("SELECT name, designation FROM users WHERE role='official' AND gp_id=? AND deleted_at IS NULL AND active=1 ORDER BY "
+                    "CASE designation WHEN 'Village Panchayat President' THEN 0 WHEN 'Special Officer' THEN 1 WHEN 'Panchayat Secretary' THEN 2 ELSE 3 END, id LIMIT 1",
+                    (gp,)).fetchone()
+    if r:
+        return f"{r['name']} ({r['designation']})" if r["designation"] else r["name"]
+    g = con.execute("SELECT name FROM gps WHERE id=?", (gp,)).fetchone()
+    return f"Panchayat Secretary, {g['name']} Village Panchayat" if g else "Panchayat Secretary"
+
+
+@app.delete("/api/grievances/{ref}")
+def delete_grievance(ref: str, request: Request, user=Depends(current_user), con=Depends(get_db)):
+    g = con.execute("SELECT id, user_id, created_at FROM grievances WHERE ref=?", (ref.strip().upper(),)).fetchone()
+    if not g or g["user_id"] != user["id"]:
+        raise HTTPException(404, "No grievance with that reference number.")
+    if time.time() - g["created_at"] > GRIEVANCE_UNDO_SECONDS:
+        raise HTTPException(409, "A grievance can only be deleted within 5 minutes of submitting it. Add a message instead.")
+    con.execute("DELETE FROM grievance_messages WHERE grievance_id=?", (g["id"],))
+    con.execute("DELETE FROM grievances WHERE id=?", (g["id"],))
+    audit(con, request, user, "grievance_deleted", ref)
+    return {"ok": True}
 
 
 @app.get("/api/grievances")
@@ -2673,7 +2719,7 @@ def ocr_file(name: str):
 @app.get("/{name}")
 def static_file(name: str):
     f = FRONTEND / name
-    if re.fullmatch(r"i18n-[a-z]{2}\.[0-9a-f]{10}\.js", name) and f.exists():  # language file; its name changes with its content
+    if re.fullmatch(r"i18n-[a-z]{2}\.js", name) and f.exists():  # language file; its name changes with its content
         return FileResponse(f, media_type="application/javascript", headers={"Cache-Control": "public, max-age=31536000, immutable"})
     if name in STATIC and f.exists():
         headers = {"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"} if name == "sw.js" else {}
