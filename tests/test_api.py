@@ -318,7 +318,7 @@ def test_women_works_suggestions_admin():
     cit = C(); register(cit, "9876500061", gp)
     assert o.post("/api/shgs", json={"name": "Annai SHG", "activity": "Tailoring", "members": 14, "bank_linked": True}, headers=H).status_code == 201
     w = cit.get("/api/women").json()
-    assert w["shgs"][0]["name"] == "Annai SHG" and w["pai_women"] is not None and len(w["schemes"]) == 5 and w["helplines"][0]["number"] == "181"
+    assert w["shgs"][0]["name"] == "Annai SHG" and w["pai_women"] is not None and len(w["schemes"]) == 11 and w["helplines"][0]["number"] == "181"
     wid = o.post("/api/works", json={"name": "Bus shelter", "scheme": "15th FC", "sanctioned": 150000}, headers=H).json()["id"]
     assert o.patch(f"/api/works/{wid}", json={"progress": 100, "spent": 148000}, headers=H).status_code == 200
     assert cit.post(f"/api/works/{wid}/feedback", json={"rating": 4, "comment": "Good"}, headers=H).status_code == 201
@@ -344,7 +344,7 @@ def test_frontend_and_headers():
     r = C().get("/")
     assert r.status_code == 200 and "Sabha Pramaan" in r.text and "LANG_FILES" in r.text
     import re as _re
-    ta = _re.search(r'"ta":"(/i18n-ta\.[0-9a-f]{10}\.js)"', r.text).group(1)  # other languages load on demand
+    ta = _re.search(r'"ta":"(/i18n-ta\.js\?v=[0-9a-f]{10})"', r.text).group(1)  # other languages load on demand
     f = C().get(ta)
     assert f.status_code == 200 and "I18N.ta" in f.text and "immutable" in f.headers["cache-control"]
     assert r.headers["x-frame-options"] == "DENY"
@@ -388,3 +388,30 @@ def test_official_figures_have_sources():
         assert d["gram_sabha"][key] in d["sources"]
     assert all(e["src"] in d["sources"] for e in d["gram_sabha"]["events"])
     assert d["works"]["src"] in d["sources"] and d["finance"]["src"] in d["sources"]
+
+
+def test_grievance_assigned_private_and_undo_window():
+    gp = a_gp(C(), 14)
+    c = C(); register(c, "9876500140", gp)
+    form = {"category": "Drinking water", "subject": "No water for 3 days", "details": "The street tap has been dry since Monday.", "private": "1"}
+    r = c.post("/api/grievances", data=form, headers=H)
+    assert r.status_code == 201, r.text
+    j = r.json()
+    assert j["private"] is True and j["assigned_to"].startswith("Panchayat Secretary") and len(j["expected_date"]) == 10
+    g = c.get("/api/grievances/" + j["ref"]).json()["grievance"]
+    assert g["assigned_to"] == j["assigned_to"] and g["expected_date"] == j["expected_date"] and g["private"]
+    # a second grievance is allowed and listed
+    r2 = c.post("/api/grievances", data={**form, "subject": "Street light broken", "private": ""}, headers=H).json()
+    assert len(c.get("/api/grievances").json()["grievances"]) == 2 and r2["private"] is False
+    # delete within 5 minutes works; after that it is refused
+    assert c.delete("/api/grievances/" + r2["ref"], headers=H).status_code == 200
+    con = main.db.connect()
+    try:
+        con.execute("UPDATE grievances SET created_at=created_at-400 WHERE ref=?", (j["ref"],))
+    finally:
+        con.close()
+    assert c.delete("/api/grievances/" + j["ref"], headers=H).status_code == 409
+    assert len(c.get("/api/grievances").json()["grievances"]) == 1
+    # someone else cannot delete it
+    o = C(); register(o, "9876500141", gp)
+    assert o.delete("/api/grievances/" + j["ref"], headers=H).status_code == 404
