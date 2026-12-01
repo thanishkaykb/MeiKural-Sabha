@@ -197,7 +197,7 @@ async def guard(request: Request, call_next):
     resp.headers["Referrer-Policy"] = "same-origin"
     resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(self)"  # mic: voice questions in Health ReportMate
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; "
         "connect-src 'self' https://overpass-api.de; frame-ancestors 'none'; "
         "base-uri 'self'; form-action 'self'")
@@ -2653,6 +2653,20 @@ def index():
     if not f.exists():
         return RedirectResponse("/index.html", status_code=307)
     return FileResponse(f, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+OCR_FILES = {"tesseract.min.js": "application/javascript", "worker.min.js": "application/javascript",
+             "tesseract-core-lstm.wasm.js": "application/javascript", "tesseract-core-simd-lstm.wasm.js": "application/javascript",
+             "eng.traineddata.gz": "application/octet-stream"}
+
+
+@app.get("/ocr/{name}")
+def ocr_file(name: str):
+    """In-browser photo reading (Tesseract.js) for Health reports. On Vercel these are served as static files."""
+    f = FRONTEND / "ocr" / name
+    if name in OCR_FILES and f.exists():
+        return FileResponse(f, media_type=OCR_FILES[name], headers={"Cache-Control": "public, max-age=604800"})
+    raise HTTPException(404, "Not found")
 
 
 @app.get("/{name}")
