@@ -342,7 +342,11 @@ def test_women_works_suggestions_admin():
 
 def test_frontend_and_headers():
     r = C().get("/")
-    assert r.status_code == 200 and "Sabha Pramaan" in r.text and "I18N.ta" in r.text and "I18N.ur" in r.text
+    assert r.status_code == 200 and "Sabha Pramaan" in r.text and "LANG_FILES" in r.text
+    import re as _re
+    ta = _re.search(r'"ta":"(/i18n-ta\.[0-9a-f]{10}\.js)"', r.text).group(1)  # other languages load on demand
+    f = C().get(ta)
+    assert f.status_code == 200 and "I18N.ta" in f.text and "immutable" in f.headers["cache-control"]
     assert r.headers["x-frame-options"] == "DENY"
     for f in ["manifest.webmanifest", "sw.js", "icon.svg"]:
         assert C().get("/" + f).status_code == 200

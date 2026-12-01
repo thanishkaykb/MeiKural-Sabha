@@ -7,13 +7,15 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 js = (root / "public" / "index.html").read_text(encoding="utf-8")
+# English is inside index.html; every other language is its own public/i18n-<code>.<hash>.js file.
 node = r"""
-const fs=require('fs');const h=fs.readFileSync(process.argv[1],'utf8');
-const m=h.match(/const I18N = \{\};[\s\S]*?_en: 'Urdu'\}\);/);
-const I18N_SRC=m[0];eval(I18N_SRC.replace('const I18N = {};','var I18N = {};').replace('const LANG_ORDER','var LANG_ORDER'));
+const fs=require('fs'),path=require('path');const pub=process.argv[1];const h=fs.readFileSync(path.join(pub,'index.html'),'utf8');
+const m=h.match(/const I18N = \{en:[\s\S]*?\nconst LANG_FILES = [^\n]*/);
+eval(m[0].replace('const I18N','var I18N').replace('const LANG_ORDER','var LANG_ORDER').replace('const LANG_FILES','var LANG_FILES'));
+for (const c in LANG_FILES) eval(fs.readFileSync(path.join(pub,LANG_FILES[c].slice(1)),'utf8'));
 process.stdout.write(JSON.stringify({I18N, LANG_ORDER}));
 """
-data = json.loads(subprocess.check_output(["node", "-e", node, str(root / "public" / "index.html")]))
+data = json.loads(subprocess.check_output(["node", "-e", node, str(root / "public")]))
 I18N, order = data["I18N"], data["LANG_ORDER"]
 en = {k: v for k, v in I18N["en"].items() if not k.startswith("_")}
 ph = lambda s: sorted(re.findall(r"\{\w+\}", str(s)))

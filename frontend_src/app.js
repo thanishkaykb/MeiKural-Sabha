@@ -67,11 +67,27 @@ dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 // ------------------------------------------------------------------ village picker (district → block → village)
 // Cascading, searchable selector. Each level shows loading / empty / error states with a retry button.
 // Lists are cached only after a successful load, so a failed request can be retried.
-const PC = { d: null, b: {}, g: {} };
+const PC = { b: {}, g: {} };
 const uniq = rows => { const seen = new Set(); return (rows || []).filter(r => r && r.id != null && !seen.has(r.id) && seen.add(r.id)); };
-async function districts() { if (!PC.d) PC.d = uniq((await api("/api/pai/districts")).districts); return PC.d; }
-async function blocks(d) { if (!PC.b[d]) PC.b[d] = uniq((await api("/api/pai/blocks?district_id=" + encodeURIComponent(d))).blocks); return PC.b[d]; }
-async function gpsOf(b, d) { if (!PC.g[b]) PC.g[b] = uniq((await api("/api/pai/gps?block_id=" + encodeURIComponent(b) + (d ? "&district_id=" + encodeURIComponent(d) : ""))).gps); return PC.g[b]; }
+// Location lists never change, so they are fetched once, kept in this browser for a week (instant next time), and a
+// failed request is retried quietly a few times before the box shows an error with a Retry button.
+const LOCV = "sp_loc1";
+const locGet = k => { const c = store.get(LOCV, null); const e = c && c[k]; return e && Date.now() - e.at < 7 * 864e5 ? e.rows : null; };
+const locPut = (k, rows) => { const c = store.get(LOCV, {}) || {}; c[k] = { at: Date.now(), rows };
+  const ks = Object.keys(c); if (ks.length > 60) ks.sort((a, b) => c[a].at - c[b].at).slice(0, ks.length - 60).forEach(x => delete c[x]); store.set(LOCV, c); };
+async function locFetch(k, url, field) {
+  const hit = locGet(k); if (hit && hit.length) return hit;
+  let err; for (let i = 0; i < 4; i++) {
+    try { const rows = uniq((await api(url))[field]); if (rows.length) locPut(k, rows); return rows; }
+    catch (e) { err = e; if (e.status && e.status < 500) break; await new Promise(r => setTimeout(r, 400 * (i + 1) * (i + 1))); } }
+  throw err;
+}
+// One request per list even when several boxes ask at once; a failed one is forgotten so Retry asks again.
+const once = (box, k, f) => box[k] || (box[k] = f().catch(e => { delete box[k]; throw e; }));
+const districts = () => once(PC, "d", () => locFetch("d", "/api/pai/districts", "districts"));
+const blocks = d => once(PC.b, d, () => locFetch("b" + d, "/api/pai/blocks?district_id=" + encodeURIComponent(d), "blocks"));
+const gpsOf = (b, d) => once(PC.g, b + "_" + (d || ""), () => locFetch("g" + b + "_" + (d || ""), "/api/pai/gps?block_id=" + encodeURIComponent(b) + (d ? "&district_id=" + encodeURIComponent(d) : ""), "gps"));
+districts().catch(() => {});  // start fetching the district list while the page draws
 function picker(box, onPick, init) {
   // Three type-to-search boxes (district → block → village). Typing shows a live list of matching names; picking one
   // fills the next level. Every load carries a generation number, so a slow answer for an earlier choice can never
@@ -910,7 +926,7 @@ function bindInstall() { $$(".installBtn").forEach(b => { if (b.dataset.bound) r
   openDlg(t("download_app"), `<div class="center"><div class="qr">${qr}</div><p><b>${t("scan_install")}</b></p></div><ol class="steps">${isIOS ? `<li>${t("ios1")}</li><li>${t("ios2")}</li><li>${t("ios3")}</li>` : `<li>${t("and1")}</li><li>${t("and2")}</li><li>${t("and3")}</li>`}</ol>`); }); }); }
 
 // ------------------------------------------------------------------ chrome: language, accessibility, start
-$$(".langSel").forEach(s => { s.innerHTML = LANG_ORDER.filter(k => I18N[k]).map(k => `<option value="${k}" lang="${k}">${k === "en" ? "English" : I18N[k]._name + " - " + I18N[k]._en}</option>`).join(""); s.addEventListener("change", e => { LANG = e.target.value; store.set("sp_lang", LANG); applyLang(); render(); }); });
+$$(".langSel").forEach(s => { s.innerHTML = LANG_ORDER.filter(k => I18N[k]).map(k => `<option value="${k}" lang="${k}">${k === "en" ? "English" : I18N[k]._name + " - " + I18N[k]._en}</option>`).join(""); s.addEventListener("change", async e => { const l = e.target.value; await loadLang(l); LANG = l; store.set("sp_lang", LANG); applyLang(); render(); }); });
 let fs = store.get("sp_fs", 1); const setFs = x => { fs = Math.min(1.3, Math.max(0.875, x)); document.documentElement.style.setProperty("--fs", fs); store.set("sp_fs", fs); }; setFs(fs);
 $("#fsm").addEventListener("click", () => setFs(fs - 0.0625)); $("#fs0").addEventListener("click", () => setFs(1)); $("#fsp").addEventListener("click", () => setFs(fs + 0.0625));
 $("#hcb").addEventListener("click", e => e.target.setAttribute("aria-pressed", document.documentElement.classList.toggle("hc")));

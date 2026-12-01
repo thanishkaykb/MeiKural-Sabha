@@ -102,18 +102,34 @@ def test_empty_location_table_is_reported(c):
                 return self.real.execute("SELECT 1 WHERE 1=0")
             return self.real.execute(sql, args)
         def close(self): self.real.close()
-    def fake_db():
-        real = main.db.connect()
-        try:
-            yield Empty(real)
-        finally:
-            real.close()
-    main.app.dependency_overrides[main.get_db] = fake_db
+    real_connect = main.db.connect
+    main.db.connect = lambda: Empty(real_connect())
+    main._LOC_CACHE.clear()
     try:
         r = c.get("/api/pai/districts")
         assert r.status_code == 503 and "not loaded" in r.json()["detail"]
+        assert "d" not in main._LOC_CACHE  # an error is never cached
     finally:
-        main.app.dependency_overrides.clear()
+        main.db.connect = real_connect
+    r = c.get("/api/pai/districts")
+    assert r.status_code == 200 and "max-age" in r.headers["cache-control"]
+
+
+def test_location_lists_are_cached_and_compressed(c):
+    main._LOC_CACHE.clear()
+    d = c.get("/api/pai/districts").json()["districts"][0]
+    calls = []
+    real_connect = main.db.connect
+    main.db.connect = lambda: calls.append(1) or real_connect()
+    try:
+        for _ in range(3):
+            assert c.get("/api/pai/districts").status_code == 200
+    finally:
+        main.db.connect = real_connect
+    assert not calls  # served from memory, no database round trip
+    r = c.get(f"/api/pai/blocks?district_id={d['id']}", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.json()["blocks"]
+    assert c.get("/api/pai/blocks?district_id=999999").status_code == 404
 
 
 def test_pai_csv_reports(c):
