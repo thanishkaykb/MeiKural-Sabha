@@ -1,0 +1,25 @@
+/* Health camps → My health reports (frontend_src/health_inapp.js) */
+.htabs a{flex:1;padding:14px 12px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;min-height:50px;display:inline-flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap;text-decoration:none}
+.htabs a svg{width:20px;height:20px}.htabs a[aria-selected=true]{color:var(--m2);border-bottom-color:var(--m)}
+.hr-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.hr-people,.hr-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chip{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:.92rem;cursor:pointer}
+.chip.on{background:var(--m);border-color:var(--m);color:#fff}.chip.add{border-style:dashed}
+.hr-item{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:start;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 4px}
+.hr-item:last-child{border-bottom:0}
+.hr-verdict{border-inline-start:5px solid var(--ok);padding:10px 14px;margin:12px 0;border-radius:8px;background:light-dark(#f6faf6,#18241a)}
+.hr-verdict.lw{border-color:var(--warn)}.hr-verdict.lb{border-color:var(--bad)}.hr-verdict .big{font-size:1.12rem;font-weight:600}
+.hr-line{border-inline-start:4px solid var(--ok);padding:8px 12px;margin:8px 0;border-radius:6px;background:light-dark(#fbfaf7,#1d1b19)}
+.hr-line.lw{border-color:var(--warn)}.hr-line.lb{border-color:var(--bad)}.hr-line .src{font-size:.82rem;opacity:.7;margin-bottom:2px;word-break:break-word}
+.hr-range{margin-top:6px;max-width:360px}.hr-range .trk{position:relative;height:8px;border-radius:4px;background:var(--line)}
+.hr-range .nb{position:absolute;top:0;bottom:0;background:light-dark(#bfe3c6,#2f5a38);border-radius:4px}
+.hr-range .dt{position:absolute;top:-3px;width:14px;height:14px;margin-inline-start:-7px;border-radius:50%;background:var(--ok);border:2px solid #fff}
+.hr-range .dt.lw{background:var(--warn)}.hr-range .dt.lb{background:var(--bad)}.hr-range .lb{display:flex;justify-content:space-between;font-size:.75rem;opacity:.7}
+.hr-prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}.hr-prog i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.hr-disc{font-size:.88rem;opacity:.8;border-top:1px solid var(--line);padding-top:8px;margin-top:14px}
+.hr-chat{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0;padding:4px}
+.hr-msg{padding:8px 12px;border-radius:12px;max-width:85%;white-space:pre-wrap;background:light-dark(#f2efe9,#262320)}
+.hr-msg.user{align-self:flex-end;background:var(--m);color:#fff}
+.hr-comp{display:flex;gap:8px}.hr-comp input{flex:1}
+.hr-spark{width:120px;height:30px;color:var(--m)}
+@media print{.htabs,.hr-bar,.hr-people,#hrSay,#hrDel,#hrPrint{display:none!important}}
