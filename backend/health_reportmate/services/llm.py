@@ -49,7 +49,7 @@ def _explain(status, body):
     return f"Gemini returned an error ({status})."
 
 
-def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key=None, json_mode=False):
+def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key=None, json_mode=False, thinking_budget=None):
     """Call Gemini, trying current models in order. Returns text; raises LLMError with a readable message."""
     key = key or os.environ.get("GEMINI_API_KEY")
     body = {"contents": contents,
@@ -57,6 +57,8 @@ def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key
             "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}}
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
+    if thinking_budget is not None:  # 0 = answer without a thinking step (faster; used by the site chat assistant)
+        body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": thinking_budget}
     if system:
         body["system_instruction"] = {"parts": [{"text": system}]}
     candidates = [_working_model[key]] if key in _working_model else _gemini_candidates()
