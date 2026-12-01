@@ -17,6 +17,7 @@ def _int(name, default):
 
 MAX_UPLOAD_MB = _int("HRM_MAX_UPLOAD_MB", 10)
 MAX_UPLOAD = MAX_UPLOAD_MB * 1024 * 1024
+MAX_FILES_PER_REPORT = 12              # photos / files kept with one report
 MAX_TEXT_CHARS = 60_000                 # pasted / extracted report text
 SHARE_MAX_HOURS = 7 * 24
 UNLOCK_HOURS = 12                       # optional Health PIN: how long one unlock lasts

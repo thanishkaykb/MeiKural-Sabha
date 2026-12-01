@@ -15,7 +15,7 @@ import db
 from . import crypto
 
 # INSERTs into these tables need the new row id on PostgreSQL (db.to_pg adds "RETURNING id").
-HR_ID_TABLES = {"hr_members", "hr_reports", "hr_appointments", "hr_reminders", "hr_audit", "hr_shares", "hr_share_views"}
+HR_ID_TABLES = {"hr_members", "hr_reports", "hr_report_files", "hr_appointments", "hr_reminders", "hr_audit", "hr_shares", "hr_share_views"}
 db.ID_TABLES.update(HR_ID_TABLES)
 
 MIGRATIONS = [
@@ -83,6 +83,15 @@ CREATE TABLE IF NOT EXISTS hr_share_views(
   share_id INTEGER NOT NULL REFERENCES hr_shares(id) ON DELETE CASCADE,
   at REAL NOT NULL, ok INTEGER NOT NULL, ip TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_hr_share_views ON hr_share_views(share_id);
+"""),
+    (2, """
+CREATE TABLE IF NOT EXISTS hr_report_files(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  report_id INTEGER NOT NULL REFERENCES hr_reports(id) ON DELETE CASCADE,
+  enc_blob BLOB NOT NULL, mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_hr_report_files ON hr_report_files(user_id, report_id);
 """),
 ]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
@@ -254,6 +263,7 @@ def delete_all(con, user_id):
     """User-requested deletion of every Health ReportMate record (the Sabha Pramaan account itself stays)."""
     with tx(con):
         for t in ("hr_share_views WHERE share_id IN (SELECT id FROM hr_shares WHERE user_id=?)", "hr_shares WHERE user_id=?",
-                  "hr_reminders WHERE user_id=?", "hr_appointments WHERE user_id=?", "hr_reports WHERE user_id=?",
+                  "hr_reminders WHERE user_id=?", "hr_appointments WHERE user_id=?", "hr_report_files WHERE user_id=?",
+                  "hr_reports WHERE user_id=?",
                   "hr_members WHERE user_id=?", "hr_audit WHERE user_id=?", "hr_profiles WHERE user_id=?"):
             con.execute("DELETE FROM " + t, (user_id,))

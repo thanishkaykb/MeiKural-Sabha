@@ -126,7 +126,7 @@ def create_router(get_db, current_user, client_ip):
                 "llm": llm.provider(), "server_tts": _has("gtts"), "sarvam": bool(os.environ.get("SARVAM_API_KEY")),
                 "translation": translate_svc.status()["engines"],
                 "messaging": {k: v for k, v in notify.channels().items() if k in ("whatsapp", "sms")},
-                "max_upload_mb": config.MAX_UPLOAD_MB, "disclaimer": DISCLAIMER,
+                "max_upload_mb": min(config.MAX_UPLOAD_MB, 4) if db.ON_VERCEL else config.MAX_UPLOAD_MB, "max_files": config.MAX_FILES_PER_REPORT, "disclaimer": DISCLAIMER,
                 "languages": [{"code": k, "name": v[0], "native": v[1], "speech": v[2]} for k, v in LANGUAGES.items()]}
 
     @r.get("/pack/{lang}")
@@ -322,44 +322,148 @@ def create_router(get_db, current_user, client_ip):
                     out.append({"file": f, "text": fh.read()})
         return out
 
-    @r.post("/reports", status_code=201)
-    async def add_report(request: Request, member_id: int = Form(...), title: str = Form(""), report_date: str = Form(""),
-                         text: str = Form(""), file: Optional[UploadFile] = File(None), c=Depends(ctx)):
-        rate(c, "upload", 30, 3600)
-        member = member_or_404(c, member_id, "Choose whose report this is.")
-        text = (text or "")[:config.MAX_TEXT_CHARS]
-        blob, mime, source = None, "", "text"
-        if file is not None and file.filename:
-            blob = await file.read(config.MAX_UPLOAD + 1)
+    PHOTO_ONLY = ("The photos are saved, but no test values could be read from them. Type the values in the text box, "
+                  "add a clearer photo, or upload the lab's PDF.")
+
+    async def _read_uploads(c, uploads, client_text: bool):
+        """Read every uploaded file: returns (files [(blob, mime)], extracted text, first problem)."""
+        out, texts, problem = [], [], None
+        for up in uploads:
+            if up is None or not up.filename:
+                continue
+            blob = await up.read(config.MAX_UPLOAD + 1)
             if len(blob) > config.MAX_UPLOAD:
                 raise HTTPException(413, f"The file is larger than {config.MAX_UPLOAD_MB} MB.")
             kind, mime = sniff_upload(blob)
+            out.append((blob, mime, kind))
+            if kind == "image" and client_text:
+                continue  # the photo was already read in the citizen's own browser (offline OCR); its text came with the form
             try:
-                extracted = extract_text(blob, kind, ai_allowed(c))
+                texts.append(extract_text(blob, kind, ai_allowed(c)))
             except ValueError as e:
-                raise HTTPException(422, str(e))
-            text = (extracted + "\n" + text).strip()[:config.MAX_TEXT_CHARS]
-            source = kind
-        if len(text.strip()) < 15:
-            raise HTTPException(422, "Paste the report text, or upload the report as a PDF or photo.")
+                problem = problem or str(e)
+        if len(out) > config.MAX_FILES_PER_REPORT:
+            raise HTTPException(413, f"Up to {config.MAX_FILES_PER_REPORT} photos or files per report.")
+        return out, "\n".join(t for t in texts if t), problem
+
+    def _store_files(con, uid, rid, files):
+        for blob, mime, _kind in files:
+            con.execute("INSERT INTO hr_report_files(user_id,report_id,enc_blob,mime,size,created_at) VALUES(?,?,?,?,?,?)",
+                        (uid, rid, crypto.encrypt_bytes(blob), mime, len(blob), time.time()))
+
+    def _photo_only_result(gender, age):
+        res = analyze("", gender, age)
+        res["headline"] = PHOTO_ONLY
+        res["suggestions"] = {"tips": [], "doctors": []}
+        return res
+
+    @r.post("/reports", status_code=201)
+    async def add_report(request: Request, member_id: int = Form(...), title: str = Form(""), report_date: str = Form(""),
+                         text: str = Form(""), ocr: str = Form(""), file: Optional[UploadFile] = File(None),
+                         files: List[UploadFile] = File(default=[]), c=Depends(ctx)):
+        rate(c, "upload", 60, 3600)
+        member = member_or_404(c, member_id, "Choose whose report this is.")
+        text = (text or "")[:config.MAX_TEXT_CHARS]
+        stored, extracted, problem = await _read_uploads(c, ([file] if file is not None else []) + list(files or []), bool(ocr))
+        text = (extracted + "\n" + text).strip()[:config.MAX_TEXT_CHARS]
+        has_photo = any(k == "image" for _b, _m, k in stored)
+        if len(text.strip()) < 15 and not has_photo:
+            raise HTTPException(422, problem or "Paste the report text, or upload the report as a PDF or photo.")
         rdate = _valid_date(report_date)
         gender = (member.get("gender") or "*")[:1].upper()
-        result = analyze(text, gender if gender in ("M", "F") else "*", member.get("age"))
-        if result["report_type"] == "unknown":
-            raise HTTPException(422, "I couldn't find lab values or scan findings in this text. Check that the full report was included.")
-        rdate = rdate or parse_date(text)
-        title = " ".join((title or "").split())[:120] or (f"{result['modality']} report" if result.get("modality") else "Blood test")
+        gender = gender if gender in ("M", "F") else "*"
+        result = analyze(text, gender, member.get("age")) if text.strip() else None
+        if result is None or result["report_type"] == "unknown":
+            if not has_photo:
+                raise HTTPException(422, problem or "I couldn't find lab values or scan findings in this text. Check that the full report was included.")
+            result = _photo_only_result(gender, member.get("age"))   # keep the photos; values can be added later
+        rdate = rdate or parse_date(text) or ist_today().isoformat()
+        title = " ".join((title or "").split())[:120] or (f"{result['modality']} report" if result.get("modality")
+                                                          else "Report photos" if result["report_type"] == "unknown" else "Blood test")
+        source = "photo" if has_photo else (stored[0][2] if stored else "text")
         con, uid = c["con"], c["user"]["id"]
         with store.tx(con):
             rid = con.execute("INSERT INTO hr_reports(user_id,member_id,report_date,kind,level,source,enc_title,enc_text,enc_result,enc_file,file_mime,file_size,created_at)"
                               " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                               (uid, member["id"], rdate, result["report_type"], int(result.get("overall_level") or 0), source,
                                crypto.encrypt(title), crypto.encrypt(text), crypto.encrypt(result),
-                               crypto.encrypt_bytes(blob) if blob else None, mime, len(blob) if blob else 0, time.time())).lastrowid
-            store.audit(con, uid, "report_added", f"#{rid} ({source})", c["ip"])
-        ev = superplane.report_event(rid, member, result)
-        superplane.emit("report.added", ev, c["prof"])
-        return {"id": rid, "level": result.get("overall_level"), "report_type": result["report_type"]}
+                               None, "", 0, time.time())).lastrowid
+            _store_files(con, uid, rid, stored)
+            store.audit(con, uid, "report_added", f"#{rid} ({source}, {len(stored)} files)", c["ip"])
+        if result["report_type"] != "unknown":
+            superplane.emit("report.added", superplane.report_event(rid, member, result), c["prof"])
+        return {"id": rid, "level": result.get("overall_level"), "report_type": result["report_type"], "files": len(stored),
+                "note": problem if result["report_type"] == "unknown" else None}
+
+    # ------------------------------------------------------------------ photos and files of a report (add / view / remove any time)
+    def _files_of(con, uid, rep):
+        rows = [{"id": x["id"], "mime": x["mime"], "size": x["size"], "created_at": x["created_at"]} for x in con.execute(
+            "SELECT id, mime, size, created_at FROM hr_report_files WHERE report_id=? AND user_id=? ORDER BY id", (rep["id"], uid)).fetchall()]
+        if rep.get("enc_file"):  # a file saved before photos were kept separately
+            rows.insert(0, {"id": 0, "mime": rep["file_mime"], "size": rep["file_size"], "created_at": rep["created_at"]})
+        return rows
+
+    @r.get("/reports/{rid}/files")
+    def list_files(rid: int, c=Depends(ctx)):
+        rep = report_or_404(c, rid)
+        return _files_of(c["con"], c["user"]["id"], rep)
+
+    @r.get("/reports/{rid}/files/{fid}")
+    def get_file(rid: int, fid: int, download: int = 0, c=Depends(ctx)):
+        rep = report_or_404(c, rid)
+        if fid == 0 and rep.get("enc_file"):
+            blob, mime = crypto.decrypt_bytes(rep["enc_file"]), rep["file_mime"]
+        else:
+            row = c["con"].execute("SELECT enc_blob, mime FROM hr_report_files WHERE id=? AND report_id=? AND user_id=?",
+                                   (fid, rid, c["user"]["id"])).fetchone()
+            if not row:
+                raise HTTPException(404, "File not found.")
+            blob, mime = crypto.decrypt_bytes(row["enc_blob"]), row["mime"]
+        ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "text/plain": "txt"}.get(mime, "bin")
+        disp = "attachment" if download or not mime.startswith("image/") else "inline"
+        return RawResponse(blob, media_type=mime or "application/octet-stream",
+                           headers={"Content-Disposition": f'{disp}; filename="report-{rid}-{fid}.{ext}"', "Cache-Control": "private, no-store"})
+
+    @r.post("/reports/{rid}/files", status_code=201)
+    async def add_files(rid: int, text: str = Form(""), ocr: str = Form(""), files: List[UploadFile] = File(default=[]), c=Depends(ctx)):
+        """Add photos or files to a saved report. Text read from them is added and the report is explained again."""
+        rate(c, "upload", 60, 3600)
+        rep = report_or_404(c, rid)
+        con, uid = c["con"], c["user"]["id"]
+        stored, extracted, problem = await _read_uploads(c, list(files or []), bool(ocr))
+        if not stored:
+            raise HTTPException(422, "Choose a photo or file to add.")
+        if len(_files_of(con, uid, rep)) + len(stored) > config.MAX_FILES_PER_REPORT:
+            raise HTTPException(413, f"Up to {config.MAX_FILES_PER_REPORT} photos or files per report.")
+        new_text = (extracted + "\n" + (text or "")).strip()
+        reanalysed = False
+        with store.tx(con):
+            _store_files(con, uid, rid, stored)
+            if new_text:
+                old = crypto.decrypt(rep["enc_text"]) or ""
+                combined = (old + "\n" + new_text).strip()[:config.MAX_TEXT_CHARS]
+                m = store.member_of(con, uid, rep["member_id"]) or {}
+                g = (m.get("gender") or "*")[:1].upper()
+                res = analyze(combined, g if g in ("M", "F") else "*", m.get("age"))
+                if res["report_type"] != "unknown":
+                    con.execute("UPDATE hr_reports SET enc_text=?, enc_result=?, kind=?, level=? WHERE id=? AND user_id=?",
+                                (crypto.encrypt(combined), crypto.encrypt(res), res["report_type"], int(res.get("overall_level") or 0), rid, uid))
+                    reanalysed = True
+                else:
+                    con.execute("UPDATE hr_reports SET enc_text=? WHERE id=? AND user_id=?", (crypto.encrypt(combined), rid, uid))
+            store.audit(con, uid, "report_files_added", f"#{rid} ({len(stored)})", c["ip"])
+        return {"added": len(stored), "reanalysed": reanalysed, "note": None if reanalysed else problem}
+
+    @r.delete("/reports/{rid}/files/{fid}")
+    def delete_file(rid: int, fid: int, c=Depends(ctx)):
+        rep = report_or_404(c, rid)
+        con, uid = c["con"], c["user"]["id"]
+        if fid == 0 and rep.get("enc_file"):
+            con.execute("UPDATE hr_reports SET enc_file=NULL, file_mime='', file_size=0 WHERE id=? AND user_id=?", (rid, uid))
+        elif not con.execute("DELETE FROM hr_report_files WHERE id=? AND report_id=? AND user_id=?", (fid, rid, uid)).rowcount:
+            raise HTTPException(404, "File not found.")
+        store.audit(con, uid, "report_file_removed", f"#{rid}", c["ip"])
+        return {"ok": True}
 
     def _report_row(x):
         return {"id": x["id"], "title": crypto.decrypt(x["enc_title"]), "report_date": x["report_date"], "kind": x["kind"],
@@ -409,7 +513,7 @@ def create_router(get_db, current_user, client_ip):
                     due = datetime.combine(ist_today() + timedelta(days=7), datetime.min.time())
                 retest.append({"key": lab["key"], "name": lab["name"], "date": due.date().isoformat()})
         return {"id": rid, "title": crypto.decrypt(rep["enc_title"]), "report_date": rep["report_date"], "member_id": rep["member_id"],
-                "source": rep["source"], "has_file": bool(rep["enc_file"]), "result": res, "translated": translated, "lang": lang,
+                "source": rep["source"], "has_file": bool(rep["enc_file"]), "files": _files_of(c["con"], c["user"]["id"], rep), "result": res, "translated": translated, "lang": lang,
                 "engine": engine, "previous": prev, "retest": retest, "disclaimer": DISCLAIMER}
 
     @r.get("/reports/{rid}/original")
@@ -434,6 +538,7 @@ def create_router(get_db, current_user, client_ip):
     @r.delete("/reports/{rid}")
     def delete_report(rid: int, c=Depends(ctx)):
         report_or_404(c, rid)
+        c["con"].execute("DELETE FROM hr_report_files WHERE report_id=? AND user_id=?", (rid, c["user"]["id"]))
         c["con"].execute("DELETE FROM hr_reports WHERE id=? AND user_id=?", (rid, c["user"]["id"]))
         store.audit(c["con"], c["user"]["id"], "report_deleted", f"#{rid}", c["ip"])
         return {"ok": True}
@@ -830,7 +935,10 @@ def create_router(get_db, current_user, client_ip):
         for x in con.execute("SELECT * FROM hr_reports WHERE user_id=? ORDER BY id", (uid,)).fetchall():
             reps.append({"id": x["id"], "member_id": x["member_id"], "title": crypto.decrypt(x["enc_title"]), "date": x["report_date"],
                          "source": x["source"], "text": crypto.decrypt(x["enc_text"]), "analysis": crypto.decrypt(x["enc_result"]),
-                         "file": {"mime": x["file_mime"], "base64": base64.b64encode(crypto.decrypt_bytes(x["enc_file"])).decode()} if x["enc_file"] else None})
+                         "file": {"mime": x["file_mime"], "base64": base64.b64encode(crypto.decrypt_bytes(x["enc_file"])).decode()} if x["enc_file"] else None,
+                         "files": [{"mime": f["mime"], "base64": base64.b64encode(crypto.decrypt_bytes(f["enc_blob"])).decode()}
+                                   for f in con.execute("SELECT mime, enc_blob FROM hr_report_files WHERE report_id=? AND user_id=? ORDER BY id",
+                                                        (x["id"], uid)).fetchall()]})
         appts = [_appt_out(a) for a in con.execute("SELECT * FROM hr_appointments WHERE user_id=?", (uid,)).fetchall()]
         rems = [{"kind": x["kind"], "channel": x["channel"], "due_at": x["due_at"], "repeat": x["repeat"], "status": x["status"],
                  "member_id": x["member_id"], **crypto.decrypt(x["enc_data"])} for x in con.execute("SELECT * FROM hr_reminders WHERE user_id=?", (uid,)).fetchall()]
