@@ -35,30 +35,58 @@
   const row = (k, v) => v === undefined || v === null || v === "" ? "" : `<dt>${esc(t(k))}</dt><dd>${v}</dd>`;
   const rank = r => r ? `${num(r.rank, 0)} / ${num(r.of, 0)}` : null;
   const topList = (list, withBlock) => list && list.length ? `<ol>${list.map(x => `<li>${gpBtn(x.id, x.name)}${withBlock ? ` <span class="sub">(${esc(x.block)})</span>` : ""} – ${num(x.pai2)}</li>`).join("")}</ol>` : "";
+  const na = () => `<span class="sub">${esc(t("chat_na"))}</span>`;
+  // Every fact a card can show. With a "focus" from the server only the asked-for facts are shown (missing ones say
+  // "not on this website yet"); without one, every fact that has a value.
+  const GP_F = {
+    pai: c => `<div class="sc"><span class="big" style="color:${scoreCol(c.pai2)}">${c.pai2 == null ? "–" : num(c.pai2)}</span>${c.grade ? pill(gradeCls(c.grade), gradeLbl({ grade: c.grade })) : `<span class="sub">${esc(t("no_score"))}</span>`}<span class="sub">${esc(t("pai_overall"))} · 2023-24</span></div>`,
+    rank: c => c.rank && c.rank.block ? `<dl>${row("rank_in_block", rank(c.rank.block))}${row("rank_in_district", rank(c.rank.district))}${row("rank_in_state", rank(c.rank.state))}</dl>` : null,
+    head: c => { const i = c.info || {}; return i.head_name ? `<dl>${row("head", esc((i.head_title ? i.head_title + ": " : "") + i.head_name + (i.head_phone ? " · " + i.head_phone : "")))}</dl>` : null; },
+    secretary: c => { const i = c.info || {}; return i.secretary_name ? `<dl>${row("secretary", esc(i.secretary_name + (i.secretary_phone ? " · " + i.secretary_phone : "")))}</dl>` : null; },
+    office: c => { const i = c.info || {}; return i.office_address ? `<dl>${row("office", esc(i.office_address))}${row("office_hours", i.office_hours ? esc(i.office_hours) : null)}</dl>` : null; },
+    email: c => c.info && c.info.email ? `<dl>${row("email", esc(c.info.email))}</dl>` : "",
+    population: c => c.info && c.info.population ? `<dl>${row("population", num(c.info.population, 0))}</dl>` : null,
+    households: c => c.info && c.info.households ? `<dl>${row("households", num(c.info.households, 0))}</dl>` : "",
+    wards: c => c.info && c.info.wards ? `<dl>${row("wards", num(c.info.wards, 0))}</dl>` : null,
+    officials: c => c.officials && c.officials.length ? `<dl>${row("officials_here", c.officials.map(o => esc(o.name + (o.designation ? " (" + o.designation + ")" : ""))).join(", "))}</dl>` : `<dl>${row("officials_here", esc(t("chat_no_officials")))}</dl>`,
+    meetings: c => `<dl>${row("chat_meetings", num((c.meetings || {}).recorded || 0, 0))}</dl>`,
+    upcoming: c => { const u = (c.meetings || {}).upcoming || []; return u.length ? `<dl>${row("upcoming", u.map(x => esc(x.title + " – " + x.when + (x.venue ? ", " + x.venue : ""))).join("<br>"))}</dl>` : `<dl>${row("upcoming", esc(t("no_upcoming")))}</dl>`; },
+    last: c => { const l = (c.meetings || {}).last; return l ? `<dl>${row("chat_last", esc(l.title + " – " + l.when) + " · " + num(l.attendance_checkins, 0) + " " + esc(t("chat_checkins")))}</dl>` : ""; },
+    grievances: c => c.grievances && c.grievances.total ? `<dl>${row("chat_grievances", num(c.grievances.resolved, 0) + " / " + num(c.grievances.total, 0))}</dl>` : null,
+    works: c => c.works && c.works.total ? `<dl>${row("chat_works", num(c.works.total, 0))}</dl>` : null,
+  };
+  const AREA_F = {
+    districts_count: c => c.districts_count ? `<dl>${row("chat_districts", num(c.districts_count, 0))}</dl>` : null,
+    blocks_count: c => c.blocks_count ? `<dl>${row("chat_blocks", num(c.blocks_count, 0))}</dl>` : null,
+    gps: c => `<dl>${row("chat_gps", num(c.village_panchayats, 0))}</dl>`,
+    scored: c => `<dl>${row("villages_scored", num(c.scored_pai2, 0))}</dl>`,
+    average: c => c.avg_pai2 == null ? null : `<dl>${row("average", num(c.avg_pai2) + " (PAI 2023-24)")}</dl>`,
+    meetings: c => { const g = c.gram_sabha_minutes; return `<dl>${g ? row("chat_minutes", num(g.with_minutes, 0) + " / " + num(g.gps, 0) + ` <span class="sub">(SabhaSaar, ${esc(g.as_on || "")})</span>`) : ""}${row("chat_meetings", num(c.meetings_recorded_here || 0, 0))}</dl>`; },
+    officials: c => `<dl>${row("chat_officials_n", num(c.officials_registered_here || 0, 0))}</dl>`,
+    top: c => c.top && c.top.length ? `<div class="sub" style="margin-top:6px">${esc(t("top_villages"))}</div>${topList(c.top, true)}` : null,
+    bottom: c => c.bottom && c.bottom.length ? `<div class="sub" style="margin-top:6px">${esc(t("chat_bottom"))}</div>${topList(c.bottom, true)}` : null,
+    list: c => c.village_panchayat_names ? `<div class="sub" style="margin-top:6px">${esc(t("chat_gps"))} (${c.village_panchayat_names.length})</div><div style="font-size:.85rem">${c.village_panchayat_names.map(esc).join(", ")}</div>`
+      : (c.blocks || c.districts) ? `<ol>${(c.blocks || c.districts).map(x => `<li>${esc(x.name)} <span class="sub">(${num(x.village_panchayats, 0)} ${esc(t("chat_gps"))})</span></li>`).join("")}</ol>` : null,
+  };
+  function fields(c, table, all) {
+    const f = c.focus && c.focus.length ? c.focus : all;
+    const focused = c.focus && c.focus.length;
+    return f.map(k => { const v = table[k] ? table[k](c) : ""; return v == null ? (focused ? `<dl><dt>${esc(t(k === "pai" ? "pai_overall" : k === "rank" ? "ranking" : k === "gps" ? "chat_gps" : k))}</dt><dd>${na()}</dd></dl>` : "") : v; }).join("");
+  }
   function card(c) {
     if (c.type === "gp") {
-      const i = c.info || {}, m = c.meetings || {};
-      const g = c.grade ? { grade: c.grade } : null;
       return `<div class="ccard"><h4>${esc(c.name)}</h4><div class="sub">${esc(t("block"))}: ${esc(c.block)} · ${esc(t("district"))}: ${esc(c.district)}</div>
-        <div class="sc"><span class="big" style="color:${scoreCol(c.pai2)}">${c.pai2 == null ? "–" : num(c.pai2)}</span>${g ? pill(gradeCls(g.grade), gradeLbl(g)) : `<span class="sub">${esc(t("no_score"))}</span>`}<span class="sub">${esc(t("pai_overall"))} · 2023-24</span></div>
-        <dl>${row("rank_in_block", rank(c.rank && c.rank.block))}${row("rank_in_district", rank(c.rank && c.rank.district))}${row("rank_in_state", rank(c.rank && c.rank.state))}
-        ${row("head", i.head_name ? esc((i.head_title ? i.head_title + ": " : "") + i.head_name) : null)}${row("secretary", i.secretary_name ? esc(i.secretary_name) : null)}
-        ${row("office", i.office_address ? esc(i.office_address) : null)}${row("population", i.population ? num(i.population, 0) : null)}${row("wards", i.wards ? num(i.wards, 0) : null)}
-        ${row("officials_here", c.officials && c.officials.length ? c.officials.map(o => esc(o.name + (o.designation ? " (" + o.designation + ")" : ""))).join(", ") : esc(t("chat_no_officials")))}
-        ${row("chat_meetings", num(m.recorded || 0, 0))}${row("upcoming", m.upcoming && m.upcoming.length ? m.upcoming.map(u => esc(u.title + " – " + u.when + (u.venue ? ", " + u.venue : ""))).join("<br>") : null)}
-        ${row("chat_grievances", c.grievances && c.grievances.total ? num(c.grievances.resolved, 0) + " / " + num(c.grievances.total, 0) : null)}
-        ${row("chat_works", c.works && c.works.total ? num(c.works.total, 0) : null)}</dl>
+        ${fields(c, GP_F, ["pai", "rank", "head", "secretary", "office", "population", "wards", "officials", "meetings", "upcoming", "grievances", "works"])}
         <button type="button" class="btn o go" data-gp="${+c.id}">${esc(t("see_pai"))}</button></div>`;
     }
     if (c.type === "block" || c.type === "district" || c.type === "state") {
       const sub = c.type === "block" ? `${esc(t("block"))} · ${esc(t("district"))}: ${esc(c.district)}` : c.type === "district" ? esc(t("district")) : "";
       return `<div class="ccard"><h4>${esc(c.name)}</h4>${sub ? `<div class="sub">${sub}</div>` : ""}
-        <dl>${c.districts_count ? row("chat_districts", num(c.districts_count, 0)) : ""}${c.blocks_count ? row("chat_blocks", num(c.blocks_count, 0)) : ""}
-        ${row("chat_gps", num(c.village_panchayats, 0))}${row("villages_scored", num(c.scored_pai2, 0))}
-        ${row("average", c.avg_pai2 == null ? null : num(c.avg_pai2) + " (PAI 2023-24)")}
-        ${c.meetings_recorded_here ? row("chat_meetings", num(c.meetings_recorded_here, 0)) : ""}</dl>
-        ${c.top && c.top.length ? `<div class="sub" style="margin-top:6px">${esc(t("top_villages"))}</div>${topList(c.top, true)}` : ""}
-        ${c.bottom && c.bottom.length ? `<div class="sub" style="margin-top:6px">${esc(t("chat_bottom"))}</div>${topList(c.bottom, true)}` : ""}</div>`;
+        ${fields(c, AREA_F, ["districts_count", "blocks_count", "gps", "scored", "average", "meetings", "top", "bottom"])}</div>`;
+    }
+    if (c.type === "official") {
+      return `<div class="ccard"><h4>${esc(c.name)}</h4><dl>${c.items.map(x => `<dt>${esc(x.label)}</dt><dd>${esc(x.value)}</dd>`).join("")}</dl>
+        <div class="sub" style="margin-top:6px;font-size:.72rem">${[...new Set(c.items.map(x => x.source + (x.as_on ? " (" + x.as_on + ")" : "")))].map(esc).join(" · ")}</div></div>`;
     }
     if (c.type === "choices") {
       return `<div class="ccard"><div class="sub">${esc(t("chat_pick"))}</div><ol>${c.items.map(x => `<li><button type="button" class="lnk" data-ask="${esc(x.name + " " + x.block + " block " + x.district)}">${esc(x.name)}</button> <span class="sub">(${esc(x.block)}, ${esc(x.district)})</span></li>`).join("")}</ol></div>`;
@@ -69,13 +97,15 @@
     if (m.err) return esc(m.err);
     let h = "";
     if (m.answer) h += `<div style="white-space:pre-line">${esc(m.answer.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, ""))}</div>`;
-    else if (m.cards && m.cards.some(c => c.type !== "choices")) h += `<div>${esc(t("chat_found"))}</div>`;
-    else if (m.cards && m.cards.length) h += "";  // only "which one?" choices: the card says it
+    else if (m.cards && m.cards.some(c => c.type !== "choices" && !(c.focus && c.focus.length))) h += `<div>${esc(t("chat_found"))}</div>`;
+    else if (m.cards && m.cards.length) h += "";  // a focused answer or "which one?" choices speak for themselves
+    else if (m.pages && m.pages.length && I18N.en["faq_" + m.pages[0].page]) h += `<div style="white-space:pre-line">${esc(t("faq_" + m.pages[0].page))}</div>`;
+    else if (m.pages && m.pages.length) h += `<div>${esc(t("chat_pages"))}</div>`;
     else h += `<div>${esc(t("chat_nothing"))}</div>`;
     if (!m.answer || m.cards.some(c => c.type === "choices")) h += (m.cards || []).map(card).join("");
     else h += (m.cards || []).filter(c => c.type === "gp").map(c => `<button type="button" class="btn o go" data-gp="${+c.id}">${esc(c.name)}: ${esc(t("see_pai"))}</button>`).join(" ");
     if (m.pages && m.pages.length) h += `<div class="cchips">${m.pages.map(p => `<button type="button" data-page="${esc(p.page)}">${esc(t(p.label))}</button>`).join("")}</div>`;
-    if (!m.answer && (m.cards || []).some(c => c.type !== "choices")) h += `<div class="sub" style="margin-top:6px;font-size:.72rem">${esc(t("chat_src"))}</div>`;
+    if (!m.answer && (m.cards || []).some(c => c.type !== "choices" && c.type !== "official")) h += `<div class="sub" style="margin-top:6px;font-size:.72rem">${esc(t("chat_src"))}</div>`;
     return h;
   }
   function draw() {

@@ -92,7 +92,11 @@ def test_ai_answer_uses_only_facts_and_language(c, monkeypatch):
     d = ask(c, "Madurai district blocks?", lang="ta")
     assert d["ai"] is True and d["answer"].startswith("மதுரை")
     assert "Reply in Tamil" in seen["system"] and "ONLY the FACTS" in seen["system"]
-    assert '"name":"Madurai"' in seen["prompt"] and "Madurai East" in seen["prompt"] and "Attendance check-in" in seen["prompt"]
+    assert '"name":"Madurai"' in seen["prompt"] and "Madurai East" in seen["prompt"]
+    # Only what the question needs goes to the AI: no site guide or state figures for a district question (faster).
+    assert "site_guide" not in seen["prompt"] and "official_tamil_nadu_figures" not in seen["prompt"]
+    ask(c, "How do I check in?", lang="en")
+    assert "Attendance check-in" in seen["prompt"]
 
 
 def test_ai_failure_falls_back_to_cards(c, monkeypatch):
@@ -134,3 +138,28 @@ def test_find_places_unit(c):
     assert names("Coimbatore and Erode") == [("d", "Coimbatore"), ("d", "Erode")]
     assert names("Salem block") == [("b", "Salem")]
     assert names("madurai east") == [("b", "Madurai East")]
+
+
+def test_answers_focus_on_what_was_asked(c):
+    focus = lambda q: [x.get("focus") for x in ask(c, q)["cards"]]  # noqa: E731
+    assert focus("How many blocks are in Madurai district?") == [["blocks_count"]]
+    assert focus("Which is the worst performing panchayat in Melur block?") == [["bottom"]]
+    assert focus("What is the PAI score of Ponnankuppam in Gingee?") == [["pai", "rank"]]
+    assert focus("Who is the secretary of Ponnankuppam in Gingee?") == [["secretary"]]
+    assert focus("How many districts in Tamil Nadu?") == [["districts_count"]]
+    d = ask(c, "List all villages in Melur block")["cards"][0]
+    assert d["focus"] == ["list"] and len(d["village_panchayat_names"]) == d["village_panchayats"]
+    assert "village_panchayat_names" not in ask(c, "Melur block")["cards"][0]
+
+
+def test_state_figures_without_ai(c):
+    d = ask(c, "MGNREGS wage rate")
+    assert d["cards"][0]["type"] == "official" and "319" in d["cards"][0]["items"][0]["value"]
+    m = ask(c, "Gram sabha minutes in Madurai district")["cards"][0]
+    assert m["focus"] == ["meetings"] and m["gram_sabha_minutes"]["gps"] == 420
+
+
+def test_howto_is_not_mixed_with_figures(c):
+    d = ask(c, "How do I check in at a Gram Sabha?")
+    assert d["cards"] == [] and d["pages"][0]["page"] == "checkin"
+    assert ask(c, "How many blocks in Salem district?")["pages"] == []
