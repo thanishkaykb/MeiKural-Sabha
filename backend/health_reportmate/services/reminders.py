@@ -90,7 +90,7 @@ def build_message(kind, data, member, now=None, lang="en"):
         return i18n.fmt(lang, "ReportMate reminder: time to take {0}{1}.", data["title"], for_whom)
     if kind == "test":
         return i18n.fmt(lang, "ReportMate reminder: it's time to repeat the {0} test{1}. Ask your doctor if you're unsure whether it's needed.",
-                        data["title"], for_whom)
+                        T(data["title"]), for_whom)
     return i18n.fmt(lang, "ReportMate reminder: {0}{1}.", data["title"], for_whom) + (f" {data['note']}" if data.get("note") else "")
 
 
@@ -122,6 +122,10 @@ def _finish(con, rem_id, rem, status, error=None, now=None):
     nxt = next_due(rem["due_at"], rem["repeat"])
     while nxt and parse(nxt) <= now:
         nxt = next_due(nxt, rem["repeat"])
+    if nxt and rem.get("enc_data"):
+        until = (decrypt(rem["enc_data"]) or {}).get("until")   # medicine course end date (YYYY-MM-DD), inclusive
+        if until and nxt[:10] > until:
+            nxt = None
     if nxt:
         con.execute("UPDATE hr_reminders SET due_at=?, status='pending', last_error=?, sent_at=?, attempts=0 WHERE id=?",
                     (nxt, error, fmt(now) if status == "sent" else None, rem_id))
