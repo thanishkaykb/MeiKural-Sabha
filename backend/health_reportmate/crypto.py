@@ -8,6 +8,10 @@ Key management, in order of preference:
   2. SP_SECRET                   if no dedicated key is set, a key is derived from it with HKDF-SHA256.
                                  Stable as long as SP_SECRET does not change.
   3. Local development only (SQLite, not on Vercel): a key file generated once in the data folder.
+  4. Otherwise (e.g. Vercel with no key set): a key generated once and kept in the database settings table
+     (hrm_db_key), so the module works straight after deploy. It is weaker than a separate key, because the key
+     sits next to the data; setting HEALTH_ENCRYPTION_KEY later keeps old records readable (the stored key is
+     still accepted for reading).
 A check value is stored in the database, so a wrong or changed key is detected at start-up instead of
 silently writing records that could never be read back together.
 """
@@ -61,13 +65,35 @@ def _build():
     elif not db.IS_PG and not db.ON_VERCEL:
         primary, source = _local_key(), "local key file"
     else:
-        raise KeyError_("Health ReportMate needs an encryption key. Set HEALTH_ENCRYPTION_KEY (recommended) or SP_SECRET "
-                        "in the server settings, then redeploy.")
+        try:
+            primary, source = _db_key(create=True).encode(), "stored in the database"
+        except Exception as e:  # no database reachable: report it per request instead of failing the whole site
+            raise KeyError_("Health ReportMate could not reach the database to set up encryption "
+                            f"({type(e).__name__}). Please try again in a minute.") from e
     keys = [Fernet(primary)]
     for k in os.environ.get("HEALTH_ENCRYPTION_OLD_KEYS", "").split(","):
         if k.strip():
             keys.append(Fernet(k.strip().encode()))
+    if source != "stored in the database":
+        try:  # records written before a dedicated key was set stay readable
+            old = _db_key(create=False)
+            if old and old.encode() != primary:
+                keys.append(Fernet(old.encode()))
+        except Exception:
+            pass
     return MultiFernet(keys), source
+
+
+def _db_key(create: bool):
+    """The fallback key kept in the settings table (generated on first use when create=True)."""
+    con = db.connect()
+    try:
+        if create:
+            return db.get_setting(con, "hrm_db_key", lambda: Fernet.generate_key().decode())
+        row = con.execute("SELECT value FROM settings WHERE key='hrm_db_key'").fetchone()
+        return row["value"] if row else None
+    finally:
+        con.close()
 
 
 def cipher() -> MultiFernet:

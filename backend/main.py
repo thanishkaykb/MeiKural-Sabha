@@ -2580,7 +2580,7 @@ def _hrm_status():
         err = hrm_store.ensure_ready()
     except Exception as e:
         return f"error: {type(e).__name__}"
-    return "ready" if err is None else "needs HEALTH_ENCRYPTION_KEY"
+    return "ready" if err is None else f"error: {err[:160]}"
 
 
 # ---------------------------------------------------------------- Health ReportMate (citizen medical reports module)
@@ -2589,7 +2589,8 @@ app.include_router(hrm_router(get_db=get_db, current_user=current_user, client_i
 
 @app.get("/health")
 def health_reportmate_page():
-    return FileResponse(FRONTEND / "health.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+    """Health ReportMate lives in the portal now: Health camps → My health reports."""
+    return RedirectResponse("/#hrm", status_code=307)
 
 
 @app.get("/health-share")

@@ -280,6 +280,31 @@ dialog.wide{max-width:860px}
 @media print{body>*:not(#dlg){display:none!important}dialog{position:static!important;box-shadow:none!important;max-width:none!important;width:100%!important}.noprint,dialog .mh button{display:none!important}}
 @media(max-width:900px){.auth-grid,.hero-grid,.app-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.picker{grid-template-columns:minmax(0,1fr)}.prow{grid-template-columns:minmax(0,1fr) 70px;}.prow .p_r{grid-column:1}.userchip .who{display:none}.top .search{display:none}}
+/* Health camps → My health reports (frontend_src/health_inapp.js) */
+.htabs a{flex:1;padding:14px 12px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;min-height:50px;display:inline-flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap;text-decoration:none}
+.htabs a svg{width:20px;height:20px}.htabs a[aria-selected=true]{color:var(--m2);border-bottom-color:var(--m)}
+.hr-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.hr-people,.hr-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chip{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:.92rem;cursor:pointer}
+.chip.on{background:var(--m);border-color:var(--m);color:#fff}.chip.add{border-style:dashed}
+.hr-item{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:start;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 4px}
+.hr-item:last-child{border-bottom:0}
+.hr-verdict{border-inline-start:5px solid var(--ok);padding:10px 14px;margin:12px 0;border-radius:8px;background:light-dark(#f6faf6,#18241a)}
+.hr-verdict.lw{border-color:var(--warn)}.hr-verdict.lb{border-color:var(--bad)}.hr-verdict .big{font-size:1.12rem;font-weight:600}
+.hr-line{border-inline-start:4px solid var(--ok);padding:8px 12px;margin:8px 0;border-radius:6px;background:light-dark(#fbfaf7,#1d1b19)}
+.hr-line.lw{border-color:var(--warn)}.hr-line.lb{border-color:var(--bad)}.hr-line .src{font-size:.82rem;opacity:.7;margin-bottom:2px;word-break:break-word}
+.hr-range{margin-top:6px;max-width:360px}.hr-range .trk{position:relative;height:8px;border-radius:4px;background:var(--line)}
+.hr-range .nb{position:absolute;top:0;bottom:0;background:light-dark(#bfe3c6,#2f5a38);border-radius:4px}
+.hr-range .dt{position:absolute;top:-3px;width:14px;height:14px;margin-inline-start:-7px;border-radius:50%;background:var(--ok);border:2px solid #fff}
+.hr-range .dt.lw{background:var(--warn)}.hr-range .dt.lb{background:var(--bad)}.hr-range .lb{display:flex;justify-content:space-between;font-size:.75rem;opacity:.7}
+.hr-prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}.hr-prog i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.hr-disc{font-size:.88rem;opacity:.8;border-top:1px solid var(--line);padding-top:8px;margin-top:14px}
+.hr-chat{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0;padding:4px}
+.hr-msg{padding:8px 12px;border-radius:12px;max-width:85%;white-space:pre-wrap;background:light-dark(#f2efe9,#262320)}
+.hr-msg.user{align-self:flex-end;background:var(--m);color:#fff}
+.hr-comp{display:flex;gap:8px}.hr-comp input{flex:1}
+.hr-spark{width:120px;height:30px;color:var(--m)}
+@media print{.htabs,.hr-bar,.hr-people,#hrSay,#hrDel,#hrPrint{display:none!important}}
 </style>
 </head>
 <body>
@@ -3349,13 +3374,13 @@ const ROUTES = {
   records: { render: pgRecords, nav: "n_records", icon: "doc" }, works: { render: pgWorks, nav: "n_works", icon: "build" },
   grievance: { render: pgGrievance, nav: "n_grievance", icon: "chat" }, health: { render: pgHealth, nav: "n_health", icon: "heart" },
   women: { render: pgWomen, nav: "n_women", icon: "women" },
-  hrm: { citizen: true, href: "/health", render: (v) => { location.assign("/health"); }, nav: "n_hrm", icon: "pulse" },
+  hrm: { citizen: true, render: pgHealthReports, nav: "n_hrm", icon: "pulse" },  // Health camps → My health reports (health_inapp.js)
   desk: { official: true, render: pgDesk, nav: "n_desk", icon: "desk" }, calls: { official: true, render: pgCalls, nav: "n_calls", icon: "phone" },
   admin: { admin: true, render: pgAdmin, nav: "n_admin", icon: "shield" }, app: { pub: true, render: pgApp, nav: "n_app", icon: "phone2" },
   account: { render: pgAccount, nav: "n_account", icon: "shield" }, verify: { pub: true, render: pgVerify, nav: "verify_title" },
   forgot: { pub: true, render: pgForgot, nav: "forgot_title" }, reset: { pub: true, render: pgReset, nav: "reset_title" },
 };
-const NAV_IN = ["home", "panchayat", "meetings", "checkin", "records", "works", "grievance", "health", "hrm", "women", "desk", "calls", "admin", "app"];
+const NAV_IN = ["home", "panchayat", "meetings", "checkin", "records", "works", "grievance", "health", "women", "desk", "calls", "admin", "app"];
 const NAV_OUT = ["login", "checkin", "panchayat", "app"];
 const ICONS = { home: '<path d="M3 11 12 4l9 7v9H3z"/>', home2: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>', build: '<path d="M2 20h20M5 20V8l7-4 7 4v12"/><path d="M9 20v-5h6v5"/>', chat: '<path d="M4 5h16v11H8l-4 4z"/>', heart: '<path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z"/>', women: '<circle cx="12" cy="8" r="4"/><path d="M12 12v9M9 18h6"/>', desk: '<path d="M3 7h18v10H3z"/><path d="M7 21h10M12 17v4"/>', phone: '<path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', phone2: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', login: '<path d="M15 3h4v18h-4M10 17l5-5-5-5M15 12H3"/>', pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>' };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
@@ -3544,7 +3569,7 @@ async function pgHome(v) {
        ${g.governance ? `<div class="gov"><span>${t("theme7")}</span><b>${num(g.governance[0])}</b></div>` : ""}<span class="more">${t("see_pai")} →</span></a></div></section>
    <section class="band"><div class="wrap"><div class="kpis">${kpi(d.my_open_grievances, t("my_open_grievances"))}${kpi(d.camps_upcoming, t("camps_upcoming"))}${kpi(d.works, t("works_tracked"))}${off ? kpi(d.open_grievances, t("open_grievances_gp")) + kpi(d.pending_calls, t("pending_calls")) : ""}</div>
      <div class="g2"><div class="card notice-card"><h3>${t("next_meeting")}</h3>${n ? `<div class="date">${esc(fDT(n.starts_at))}</div>${n.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<p><b>${esc(n.title)}</b><br>${esc(n.venue)}${n.ward ? " · " + t("ward") + " " + esc(n.ward) : ""}</p>${n.agenda_items.length ? `<p class="hint">${n.agenda_items.map(esc).join(" · ")}</p>` : ""}<a class="btn o sm" href="#meetings">${t("details")}</a>` : empty(t("no_meeting"))}</div>
-     <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health"].concat(off ? [] : ["hrm"], ["women", "app"], off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div><div id="offh"></div></div></section>`;
+     <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health"].concat(["women", "app"], off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div><div id="offh"></div></div></section>`;
   fillOff("#offh", d => offGS(d, true));
 }
 
@@ -3883,10 +3908,10 @@ async function grievanceDetail(v, ref, alive) {
 // ------------------------------------------------------------------ health camps (past, today, upcoming; family registration)
 let CAMPTAB = "upcoming";
 async function pgHealth(v, alive) {
-  if (!ME.gp) { v.innerHTML = needGp(); return; }
+  if (!ME.gp) { v.innerHTML = page(t("n_health"), "", `${healthTabs("camps")}<div class="card"><p>${t("need_gp")}</p><a class="btn p" href="#panchayat">${t("choose_gp")}</a></div>`); return; }
   const d = await api("/api/camps"); if (!alive()) return;
   const off = ME.role !== "citizen", list = d.camps.filter(c => c.when === CAMPTAB).sort((a, b) => CAMPTAB === "past" ? b.starts_at - a.starts_at : a.starts_at - b.starts_at);
-  v.innerHTML = page(t("n_health"), t("health_sub"), `${off ? "" : `<div class="card mb hrm-card"><h3>${ic("pulse")} ${esc(t("n_hrm"))}</h3><p>${esc(t("hrm_desc"))}</p><a class="btn p sm" href="/health">${esc(t("hrm_open"))}</a></div>`}<div class="tabs inline">${["today", "upcoming", "past"].map(x => `<button data-w="${x}" aria-selected="${CAMPTAB === x}">${t("camp_" + x)} (${d.camps.filter(c => c.when === x).length})</button>`).join("")}</div>
+  v.innerHTML = page(t("n_health"), t("health_sub"), `${healthTabs("camps")}<div class="tabs inline">${["today", "upcoming", "past"].map(x => `<button data-w="${x}" aria-selected="${CAMPTAB === x}">${t("camp_" + x)} (${d.camps.filter(c => c.when === x).length})</button>`).join("")}</div>
     ${off ? `<details class="card mb mt"><summary><b>${t("add_camp")}</b></summary><form id="cf" class="mt"><div class="g2"><div><label for="c_t">${t("camp_name")}</label><input id="c_t" maxlength="120"></div><div><label for="c_y">${t("camp_type")}</label><select id="c_y">${d.types.map(x => `<option value="${esc(x)}">${esc(tv(x))}</option>`).join("")}</select></div></div>
       <div class="g2"><div><label for="c_o">${t("organiser")}</label><input id="c_o" maxlength="120" placeholder="${esc(t("organiser_ph"))}"></div><div><label for="c_v">${t("venue")}</label><input id="c_v" maxlength="160"></div></div>
       <div class="g3"><div><label for="c_s">${t("starts")}</label><input id="c_s" type="datetime-local"></div><div><label for="c_d">${t("duration_min")}</label><input id="c_d" inputmode="numeric" value="240"></div><div><label for="c_c">${t("capacity")}</label><input id="c_c" inputmode="numeric"></div></div>
@@ -4099,6 +4124,555 @@ bindInstall();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyLang();
 (async () => { try { ME = (await api("/api/auth/me")).user; } catch (e) { ME = null; } render(); if (ME && ME.must_change_pw) pwDialog(true); })();
+
+/* Health ReportMate: translations of the new Sabha-integration labels (navigation, headings).
+   ReportMate's own built-in packs (backend/health_reportmate/i18n/packs) cover the rest. Native-speaker review recommended. */
+const HRM_EXTRA = {
+ "hi": {
+  "Health Dashboard": "स्वास्थ्य डैशबोर्ड",
+  "Upload Medical Report": "मेडिकल रिपोर्ट अपलोड करें",
+  "My Medical Reports": "मेरी मेडिकल रिपोर्ट",
+  "Health Trends": "स्वास्थ्य रुझान",
+  "AI Health Assistant": "AI स्वास्थ्य सहायक",
+  "Family Health Profiles": "परिवार स्वास्थ्य प्रोफ़ाइल",
+  "Doctor Visit Summary": "डॉक्टर विज़िट सारांश",
+  "Appointments": "अपॉइंटमेंट",
+  "Medicine Reminders": "दवा रिमाइंडर",
+  "Repeat Test Reminders": "दोबारा जांच रिमाइंडर",
+  "Health Privacy Settings": "स्वास्थ्य गोपनीयता सेटिंग",
+  "Your Health, Your Understanding": "आपका स्वास्थ्य, आपकी समझ",
+  "Back to Sabha Pramaan": "सभा प्रमाण पर वापस",
+  "More": "और",
+  "Lock health records": "स्वास्थ्य रिकॉर्ड लॉक करें",
+  "Health PIN": "स्वास्थ्य PIN",
+  "Share reports": "रिपोर्ट साझा करें",
+  "Everyone": "सभी",
+  "Add reminder": "रिमाइंडर जोड़ें",
+  "Panchayat health camps": "पंचायत स्वास्थ्य शिविर",
+  "Register": "पंजीकरण करें",
+  "Registered": "पंजीकृत",
+  "Delete all my health data": "मेरा सारा स्वास्थ्य डेटा हटाएं",
+  "Download all my health data": "मेरा सारा स्वास्थ्य डेटा डाउनलोड करें"
+ },
+ "ta": {
+  "Health Dashboard": "உடல்நல டாஷ்போர்டு",
+  "Upload Medical Report": "மருத்துவ அறிக்கையைப் பதிவேற்று",
+  "My Medical Reports": "என் மருத்துவ அறிக்கைகள்",
+  "Health Trends": "உடல்நலப் போக்குகள்",
+  "AI Health Assistant": "AI உடல்நல உதவியாளர்",
+  "Family Health Profiles": "குடும்ப உடல்நல விவரங்கள்",
+  "Doctor Visit Summary": "மருத்துவர் சந்திப்புச் சுருக்கம்",
+  "Appointments": "சந்திப்புகள்",
+  "Medicine Reminders": "மருந்து நினைவூட்டல்கள்",
+  "Repeat Test Reminders": "மறுபரிசோதனை நினைவூட்டல்கள்",
+  "Health Privacy Settings": "உடல்நல தனியுரிமை அமைப்புகள்",
+  "Your Health, Your Understanding": "உங்கள் உடல்நலம், உங்கள் புரிதல்",
+  "Back to Sabha Pramaan": "சபா பிரமாணுக்குத் திரும்பு",
+  "More": "மேலும்",
+  "Lock health records": "உடல்நலப் பதிவுகளைப் பூட்டு",
+  "Health PIN": "உடல்நல PIN",
+  "Share reports": "அறிக்கைகளைப் பகிர்",
+  "Everyone": "அனைவரும்",
+  "Add reminder": "நினைவூட்டலைச் சேர்",
+  "Panchayat health camps": "பஞ்சாயத்து மருத்துவ முகாம்கள்",
+  "Register": "பதிவு செய்",
+  "Registered": "பதிவு செய்யப்பட்டது",
+  "Delete all my health data": "என் எல்லா உடல்நலத் தரவையும் நீக்கு",
+  "Download all my health data": "என் எல்லா உடல்நலத் தரவையும் பதிவிறக்கு"
+ },
+ "te": {
+  "Health Dashboard": "ఆరోగ్య డాష్‌బోర్డ్",
+  "Upload Medical Report": "వైద్య నివేదికను అప్‌లోడ్ చేయండి",
+  "My Medical Reports": "నా వైద్య నివేదికలు",
+  "Health Trends": "ఆరోగ్య ధోరణులు",
+  "AI Health Assistant": "AI ఆరోగ్య సహాయకుడు",
+  "Family Health Profiles": "కుటుంబ ఆరోగ్య ప్రొఫైల్‌లు",
+  "Doctor Visit Summary": "డాక్టర్ సందర్శన సారాంశం",
+  "Appointments": "అపాయింట్‌మెంట్లు",
+  "Medicine Reminders": "మందుల రిమైండర్లు",
+  "Repeat Test Reminders": "మళ్లీ పరీక్ష రిమైండర్లు",
+  "Health Privacy Settings": "ఆరోగ్య గోప్యత సెట్టింగ్‌లు",
+  "Your Health, Your Understanding": "మీ ఆరోగ్యం, మీ అవగాహన",
+  "Back to Sabha Pramaan": "సభ ప్రమాణ్‌కు తిరిగి వెళ్ళు",
+  "More": "మరిన్ని",
+  "Lock health records": "ఆరోగ్య రికార్డులను లాక్ చేయండి",
+  "Health PIN": "ఆరోగ్య PIN",
+  "Share reports": "నివేదికలను పంచుకోండి",
+  "Everyone": "అందరూ",
+  "Add reminder": "రిమైండర్ జోడించండి",
+  "Panchayat health camps": "పంచాయతీ ఆరోగ్య శిబిరాలు",
+  "Register": "నమోదు చేయండి",
+  "Registered": "నమోదైంది",
+  "Delete all my health data": "నా మొత్తం ఆరోగ్య డేటాను తొలగించండి",
+  "Download all my health data": "నా మొత్తం ఆరోగ్య డేటాను డౌన్‌లోడ్ చేయండి"
+ },
+ "kn": {
+  "Health Dashboard": "ಆರೋಗ್ಯ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+  "Upload Medical Report": "ವೈದ್ಯಕೀಯ ವರದಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+  "My Medical Reports": "ನನ್ನ ವೈದ್ಯಕೀಯ ವರದಿಗಳು",
+  "Health Trends": "ಆರೋಗ್ಯ ಪ್ರವೃತ್ತಿಗಳು",
+  "AI Health Assistant": "AI ಆರೋಗ್ಯ ಸಹಾಯಕ",
+  "Family Health Profiles": "ಕುಟುಂಬ ಆರೋಗ್ಯ ಪ್ರೊಫೈಲ್‌ಗಳು",
+  "Doctor Visit Summary": "ವೈದ್ಯರ ಭೇಟಿ ಸಾರಾಂಶ",
+  "Appointments": "ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್‌ಗಳು",
+  "Medicine Reminders": "ಔಷಧ ಜ್ಞಾಪನೆಗಳು",
+  "Repeat Test Reminders": "ಮರುಪರೀಕ್ಷೆ ಜ್ಞಾಪನೆಗಳು",
+  "Health Privacy Settings": "ಆರೋಗ್ಯ ಗೌಪ್ಯತೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+  "Your Health, Your Understanding": "ನಿಮ್ಮ ಆರೋಗ್ಯ, ನಿಮ್ಮ ತಿಳುವಳಿಕೆ",
+  "Back to Sabha Pramaan": "ಸಭಾ ಪ್ರಮಾಣ್‌ಗೆ ಹಿಂತಿರುಗಿ",
+  "More": "ಇನ್ನಷ್ಟು",
+  "Lock health records": "ಆರೋಗ್ಯ ದಾಖಲೆಗಳನ್ನು ಲಾಕ್ ಮಾಡಿ",
+  "Health PIN": "ಆರೋಗ್ಯ PIN",
+  "Share reports": "ವರದಿಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳಿ",
+  "Everyone": "ಎಲ್ಲರೂ",
+  "Add reminder": "ಜ್ಞಾಪನೆ ಸೇರಿಸಿ",
+  "Panchayat health camps": "ಪಂಚಾಯತ್ ಆರೋಗ್ಯ ಶಿಬಿರಗಳು",
+  "Register": "ನೋಂದಾಯಿಸಿ",
+  "Registered": "ನೋಂದಾಯಿಸಲಾಗಿದೆ",
+  "Delete all my health data": "ನನ್ನ ಎಲ್ಲಾ ಆರೋಗ್ಯ ಡೇಟಾ ಅಳಿಸಿ",
+  "Download all my health data": "ನನ್ನ ಎಲ್ಲಾ ಆರೋಗ್ಯ ಡೇಟಾ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ"
+ },
+ "ml": {
+  "Health Dashboard": "ആരോഗ്യ ഡാഷ്‌ബോർഡ്",
+  "Upload Medical Report": "മെഡിക്കൽ റിപ്പോർട്ട് അപ്‌ലോഡ് ചെയ്യുക",
+  "My Medical Reports": "എന്റെ മെഡിക്കൽ റിപ്പോർട്ടുകൾ",
+  "Health Trends": "ആരോഗ്യ പ്രവണതകൾ",
+  "AI Health Assistant": "AI ആരോഗ്യ സഹായി",
+  "Family Health Profiles": "കുടുംബ ആരോഗ്യ പ്രൊഫൈലുകൾ",
+  "Doctor Visit Summary": "ഡോക്ടർ സന്ദർശന സംഗ്രഹം",
+  "Appointments": "അപ്പോയിന്റ്മെന്റുകൾ",
+  "Medicine Reminders": "മരുന്ന് ഓർമ്മപ്പെടുത്തലുകൾ",
+  "Repeat Test Reminders": "വീണ്ടും പരിശോധന ഓർമ്മപ്പെടുത്തലുകൾ",
+  "Health Privacy Settings": "ആരോഗ്യ സ്വകാര്യത ക്രമീകരണങ്ങൾ",
+  "Your Health, Your Understanding": "നിങ്ങളുടെ ആരോഗ്യം, നിങ്ങളുടെ അറിവ്",
+  "Back to Sabha Pramaan": "സഭ പ്രമാണിലേക്ക് മടങ്ങുക",
+  "More": "കൂടുതൽ",
+  "Lock health records": "ആരോഗ്യ രേഖകൾ ലോക്ക് ചെയ്യുക",
+  "Health PIN": "ആരോഗ്യ PIN",
+  "Share reports": "റിപ്പോർട്ടുകൾ പങ്കിടുക",
+  "Everyone": "എല്ലാവരും",
+  "Add reminder": "ഓർമ്മപ്പെടുത്തൽ ചേർക്കുക",
+  "Panchayat health camps": "പഞ്ചായത്ത് ആരോഗ്യ ക്യാമ്പുകൾ",
+  "Register": "രജിസ്റ്റർ ചെയ്യുക",
+  "Registered": "രജിസ്റ്റർ ചെയ്തു",
+  "Delete all my health data": "എന്റെ എല്ലാ ആരോഗ്യ ഡാറ്റയും ഇല്ലാതാക്കുക",
+  "Download all my health data": "എന്റെ എല്ലാ ആരോഗ്യ ഡാറ്റയും ഡൗൺലോഡ് ചെയ്യുക"
+ },
+ "bn": {
+  "Health Dashboard": "স্বাস্থ্য ড্যাশবোর্ড",
+  "Upload Medical Report": "মেডিকেল রিপোর্ট আপলোড করুন",
+  "My Medical Reports": "আমার মেডিকেল রিপোর্ট",
+  "Health Trends": "স্বাস্থ্যের প্রবণতা",
+  "AI Health Assistant": "AI স্বাস্থ্য সহায়ক",
+  "Family Health Profiles": "পরিবারের স্বাস্থ্য প্রোফাইল",
+  "Doctor Visit Summary": "ডাক্তার দেখানোর সারাংশ",
+  "Appointments": "অ্যাপয়েন্টমেন্ট",
+  "Medicine Reminders": "ওষুধের রিমাইন্ডার",
+  "Repeat Test Reminders": "আবার পরীক্ষার রিমাইন্ডার",
+  "Health Privacy Settings": "স্বাস্থ্য গোপনীয়তা সেটিংস",
+  "Your Health, Your Understanding": "আপনার স্বাস্থ্য, আপনার বোঝাপড়া",
+  "Back to Sabha Pramaan": "সভা প্রমাণে ফিরে যান",
+  "More": "আরও",
+  "Lock health records": "স্বাস্থ্য রেকর্ড লক করুন",
+  "Health PIN": "স্বাস্থ্য PIN",
+  "Share reports": "রিপোর্ট শেয়ার করুন",
+  "Everyone": "সবাই",
+  "Add reminder": "রিমাইন্ডার যোগ করুন",
+  "Panchayat health camps": "পঞ্চায়েত স্বাস্থ্য শিবির",
+  "Register": "নাম নথিভুক্ত করুন",
+  "Registered": "নথিভুক্ত",
+  "Delete all my health data": "আমার সব স্বাস্থ্য তথ্য মুছুন",
+  "Download all my health data": "আমার সব স্বাস্থ্য তথ্য ডাউনলোড করুন"
+ },
+ "mr": {
+  "Health Dashboard": "आरोग्य डॅशबोर्ड",
+  "Upload Medical Report": "वैद्यकीय अहवाल अपलोड करा",
+  "My Medical Reports": "माझे वैद्यकीय अहवाल",
+  "Health Trends": "आरोग्य कल",
+  "AI Health Assistant": "AI आरोग्य सहाय्यक",
+  "Family Health Profiles": "कुटुंब आरोग्य प्रोफाइल",
+  "Doctor Visit Summary": "डॉक्टर भेट सारांश",
+  "Appointments": "अपॉइंटमेंट",
+  "Medicine Reminders": "औषध स्मरणपत्रे",
+  "Repeat Test Reminders": "पुन्हा तपासणी स्मरणपत्रे",
+  "Health Privacy Settings": "आरोग्य गोपनीयता सेटिंग्ज",
+  "Your Health, Your Understanding": "तुमचे आरोग्य, तुमची समज",
+  "Back to Sabha Pramaan": "सभा प्रमाणवर परत",
+  "More": "आणखी",
+  "Lock health records": "आरोग्य नोंदी लॉक करा",
+  "Health PIN": "आरोग्य PIN",
+  "Share reports": "अहवाल शेअर करा",
+  "Everyone": "सर्वजण",
+  "Add reminder": "स्मरणपत्र जोडा",
+  "Panchayat health camps": "पंचायत आरोग्य शिबिरे",
+  "Register": "नोंदणी करा",
+  "Registered": "नोंदणीकृत",
+  "Delete all my health data": "माझा सर्व आरोग्य डेटा हटवा",
+  "Download all my health data": "माझा सर्व आरोग्य डेटा डाउनलोड करा"
+ },
+ "gu": {
+  "Health Dashboard": "આરોગ્ય ડેશબોર્ડ",
+  "Upload Medical Report": "મેડિકલ રિપોર્ટ અપલોડ કરો",
+  "My Medical Reports": "મારા મેડિકલ રિપોર્ટ",
+  "Health Trends": "આરોગ્ય વલણો",
+  "AI Health Assistant": "AI આરોગ્ય સહાયક",
+  "Family Health Profiles": "પરિવાર આરોગ્ય પ્રોફાઇલ",
+  "Doctor Visit Summary": "ડૉક્ટર મુલાકાત સારાંશ",
+  "Appointments": "એપોઇન્ટમેન્ટ",
+  "Medicine Reminders": "દવા રિમાઇન્ડર",
+  "Repeat Test Reminders": "ફરી ટેસ્ટ રિમાઇન્ડર",
+  "Health Privacy Settings": "આરોગ્ય ગોપનીયતા સેટિંગ્સ",
+  "Your Health, Your Understanding": "તમારું આરોગ્ય, તમારી સમજ",
+  "Back to Sabha Pramaan": "સભા પ્રમાણ પર પાછા",
+  "More": "વધુ",
+  "Lock health records": "આરોગ્ય રેકોર્ડ લોક કરો",
+  "Health PIN": "આરોગ્ય PIN",
+  "Share reports": "રિપોર્ટ શેર કરો",
+  "Everyone": "બધા",
+  "Add reminder": "રિમાઇન્ડર ઉમેરો",
+  "Panchayat health camps": "પંચાયત આરોગ્ય શિબિરો",
+  "Register": "નોંધણી કરો",
+  "Registered": "નોંધાયેલ",
+  "Delete all my health data": "મારો બધો આરોગ્ય ડેટા કાઢી નાખો",
+  "Download all my health data": "મારો બધો આરોગ્ય ડેટા ડાઉનલોડ કરો"
+ },
+ "pa": {
+  "Health Dashboard": "ਸਿਹਤ ਡੈਸ਼ਬੋਰਡ",
+  "Upload Medical Report": "ਮੈਡੀਕਲ ਰਿਪੋਰਟ ਅੱਪਲੋਡ ਕਰੋ",
+  "My Medical Reports": "ਮੇਰੀਆਂ ਮੈਡੀਕਲ ਰਿਪੋਰਟਾਂ",
+  "Health Trends": "ਸਿਹਤ ਰੁਝਾਨ",
+  "AI Health Assistant": "AI ਸਿਹਤ ਸਹਾਇਕ",
+  "Family Health Profiles": "ਪਰਿਵਾਰ ਸਿਹਤ ਪ੍ਰੋਫਾਈਲ",
+  "Doctor Visit Summary": "ਡਾਕਟਰ ਮੁਲਾਕਾਤ ਸਾਰ",
+  "Appointments": "ਮੁਲਾਕਾਤਾਂ",
+  "Medicine Reminders": "ਦਵਾਈ ਰਿਮਾਈਂਡਰ",
+  "Repeat Test Reminders": "ਦੁਬਾਰਾ ਟੈਸਟ ਰਿਮਾਈਂਡਰ",
+  "Health Privacy Settings": "ਸਿਹਤ ਨਿੱਜਤਾ ਸੈਟਿੰਗਾਂ",
+  "Your Health, Your Understanding": "ਤੁਹਾਡੀ ਸਿਹਤ, ਤੁਹਾਡੀ ਸਮਝ",
+  "Back to Sabha Pramaan": "ਸਭਾ ਪ੍ਰਮਾਣ 'ਤੇ ਵਾਪਸ",
+  "More": "ਹੋਰ",
+  "Lock health records": "ਸਿਹਤ ਰਿਕਾਰਡ ਲਾਕ ਕਰੋ",
+  "Health PIN": "ਸਿਹਤ PIN",
+  "Share reports": "ਰਿਪੋਰਟਾਂ ਸਾਂਝੀਆਂ ਕਰੋ",
+  "Everyone": "ਸਾਰੇ",
+  "Add reminder": "ਰਿਮਾਈਂਡਰ ਜੋੜੋ",
+  "Panchayat health camps": "ਪੰਚਾਇਤ ਸਿਹਤ ਕੈਂਪ",
+  "Register": "ਰਜਿਸਟਰ ਕਰੋ",
+  "Registered": "ਰਜਿਸਟਰਡ",
+  "Delete all my health data": "ਮੇਰਾ ਸਾਰਾ ਸਿਹਤ ਡਾਟਾ ਮਿਟਾਓ",
+  "Download all my health data": "ਮੇਰਾ ਸਾਰਾ ਸਿਹਤ ਡਾਟਾ ਡਾਊਨਲੋਡ ਕਰੋ"
+ },
+ "or": {
+  "Health Dashboard": "ସ୍ୱାସ୍ଥ୍ୟ ଡ୍ୟାସବୋର୍ଡ",
+  "Upload Medical Report": "ମେଡିକାଲ ରିପୋର୍ଟ ଅପଲୋଡ କରନ୍ତୁ",
+  "My Medical Reports": "ମୋର ମେଡିକାଲ ରିପୋର୍ଟ",
+  "Health Trends": "ସ୍ୱାସ୍ଥ୍ୟ ଧାରା",
+  "AI Health Assistant": "AI ସ୍ୱାସ୍ଥ୍ୟ ସହାୟକ",
+  "Family Health Profiles": "ପରିବାର ସ୍ୱାସ୍ଥ୍ୟ ପ୍ରୋଫାଇଲ",
+  "Doctor Visit Summary": "ଡାକ୍ତର ସାକ୍ଷାତ ସାରାଂଶ",
+  "Appointments": "ଆପଏଣ୍ଟମେଣ୍ଟ",
+  "Medicine Reminders": "ଔଷଧ ସ୍ମାରକ",
+  "Repeat Test Reminders": "ପୁନଃ ପରୀକ୍ଷା ସ୍ମାରକ",
+  "Health Privacy Settings": "ସ୍ୱାସ୍ଥ୍ୟ ଗୋପନୀୟତା ସେଟିଂସ",
+  "Your Health, Your Understanding": "ଆପଣଙ୍କ ସ୍ୱାସ୍ଥ୍ୟ, ଆପଣଙ୍କ ବୁଝାମଣା",
+  "Back to Sabha Pramaan": "ସଭା ପ୍ରମାଣକୁ ଫେରନ୍ତୁ",
+  "More": "ଅଧିକ",
+  "Lock health records": "ସ୍ୱାସ୍ଥ୍ୟ ରେକର୍ଡ ଲକ କରନ୍ତୁ",
+  "Health PIN": "ସ୍ୱାସ୍ଥ୍ୟ PIN",
+  "Share reports": "ରିପୋର୍ଟ ସେୟାର କରନ୍ତୁ",
+  "Everyone": "ସମସ୍ତେ",
+  "Add reminder": "ସ୍ମାରକ ଯୋଡନ୍ତୁ",
+  "Panchayat health camps": "ପଞ୍ଚାୟତ ସ୍ୱାସ୍ଥ୍ୟ ଶିବିର",
+  "Register": "ପଞ୍ଜୀକରଣ କରନ୍ତୁ",
+  "Registered": "ପଞ୍ଜୀକୃତ",
+  "Delete all my health data": "ମୋର ସମସ୍ତ ସ୍ୱାସ୍ଥ୍ୟ ତଥ୍ୟ ବିଲୋପ କରନ୍ତୁ",
+  "Download all my health data": "ମୋର ସମସ୍ତ ସ୍ୱାସ୍ଥ୍ୟ ତଥ୍ୟ ଡାଉନଲୋଡ କରନ୍ତୁ"
+ },
+ "ur": {
+  "Health Dashboard": "صحت ڈیش بورڈ",
+  "Upload Medical Report": "میڈیکل رپورٹ اپ لوڈ کریں",
+  "My Medical Reports": "میری میڈیکل رپورٹیں",
+  "Health Trends": "صحت کے رجحانات",
+  "AI Health Assistant": "AI صحت معاون",
+  "Family Health Profiles": "خاندانی صحت پروفائل",
+  "Doctor Visit Summary": "ڈاکٹر ملاقات کا خلاصہ",
+  "Appointments": "اپائنٹمنٹس",
+  "Medicine Reminders": "دوا کی یاد دہانیاں",
+  "Repeat Test Reminders": "دوبارہ ٹیسٹ کی یاد دہانیاں",
+  "Health Privacy Settings": "صحت کی رازداری کی ترتیبات",
+  "Your Health, Your Understanding": "آپ کی صحت، آپ کی سمجھ",
+  "Back to Sabha Pramaan": "سبھا پرمان پر واپس",
+  "More": "مزید",
+  "Lock health records": "صحت کے ریکارڈ لاک کریں",
+  "Health PIN": "صحت PIN",
+  "Share reports": "رپورٹیں شیئر کریں",
+  "Everyone": "سب",
+  "Add reminder": "یاد دہانی شامل کریں",
+  "Panchayat health camps": "پنچایت صحت کیمپ",
+  "Register": "رجسٹر کریں",
+  "Registered": "رجسٹرڈ",
+  "Delete all my health data": "میرا تمام صحت ڈیٹا حذف کریں",
+  "Download all my health data": "میرا تمام صحت ڈیٹا ڈاؤن لوڈ کریں"
+ }
+};
+
+// ------------------------------------------------------------------ Health camps → "My health reports" (Health ReportMate, in the portal)
+// The medical-report functions of ReportMate, shown as a tab of the Health camps page (citizens only):
+// upload a report (PDF / photo / text), plain-language explanation, family members, trends and questions.
+// Backend: /api/hrm/* (backend/health_reportmate). Records are encrypted on the server and visible only to the citizen.
+// Text comes from ReportMate's own translation packs (/api/hrm/pack/<lang>) plus HRM_EXTRA and HR_TX below.
+const HR = { map: null, lang: null, members: [], member: null, view: "list", rid: null, chat: {}, status: null };
+const HR_TX = {
+  ta: { "Title (optional)": "தலைப்பு (விருப்பம்)", "Download original file": "அசல் கோப்பைப் பதிவிறக்கு", "Latest report": "சமீபத்திய அறிக்கை", "Report saved and explained.": "அறிக்கை சேமிக்கப்பட்டு விளக்கப்பட்டது.", "Enter your Health PIN to open your reports.": "உங்கள் அறிக்கைகளைத் திறக்க சுகாதார PIN-ஐ உள்ளிடவும்.", "Unlock": "திற", "Maximum file size": "அதிகபட்ச கோப்பு அளவு", "Only you can see your health reports. Panchayat officials cannot.": "உங்கள் சுகாதார அறிக்கைகளை நீங்கள் மட்டுமே பார்க்க முடியும். ஊராட்சி அலுவலர்களால் பார்க்க முடியாது." },
+  hi: { "Title (optional)": "शीर्षक (वैकल्पिक)", "Download original file": "मूल फ़ाइल डाउनलोड करें", "Latest report": "नवीनतम रिपोर्ट", "Report saved and explained.": "रिपोर्ट सहेजी गई और समझाई गई।", "Enter your Health PIN to open your reports.": "अपनी रिपोर्ट खोलने के लिए स्वास्थ्य PIN डालें।", "Unlock": "खोलें", "Maximum file size": "अधिकतम फ़ाइल आकार", "Only you can see your health reports. Panchayat officials cannot.": "आपकी स्वास्थ्य रिपोर्ट केवल आप देख सकते हैं। पंचायत अधिकारी नहीं देख सकते।" },
+  te: { "Title (optional)": "శీర్షిక (ఐచ్ఛికం)", "Download original file": "అసలు ఫైల్‌ను డౌన్‌లోడ్ చేయండి", "Latest report": "తాజా నివేదిక", "Report saved and explained.": "నివేదిక సేవ్ చేయబడింది, వివరించబడింది.", "Enter your Health PIN to open your reports.": "మీ నివేదికలు తెరవడానికి ఆరోగ్య PIN నమోదు చేయండి.", "Unlock": "తెరవండి", "Maximum file size": "గరిష్ఠ ఫైల్ పరిమాణం", "Only you can see your health reports. Panchayat officials cannot.": "మీ ఆరోగ్య నివేదికలను మీరు మాత్రమే చూడగలరు. పంచాయతీ అధికారులు చూడలేరు." },
+  kn: { "Title (optional)": "ಶೀರ್ಷಿಕೆ (ಐಚ್ಛಿಕ)", "Download original file": "ಮೂಲ ಫೈಲ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ", "Latest report": "ಇತ್ತೀಚಿನ ವರದಿ", "Report saved and explained.": "ವರದಿ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ವಿವರಿಸಲಾಗಿದೆ.", "Enter your Health PIN to open your reports.": "ನಿಮ್ಮ ವರದಿಗಳನ್ನು ತೆರೆಯಲು ಆರೋಗ್ಯ PIN ನಮೂದಿಸಿ.", "Unlock": "ತೆರೆಯಿರಿ", "Maximum file size": "ಗರಿಷ್ಠ ಫೈಲ್ ಗಾತ್ರ", "Only you can see your health reports. Panchayat officials cannot.": "ನಿಮ್ಮ ಆರೋಗ್ಯ ವರದಿಗಳನ್ನು ನೀವು ಮಾತ್ರ ನೋಡಬಹುದು. ಪಂಚಾಯತ್ ಅಧಿಕಾರಿಗಳು ನೋಡಲಾರರು." },
+  ml: { "Title (optional)": "തലക്കെട്ട് (ഐച്ഛികം)", "Download original file": "യഥാർത്ഥ ഫയൽ ഡൗൺലോഡ് ചെയ്യുക", "Latest report": "ഏറ്റവും പുതിയ റിപ്പോർട്ട്", "Report saved and explained.": "റിപ്പോർട്ട് സേവ് ചെയ്ത് വിശദീകരിച്ചു.", "Enter your Health PIN to open your reports.": "റിപ്പോർട്ടുകൾ തുറക്കാൻ ആരോഗ്യ PIN നൽകുക.", "Unlock": "തുറക്കുക", "Maximum file size": "പരമാവധി ഫയൽ വലുപ്പം", "Only you can see your health reports. Panchayat officials cannot.": "നിങ്ങളുടെ ആരോഗ്യ റിപ്പോർട്ടുകൾ നിങ്ങൾക്ക് മാത്രമേ കാണാനാകൂ. പഞ്ചായത്ത് ഉദ്യോഗസ്ഥർക്ക് കാണാനാകില്ല." },
+  bn: { "Title (optional)": "শিরোনাম (ঐচ্ছিক)", "Download original file": "মূল ফাইল ডাউনলোড করুন", "Latest report": "সর্বশেষ রিপোর্ট", "Report saved and explained.": "রিপোর্ট সংরক্ষিত ও ব্যাখ্যা করা হয়েছে।", "Enter your Health PIN to open your reports.": "রিপোর্ট খুলতে আপনার স্বাস্থ্য PIN দিন।", "Unlock": "খুলুন", "Maximum file size": "সর্বোচ্চ ফাইলের আকার", "Only you can see your health reports. Panchayat officials cannot.": "আপনার স্বাস্থ্য রিপোর্ট শুধু আপনিই দেখতে পারেন। পঞ্চায়েত কর্মকর্তারা পারেন না।" },
+  mr: { "Title (optional)": "शीर्षक (ऐच्छिक)", "Download original file": "मूळ फाइल डाउनलोड करा", "Latest report": "नवीनतम अहवाल", "Report saved and explained.": "अहवाल जतन केला आणि समजावला.", "Enter your Health PIN to open your reports.": "तुमचे अहवाल उघडण्यासाठी आरोग्य PIN टाका.", "Unlock": "उघडा", "Maximum file size": "कमाल फाइल आकार", "Only you can see your health reports. Panchayat officials cannot.": "तुमचे आरोग्य अहवाल फक्त तुम्हीच पाहू शकता. पंचायत अधिकारी पाहू शकत नाहीत." },
+  gu: { "Title (optional)": "શીર્ષક (વૈકલ્પિક)", "Download original file": "મૂળ ફાઇલ ડાઉનલોડ કરો", "Latest report": "નવીનતમ રિપોર્ટ", "Report saved and explained.": "રિપોર્ટ સાચવ્યો અને સમજાવ્યો.", "Enter your Health PIN to open your reports.": "તમારા રિપોર્ટ ખોલવા આરોગ્ય PIN દાખલ કરો.", "Unlock": "ખોલો", "Maximum file size": "મહત્તમ ફાઇલ કદ", "Only you can see your health reports. Panchayat officials cannot.": "તમારા આરોગ્ય રિપોર્ટ ફક્ત તમે જ જોઈ શકો છો. પંચાયત અધિકારીઓ જોઈ શકતા નથી." },
+  pa: { "Title (optional)": "ਸਿਰਲੇਖ (ਵਿਕਲਪਿਕ)", "Download original file": "ਮੂਲ ਫ਼ਾਈਲ ਡਾਊਨਲੋਡ ਕਰੋ", "Latest report": "ਤਾਜ਼ਾ ਰਿਪੋਰਟ", "Report saved and explained.": "ਰਿਪੋਰਟ ਸੰਭਾਲੀ ਗਈ ਅਤੇ ਸਮਝਾਈ ਗਈ।", "Enter your Health PIN to open your reports.": "ਆਪਣੀਆਂ ਰਿਪੋਰਟਾਂ ਖੋਲ੍ਹਣ ਲਈ ਸਿਹਤ PIN ਦਰਜ ਕਰੋ।", "Unlock": "ਖੋਲ੍ਹੋ", "Maximum file size": "ਵੱਧ ਤੋਂ ਵੱਧ ਫ਼ਾਈਲ ਆਕਾਰ", "Only you can see your health reports. Panchayat officials cannot.": "ਤੁਹਾਡੀਆਂ ਸਿਹਤ ਰਿਪੋਰਟਾਂ ਸਿਰਫ਼ ਤੁਸੀਂ ਦੇਖ ਸਕਦੇ ਹੋ। ਪੰਚਾਇਤ ਅਧਿਕਾਰੀ ਨਹੀਂ ਦੇਖ ਸਕਦੇ।" },
+  or: { "Title (optional)": "ଶୀର୍ଷକ (ଇଚ୍ଛାଧୀନ)", "Download original file": "ମୂଳ ଫାଇଲ ଡାଉନଲୋଡ କରନ୍ତୁ", "Latest report": "ସର୍ବଶେଷ ରିପୋର୍ଟ", "Report saved and explained.": "ରିପୋର୍ଟ ସଞ୍ଚୟ ହେଲା ଓ ବୁଝାଇ ଦିଆଗଲା।", "Enter your Health PIN to open your reports.": "ଆପଣଙ୍କ ରିପୋର୍ଟ ଖୋଲିବାକୁ ସ୍ୱାସ୍ଥ୍ୟ PIN ଦିଅନ୍ତୁ।", "Unlock": "ଖୋଲନ୍ତୁ", "Maximum file size": "ସର୍ବାଧିକ ଫାଇଲ ଆକାର", "Only you can see your health reports. Panchayat officials cannot.": "ଆପଣଙ୍କ ସ୍ୱାସ୍ଥ୍ୟ ରିପୋର୍ଟ କେବଳ ଆପଣ ଦେଖିପାରିବେ। ପଞ୍ଚାୟତ ଅଧିକାରୀ ଦେଖିପାରିବେ ନାହିଁ।" },
+  ur: { "Title (optional)": "عنوان (اختیاری)", "Download original file": "اصل فائل ڈاؤن لوڈ کریں", "Latest report": "تازہ ترین رپورٹ", "Report saved and explained.": "رپورٹ محفوظ ہوگئی اور سمجھا دی گئی۔", "Enter your Health PIN to open your reports.": "اپنی رپورٹیں کھولنے کے لیے صحت PIN درج کریں۔", "Unlock": "کھولیں", "Maximum file size": "فائل کا زیادہ سے زیادہ سائز", "Only you can see your health reports. Panchayat officials cannot.": "آپ کی صحت کی رپورٹیں صرف آپ دیکھ سکتے ہیں۔ پنچایت افسران نہیں دیکھ سکتے۔" },
+};
+const ht = (s, ...a) => { let o = (HR.map && HR.map[s]) || s; a.forEach((x, i) => { o = o.split("{" + i + "}").join(x); }); return o; };
+const HR_LEVEL = [["Normal", "ok"], ["Worth noting", "w"], ["See a doctor soon", "b"], ["Urgent", "b"]];
+const hrLevel = l => HR_LEVEL[Math.max(0, Math.min(3, l | 0))];
+const hrDate = iso => { if (!iso) return "–"; const d = new Date(iso + "T00:00:00Z"); return isNaN(d) ? esc(iso) : new Intl.DateTimeFormat(loc(), { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(d); };
+const hrWho = m => m ? (m.is_self ? ht("Me") : m.name) : "";
+const hrCur = () => HR.members.find(m => m.id === HR.member) || HR.members.find(m => m.is_self) || HR.members[0];
+
+async function hrLoadText() {
+  if (HR.lang === LANG) return;
+  let map = {};
+  if (LANG !== "en") { try { map = await api("/api/hrm/pack/" + LANG) || {}; } catch (e) { map = {}; } }
+  HR.map = Object.assign(map, (typeof HRM_EXTRA !== "undefined" && HRM_EXTRA[LANG]) || {}, HR_TX[LANG] || {});
+  HR.lang = LANG;
+}
+// Tabs shown at the top of the Health camps page for citizens: "Health camps" | "My health reports"
+const healthTabs = on => ME && ME.role === "citizen" ? `<div class="tabs htabs mb" role="tablist">
+  <a href="#health" role="tab" aria-selected="${on === "camps"}">${ic("heart")} ${esc(t("n_health"))}</a>
+  <a href="#hrm" role="tab" aria-selected="${on === "reports"}">${ic("pulse")} ${esc(ht("My Medical Reports"))}</a></div>` : "";
+
+async function pgHealthReports(v, alive) {
+  await hrLoadText(); if (!alive()) return;
+  $$('[data-r="health"]').forEach(a => a.classList.add("on"));
+  v.innerHTML = page(t("n_health"), "", `${healthTabs("reports")}<div id="hrBody"><div class="empty">${t("loading")}</div></div>`);
+  const box = $("#hrBody", v);
+  try { HR.members = await api("/api/hrm/members"); }
+  catch (e) { if (!alive()) return; if (e.status === 423) return hrLock(box, alive); box.innerHTML = `<div class="msg show b">${esc(e.message)}</div>`; return; }
+  if (!alive()) return;
+  if (!HR.members.some(m => m.id === HR.member)) HR.member = (HR.members.find(m => m.is_self) || HR.members[0] || {}).id;
+  if (!HR.status) { try { HR.status = await api("/api/hrm/status"); } catch (e) { HR.status = { max_upload_mb: 10 }; } }
+  hrShow(box, alive);
+}
+function hrGo(box, alive, view, rid) { HR.view = view; HR.rid = rid ?? null; hrShow(box, alive); box.scrollIntoView({ block: "start", behavior: "smooth" }); }
+async function hrShow(box, alive) {
+  box.innerHTML = `<div class="empty">${t("loading")}</div>`;
+  try {
+    if (HR.view === "report" && HR.rid) await hrReport(box, alive);
+    else if (HR.view === "add") await hrAdd(box, alive);
+    else if (HR.view === "trends") await hrTrends(box, alive);
+    else if (HR.view === "ask") await hrAsk(box, alive);
+    else await hrList(box, alive);
+  } catch (e) { if (!alive()) return; if (e.status === 423) return hrLock(box, alive); box.innerHTML = `<div class="msg show b">${esc(e.message)}</div>`; }
+}
+const hrPeople = () => `<div class="hr-people">${HR.members.map(m => `<button type="button" class="chip${m.id === HR.member ? " on" : ""}" data-m="${m.id}">${esc(hrWho(m))}${m.is_self ? "" : ` <small>${esc(ht(m.relation))}</small>`}</button>`).join("")}<button type="button" class="chip add" id="hrAddM">+ ${esc(ht("Add a family member"))}</button></div>`;
+const hrBar = cur => `<div class="hr-bar">${[["list", "All reports"], ["add", "Upload Medical Report"], ["trends", "Health Trends"], ["ask", "AI Health Assistant"]]
+  .map(([k, l]) => `<button type="button" class="btn ${cur === k ? "p" : "o"} sm" data-v="${k}">${esc(ht(l))}</button>`).join("")}</div>`;
+function hrWire(box, alive) {
+  $$("[data-v]", box).forEach(b => b.addEventListener("click", () => hrGo(box, alive, b.dataset.v)));
+  $$("[data-m]", box).forEach(b => b.addEventListener("click", () => { HR.member = +b.dataset.m; hrShow(box, alive); }));
+  $("#hrAddM", box)?.addEventListener("click", () => hrMemberDlg(box, alive));
+}
+const hrNote = () => `<p class="hint">🔒 ${esc(ht("Only you can see your health reports. Panchayat officials cannot."))}</p>`;
+const hrDisclaimer = () => `<p class="hr-disc" role="note">${esc(ht((HR.status && HR.status.disclaimer) || "Health ReportMate explains reports in simple words. It is not a doctor and does not diagnose or prescribe."))}</p>`;
+
+async function hrList(box, alive) {
+  const m = hrCur(), reps = await api("/api/hrm/reports" + (m ? "?member_id=" + m.id : "")); if (!alive()) return;
+  box.innerHTML = `${hrBar("list")}${hrPeople()}${hrNote()}
+    ${reps.length ? `<div class="card">${reps.map(r => { const L = hrLevel(r.level); return `<button type="button" class="li hr-item" data-r="${r.id}"><span><b>${esc(r.title)}</b><br><small class="muted">${esc(hrWho(m))} · ${hrDate(r.report_date)}</small></span>${pill(L[1], ht(L[0]))}</button>`; }).join("")}</div>`
+      : `<div class="card">${empty(ht("No reports here yet"))}<p class="muted">${esc(ht("Add a blood test, scan or X-ray report. You can paste the text, upload the PDF from the lab, or take a photo."))}</p><button type="button" class="btn p" data-v="add">${esc(ht("Upload Medical Report"))}</button></div>`}`;
+  hrWire(box, alive);
+  $$(".hr-item", box).forEach(b => b.addEventListener("click", () => hrGo(box, alive, "report", +b.dataset.r)));
+}
+
+function hrShrink(file, maxSide = 2200, quality = 0.85) {  // big phone photos are resized in the browser before upload
+  return new Promise(res => {
+    if (!file.type.startsWith("image/") || file.size < 1.5e6) return res(file);
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, maxSide / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => { URL.revokeObjectURL(url); res(b ? new File([b], "photo.jpg", { type: "image/jpeg" }) : file); }, "image/jpeg", quality); };
+    img.onerror = () => { URL.revokeObjectURL(url); res(file); };
+    img.src = url;
+  });
+}
+async function hrAdd(box, alive) {
+  const samples = await api("/api/hrm/samples").catch(() => []); if (!alive()) return;
+  const m = hrCur(), mb = (HR.status && HR.status.max_upload_mb) || 10, today = new Date().toISOString().slice(0, 10);
+  box.innerHTML = `${hrBar("add")}<form id="hrF" class="card">
+    <p class="muted">${esc(ht("Upload the PDF from the lab, take a photo of the report, or copy the report text and paste it below. The report is analysed by built-in medical language rules and stored encrypted."))}</p>
+    <div class="g2"><div><label for="hrM">${esc(ht("Whose report is this?"))}</label><select id="hrM" name="member_id">${HR.members.map(x => `<option value="${x.id}"${x.id === (m && m.id) ? " selected" : ""}>${esc(x.is_self ? ht("Me") + " (" + x.name + ")" : x.name + " – " + ht(x.relation))}</option>`).join("")}</select></div>
+      <div><label for="hrD">${esc(ht("Report date"))}</label><input id="hrD" type="date" name="report_date" max="${today}"><small class="muted">${esc(ht("Leave empty to read it from the report"))}</small></div></div>
+    <label for="hrT">${esc(ht("Title (optional)"))}</label><input id="hrT" name="title" maxlength="120">
+    <label for="hrFile">${esc(ht("Upload PDF, photo or text file"))}</label><input id="hrFile" type="file" accept=".pdf,.txt,.png,.jpg,.jpeg,.webp,application/pdf,image/*">
+    <p class="mini"><label class="btn o sm" style="cursor:pointer">📷 ${esc(ht("Take a photo"))}<input type="file" accept="image/*" capture="environment" id="hrCam" hidden></label> <span class="muted" id="hrFn"></span></p>
+    <label for="hrX">${esc(ht("…or paste the report text"))}</label><textarea id="hrX" name="text" rows="7" maxlength="60000" placeholder="Haemoglobin 11.2 g/dL  13.0 - 17.0"></textarea>
+    ${samples.length ? `<p class="mini"><label for="hrS">${esc(ht("Try a sample:"))}</label> <select id="hrS" style="width:auto"><option value="">${esc(ht("Choose…"))}</option>${samples.map((s, i) => `<option value="${i}">${esc(s.file.replace(".txt", "").replace(/_/g, " "))}</option>`).join("")}</select></p>` : ""}
+    <div class="hr-prog" id="hrP" hidden><i></i></div>
+    <p class="mini"><button class="btn p" id="hrGo">${esc(ht("Explain this report"))}</button> <small class="muted">${esc(ht("Maximum file size"))}: ${mb} MB</small></p>
+    <div class="msg" id="hrE" role="alert"></div></form>`;
+  hrWire(box, alive);
+  let picked = null;
+  const setF = f => { picked = f || null; $("#hrFn", box).textContent = f ? f.name : ""; };
+  $("#hrFile", box).addEventListener("change", e => setF(e.target.files[0]));
+  $("#hrCam", box).addEventListener("change", e => setF(e.target.files[0]));
+  $("#hrS", box)?.addEventListener("change", e => { if (e.target.value !== "") $("#hrX", box).value = samples[+e.target.value].text; });
+  $("#hrF", box).addEventListener("submit", async e => {
+    e.preventDefault(); const err = $("#hrE", box), btn = $("#hrGo", box); err.className = "msg";
+    const fd = new FormData();
+    fd.append("member_id", $("#hrM", box).value); fd.append("report_date", $("#hrD", box).value); fd.append("title", $("#hrT", box).value.trim()); fd.append("text", $("#hrX", box).value);
+    if (picked) { const f = await hrShrink(picked); if (f.size > mb * 1048576) return say(err, false, esc(ht("The file is too large. Take a photo instead, or upload a smaller PDF."))); fd.append("file", f, f.name || "upload"); }
+    else if ($("#hrX", box).value.trim().length < 15) return say(err, false, esc(ht("Paste the report text, or upload the report as a PDF or photo.")));
+    const bar = $("#hrP", box); bar.hidden = false; bar.firstElementChild.style.width = "0%";
+    await busy(btn, async () => {
+      try {
+        const r = await new Promise((res, rej) => {
+          const x = new XMLHttpRequest(); x.open("POST", "/api/hrm/reports"); x.setRequestHeader("X-SP-Request", "1");
+          x.upload.onprogress = ev => ev.lengthComputable && (bar.firstElementChild.style.width = Math.round(ev.loaded / ev.total * 100) + "%");
+          x.onerror = () => rej(new Error(ht("Upload failed. Check the internet connection and try again.")));
+          x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (er) {}
+            if (x.status === 413) return rej(new Error(ht("The file is too large. Take a photo instead, or upload a smaller PDF.")));
+            let msg = d && d.detail; if (Array.isArray(msg)) msg = msg.map(y => y.msg).join(" ");
+            x.status < 300 ? res(d) : rej(Object.assign(new Error(ht(msg || t("err_generic"))), { status: x.status })); };
+          x.send(fd);
+        });
+        HR.member = +$("#hrM", box).value; toast(ht("Report saved and explained.")); hrGo(box, alive, "report", r.id);
+      } catch (ex) { bar.hidden = true; if (ex.status === 423) return hrLock(box, alive); say(err, false, esc(ex.message)); }
+    });
+  });
+}
+
+function hrLine(e, lab, prev) {
+  const L = hrLevel(e.level); let extra = "";
+  if (lab && lab.value != null && (lab.low != null || lab.high != null)) {
+    const lo = lab.low ?? 0, hi = lab.high ?? (lo * 2 || lab.value * 1.5);
+    const min = Math.min(lo * 0.6, lab.value * 0.9), max = Math.max(hi * 1.3, lab.value * 1.1), pct = x => Math.max(0, Math.min(100, (x - min) / ((max - min) || 1) * 100));
+    extra = `<div class="hr-range" aria-hidden="true"><div class="trk"><div class="nb" style="left:${pct(lo)}%;width:${pct(hi) - pct(lo)}%"></div><div class="dt l${L[1]}" style="left:${pct(lab.value)}%"></div></div>
+      <div class="lb"><span>${esc(ht("Low"))}</span><span>${esc(ht("Normal range"))}</span><span>${esc(ht("High"))}</span></div></div>`;
+    if (prev) { const d = lab.value - prev.value; extra += `<small class="muted">${d > 0 ? "▲" : d < 0 ? "▼" : "●"} ${num(prev.value)} · ${hrDate(prev.date)}</small>`; }
+  }
+  return `<div class="hr-line l${L[1]}"><div class="src">${esc(e.source || "")}</div><div>${esc(e.text)}</div>${extra}</div>`;
+}
+async function hrReport(box, alive) {
+  const r = await api(`/api/hrm/reports/${HR.rid}?lang=${encodeURIComponent(LANG)}`); if (!alive()) return;
+  const res = r.result, tr = r.translated, m = HR.members.find(x => x.id === r.member_id), L = hrLevel(res.overall_level);
+  HR.member = r.member_id;
+  const labs = Object.fromEntries((res.labs || []).map(l => [l.key, l]));
+  const lines = res.explanation.map((e, i) => ({ ...e, text: tr.explanation[i] || e.plain })).sort((a, b) => b.level - a.level);
+  const imp = res.impression.map((e, i) => ({ ...e, text: tr.impression[i] || e.plain }));
+  box.innerHTML = `${hrBar("")}<div class="card">
+    <p><button type="button" class="btn o sm" data-v="list">← ${esc(ht("All reports"))}</button></p>
+    <h2>${esc(r.title)}</h2><p class="muted">${esc(hrWho(m))} · ${hrDate(r.report_date)}${res.modality ? " · " + esc(res.modality) : ""}</p>
+    <div class="hr-verdict l${L[1]}"><p>${pill(L[1], ht(L[0]))}</p><p class="big">${esc(tr.headline)}</p><button type="button" class="btn o sm" id="hrSay">🔊 ${esc(ht("Listen"))}</button></div>
+    ${tr.critical.length ? `<div class="msg show b"><b>${esc(ht("Please act on this"))}</b><ul>${tr.critical.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
+    ${imp.length ? `<h3>${esc(ht("Doctor's conclusion"))}</h3>${imp.map(e => hrLine(e)).join("")}` : ""}
+    <h3>${esc(ht(res.labs.length && !imp.length ? "Your results, line by line" : "Everything in the report"))}</h3>
+    ${lines.map(e => hrLine(e, labs[e.lab], r.previous[e.lab])).join("")}
+    <h3>${esc(ht("What you can do"))}</h3>
+    <div class="g2"><div class="card soft"><b>${esc(ht("Suggestions"))}</b><ul>${tr.tips.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="card soft"><b>${esc(ht("Who to show this to"))}</b>${res.suggestions.doctors.length ? `<ul>${res.suggestions.doctors.map(d => `<li>${esc(ht(d))}</li>`).join("")}</ul>` : `<p>${esc(ht("Your family doctor at the next routine visit."))}</p>`}
+        <p class="muted"><small>${esc(ht("These are general suggestions, not a diagnosis or prescription."))}</small></p></div></div>
+    ${r.retest.length ? `<p class="muted">${esc(ht("Remind me to repeat these tests"))}: ${r.retest.map(x => `<b>${esc(x.name)}</b> (${hrDate(x.date)})`).join(", ")}</p>` : ""}
+    ${hrDisclaimer()}
+    <p class="mini"><button type="button" class="btn p sm" data-v="ask">${esc(ht("Ask about this report"))}</button>
+      ${r.has_file ? `<a class="btn o sm" href="/api/hrm/reports/${r.id}/file">${esc(ht("Download original file"))}</a>` : ""}
+      <button type="button" class="btn o sm" id="hrPrint">${esc(t("print"))}</button>
+      <button type="button" class="btn bad sm" id="hrDel">${esc(ht("Delete report"))}</button></p></div>`;
+  HR.askRid = r.id;
+  hrWire(box, alive);
+  $("#hrPrint", box).addEventListener("click", () => window.print());
+  $("#hrSay", box).addEventListener("click", () => hrSpeak([tr.headline, ...tr.critical, ...imp.map(x => x.text), ...lines.filter(l => l.level > 0).map(l => l.text)].join(". ")));
+  $("#hrDel", box).addEventListener("click", async () => {
+    if (!confirm(ht("Delete this report permanently?"))) return;
+    try { await api(`/api/hrm/reports/${r.id}`, { method: "DELETE" }); toast(ht("Report deleted.")); hrGo(box, alive, "list"); } catch (e) { toast(e.message, true); }
+  });
+}
+function hrSpeak(text) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const code = ((HR.status && HR.status.languages) || []).find(l => l.code === LANG);
+  u.lang = (code && code.speech) || "en-IN"; speechSynthesis.speak(u);
+}
+
+async function hrTrends(box, alive) {
+  const m = hrCur(), d = await api("/api/hrm/trends?member_id=" + m.id); if (!alive()) return;
+  const keys = Object.keys(d);
+  const spark = pts => { if (pts.length < 2) return ""; const vs = pts.map(p => p.value), lo = Math.min(...vs), hi = Math.max(...vs), w = 120, h = 30;
+    const xy = pts.map((p, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(h - 3 - (hi === lo ? 0.5 : (p.value - lo) / (hi - lo)) * (h - 6)).toFixed(1)}`).join(" ");
+    return `<svg class="hr-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="currentColor" stroke-width="2"/></svg>`; };
+  box.innerHTML = `${hrBar("trends")}${hrPeople()}<div class="card"><h3>${esc(ht("How my results are changing"))}</h3>
+    ${keys.length ? `<div class="tblwrap"><table><thead><tr><th>${esc(ht("Report"))}</th><th>${esc(ht("Latest"))}</th><th>${esc(ht("Trend"))}</th><th>${esc(ht("Date"))}</th></tr></thead><tbody>${keys.map(k => { const s = d[k], p = s.points, last = p[p.length - 1];
+      return `<tr><td><b>${esc(ht(s.name))}</b></td><td>${pill(last.status === "normal" ? "ok" : "w", num(last.value) + " " + (s.unit || ""))}</td><td>${spark(p)}<br><small class="muted">${p.map(x => num(x.value)).join(" → ")}</small></td><td>${hrDate(last.date)}</td></tr>`; }).join("")}</tbody></table></div>`
+      : empty(ht("No test results to compare yet"))}</div>`;
+  hrWire(box, alive);
+}
+
+async function hrAsk(box, alive) {
+  const m = hrCur(), reps = await api("/api/hrm/reports?member_id=" + m.id); if (!alive()) return;
+  if (!reps.some(r => r.id === HR.askRid)) HR.askRid = null;
+  const key = m.id + ":" + (HR.askRid || ""), log = (HR.chat[key] = HR.chat[key] || []);
+  const sugg = ["Explain my latest blood test.", "Is this report serious?", "Compare my previous and current reports.", "What questions should I ask my doctor?", "What should I eat?", "Which doctor should I see?"];
+  box.innerHTML = `${hrBar("ask")}${hrPeople()}<div class="card">
+    <label for="hrR">${esc(ht("Report"))}</label><select id="hrR">${reps.length ? `<option value="">${esc(ht("Latest report"))}</option>` + reps.map(r => `<option value="${r.id}"${r.id === HR.askRid ? " selected" : ""}>${esc(r.title)} · ${hrDate(r.report_date)}</option>`).join("") : `<option value="">${esc(ht("No reports yet"))}</option>`}</select>
+    <div class="hr-chips">${sugg.map(s => `<button type="button" class="chip" data-q="${esc(s)}">${esc(ht(s))}</button>`).join("")}</div>
+    <div class="hr-chat" id="hrMsgs" aria-live="polite"></div>
+    <form id="hrQf" class="hr-comp"><input id="hrQ" maxlength="1000" autocomplete="off" placeholder="${esc(ht("Ask anything about this report…"))}" aria-label="${esc(ht("Ask anything about this report…"))}"><button class="btn p">${esc(ht("Send"))}</button></form>
+    ${hrDisclaimer()}</div>`;
+  hrWire(box, alive);
+  const msgs = $("#hrMsgs", box);
+  const draw = () => { msgs.innerHTML = (log.length ? log : [{ role: "bot", text: ht("Hello! I've read this report. Ask me what any word or value means, what to eat, or which doctor to see.") }])
+    .map(x => `<div class="hr-msg ${x.role}">${esc(x.text)}</div>`).join(""); msgs.scrollTop = msgs.scrollHeight; };
+  draw();
+  const send = async (text, shown) => {
+    text = (text || "").trim(); if (!text) return;
+    log.push({ role: "user", text: shown || text }); draw(); $("#hrQ", box).value = "";
+    try { const r = await api("/api/hrm/chat", { method: "POST", body: { member_id: m.id, report_id: +$("#hrR", box).value || null, message: text, lang: LANG, history: log.slice(-7, -1) } });
+      if (!alive()) return; log.push({ role: "bot", text: r.answer }); draw(); }
+    catch (e) { log.pop(); draw(); toast(e.message, true); }
+  };
+  $("#hrQf", box).addEventListener("submit", e => { e.preventDefault(); send($("#hrQ", box).value); });
+  $$("[data-q]", box).forEach(b => b.addEventListener("click", () => send(b.dataset.q, b.textContent)));
+}
+
+function hrMemberDlg(box, alive) {
+  const rel = ["Mother", "Father", "Wife", "Husband", "Son", "Daughter", "Grandmother", "Grandfather", "Sister", "Brother", "Other"];
+  const b = openDlg(ht("Add a family member"), `<form id="hrMf"><label for="hmN">${esc(ht("Name"))}</label><input id="hmN" maxlength="80" required>
+    <div class="g3"><div><label for="hmR">${esc(ht("Relation"))}</label><select id="hmR">${rel.map(x => `<option value="${x}">${esc(ht(x))}</option>`).join("")}</select></div>
+      <div><label for="hmA">${esc(ht("Age"))}</label><input id="hmA" type="number" min="0" max="120"></div>
+      <div><label for="hmG">${esc(ht("Gender"))}</label><select id="hmG"><option value="F">${esc(ht("Female"))}</option><option value="M">${esc(ht("Male"))}</option><option value="O">${esc(ht("Other"))}</option></select></div></div>
+    <p class="mt"><button class="btn p">${esc(ht("Add"))}</button></p><div class="msg" id="hmE"></div></form>`);
+  $("#hrMf", b).addEventListener("submit", async e => {
+    e.preventDefault();
+    try { const age = $("#hmA", b).value;
+      const r = await api("/api/hrm/members", { method: "POST", body: { name: $("#hmN", b).value.trim(), relation: $("#hmR", b).value, age: age === "" ? null : +age, gender: $("#hmG", b).value } });
+      HR.members = await api("/api/hrm/members"); HR.member = (r && r.id) || HR.member; dlg.close(); if (alive()) hrShow(box, alive); }
+    catch (err) { say($("#hmE", b), false, esc(err.message)); }
+  });
+}
+
+function hrLock(box, alive) {
+  box.innerHTML = `<form class="card" id="hrLk" style="max-width:420px"><h3>🔒 ${esc(ht("Health PIN"))}</h3><p>${esc(ht("Enter your Health PIN to open your reports."))}</p>
+    <input id="hrPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="${esc(ht("Health PIN"))}"><p class="mt"><button class="btn p">${esc(ht("Unlock"))}</button></p><div class="msg" id="hrLe"></div></form>`;
+  $("#hrLk", box).addEventListener("submit", async e => {
+    e.preventDefault();
+    try { await api("/api/hrm/unlock", { method: "POST", body: { pin: $("#hrPin", box).value } }); render(); }
+    catch (err) { say($("#hrLe", box), false, esc(err.message)); }
+  });
+}
+
 }
 </script>
 </body>

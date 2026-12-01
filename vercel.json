@@ -13,10 +13,6 @@
       "destination": "/api/index"
     },
     {
-      "source": "/health",
-      "destination": "/health.html"
-    },
-    {
       "source": "/health-share",
       "destination": "/health-share.html"
     }
@@ -55,6 +51,13 @@
           "value": "no-store"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/health",
+      "destination": "/#hrm",
+      "permanent": false
     }
   ]
 }
