@@ -186,7 +186,7 @@ async def guard(request: Request, call_next):
     err = config_error()
     # The village directory is public, read-only and shipped with the app, so it keeps working (from a temporary
     # copy) even before a database is connected; everything that stores data needs the real database.
-    if err and path.startswith("/api/") and path != "/api/health" and not (
+    if err and path.startswith("/api/") and path not in ("/api/health", "/api/chat") and not (
             request.method == "GET" and path.startswith(PUBLIC_LOCATION_PATHS)):
         return JSONResponse({"detail": err}, status_code=503)
     if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-sp-request") != "1":
@@ -2619,6 +2619,11 @@ def _hrm_status():
     except Exception as e:
         return f"error: {type(e).__name__}"
     return "ready" if err is None else f"error: {err[:160]}"
+
+
+# ---------------------------------------------------------------- site assistant (round chat button on every page)
+from chatbot import build_router as chat_router  # noqa: E402
+app.include_router(chat_router(get_db=get_db, optional_user=optional_user, client_ip=client_ip, grade_of=grade_of, themes=THEMES))
 
 
 # ---------------------------------------------------------------- Health ReportMate (citizen medical reports module)

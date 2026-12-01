@@ -21,6 +21,9 @@ for _f in sorted((src / "i18n_values").glob("*.json")):
     if len(_tr) != len(_vals_en):
         raise SystemExit(f"{_f.name}: {len(_tr)} values, expected {len(_vals_en)} (same order as en.json)")
     i18n += f"\nI18N.{_f.stem}._v = {_json.dumps(dict(zip(_vals_en, _tr)), ensure_ascii=False)};"
+# Site assistant (round chat button): its labels in every language, kept in one file of their own.
+for _c, _d in _json.loads((src / "i18n_chat.json").read_text(encoding="utf-8")).items():
+    i18n += f"\nI18N.{_c} = Object.assign(I18N.{_c} || {{}}, {_json.dumps(_d, ensure_ascii=False)});"
 # Language list order and the English name shown next to each native name ("தமிழ் - Tamil").
 i18n += "\nconst LANG_ORDER = ['en','ta','hi','te','kn','ml','bn','mr','gu','pa','or','ur'];"
 i18n += "\nObject.assign(I18N.en, {_en: 'English'}); Object.assign(I18N.ta, {_en: 'Tamil'}); Object.assign(I18N.hi, {_en: 'Hindi'}); Object.assign(I18N.ur, {_en: 'Urdu'});"
@@ -58,8 +61,9 @@ js = (src / "app.js").read_text(encoding="utf-8").rstrip()
 # its translations of ReportMate's new labels (HRM_EXTRA) next to it, and its styles into the page's stylesheet.
 assert js.endswith("}"), "app.js must end with the closing brace of its block"
 js = fix(js[:-1] + "\n" + (src / "health" / "extra_i18n.js").read_text(encoding="utf-8") + "\n"
-         + (src / "health_inapp.js").read_text(encoding="utf-8") + "\n}\n")
-html = html.replace("</style>", (src / "health_inapp.css").read_text(encoding="utf-8") + "</style>", 1)
+         + (src / "health_inapp.js").read_text(encoding="utf-8") + "\n"
+         + (src / "chat.js").read_text(encoding="utf-8") + "\n}\n")  # site assistant: round chat button on every page
+html = html.replace("</style>", (src / "health_inapp.css").read_text(encoding="utf-8") + (src / "chat.css").read_text(encoding="utf-8") + "</style>", 1)
 html = html.replace("/*QRLIB*/", qr, 1).replace("/*I18N*/", i18n, 1).replace("/*APPJS*/", js, 1)
 html = html.replace("<title>Sabha Pramaan Portal</title>", "<title>Sabha Pramaan</title>", 1)
 out = src.parent / "public" / "index.html"
