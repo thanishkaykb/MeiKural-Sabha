@@ -55,6 +55,7 @@ def ist_today():
 def create_router(get_db, current_user, client_ip):
     """Build the router with the host application's database and session dependencies (avoids circular imports)."""
     r = APIRouter(prefix="/api/hrm", tags=["Health ReportMate"])
+    _due_tick = {"at": 0.0}
 
     # ------------------------------------------------------------------ access control
     def ready():
@@ -755,6 +756,7 @@ def create_router(get_db, current_user, client_ip):
         time: str
         repeat: str = "none"
         channel: str = "app"
+        days: int = Field(default=0, ge=0, le=730)   # for how many days (medicine course); 0 = until deleted
 
     @r.get("/reminders")
     def list_reminders(member_id: Optional[int] = None, kind: Optional[str] = None, c=Depends(ctx)):
@@ -774,7 +776,8 @@ def create_router(get_db, current_user, client_ip):
             who = {"name": x["name"], "relation": "Self" if x["is_self"] else x["relation"]}
             out.append({"id": x["id"], "member_id": x["member_id"], "kind": x["kind"], "channel": x["channel"], "due_at": x["due_at"],
                         "repeat": x["repeat"], "status": x["status"], "error": x["last_error"], "sent_at": x["sent_at"],
-                        "appointment_id": x["appointment_id"], "title": data.get("title", ""),
+                        "appointment_id": x["appointment_id"], "title": data.get("title", ""), "note": data.get("note", ""),
+                        "until": data.get("until"), "phone": notify.normalize_phone(reminders.recipient_phone(con, dict(x), data)),
                         "preview": reminders.build_message(x["kind"], data, who, now=reminders.parse(x["due_at"]), lang=lang)})
         return out
 
@@ -804,7 +807,10 @@ def create_router(get_db, current_user, client_ip):
             raise HTTPException(422, "Offline mode is on, so WhatsApp/SMS can't be used. Choose 'On screen' or turn offline mode off.")
         if con.execute("SELECT COUNT(*) FROM hr_reminders WHERE user_id=? AND status='pending'", (uid,)).fetchone()[0] >= 200:
             raise HTTPException(409, "You have too many active reminders. Delete some first.")
-        rid = reminders.create(con, uid, m["id"], body.kind, body.channel, reminders.fmt(when), {"title": title, "note": " ".join(body.note.split())}, repeat)
+        data = {"title": title, "note": " ".join(body.note.split())}
+        if body.days and repeat != "none":
+            data["until"] = (when + timedelta(days=body.days - 1)).date().isoformat()
+        rid = reminders.create(con, uid, m["id"], body.kind, body.channel, reminders.fmt(when), data, repeat)
         store.audit(con, uid, "reminder_added", f"{body.kind} via {body.channel}", c["ip"])
         return {"id": rid, "due_at": reminders.fmt(when)}
 
@@ -835,7 +841,52 @@ def create_router(get_db, current_user, client_ip):
 
     @r.get("/reminders/due")
     def reminders_due(c=Depends(ctx)):
+        # Serverless hosts have no background thread: while anyone has the app open, due WhatsApp/SMS reminders go out
+        # from here too (at most once a minute per server instance). The cron endpoint does the same on a schedule.
+        if (notify.channels()["whatsapp"] or notify.channels()["sms"]) and time.time() - _due_tick["at"] > 60:
+            _due_tick["at"] = time.time()
+            try:
+                reminders.process_due(limit=20)
+            except Exception:
+                pass
         return reminders.app_due(c["con"], c["user"]["id"])
+
+    @r.get("/reminders/{rid}/ics")
+    def reminder_ics(rid: int, c=Depends(ctx)):
+        """Calendar event with an alarm at the reminder time, repeating like the reminder (works with no WhatsApp/SMS set up)."""
+        con, uid = c["con"], c["user"]["id"]
+        x = con.execute("SELECT r.*, m.name, m.relation, m.is_self FROM hr_reminders r JOIN hr_members m ON m.id=r.member_id "
+                        "WHERE r.id=? AND r.user_id=?", (rid, uid)).fetchone()
+        if not x:
+            raise HTTPException(404, "Reminder not found.")
+        data = crypto.decrypt(x["enc_data"])
+        who = {"name": x["name"], "relation": "Self" if x["is_self"] else x["relation"]}
+        start = reminders.parse(x["due_at"])
+        esc_ = lambda t: (t or "").replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")  # noqa: E731
+        if x["kind"] == "appointment":
+            a = data["appt"]
+            title = f"Doctor visit: {a.get('doctor') or a.get('specialty') or ''}"
+        else:
+            title = {"medicine": "Medicine", "test": "Repeat test"}.get(x["kind"], "Reminder") + ": " + data.get("title", "")
+            if not x["is_self"]:
+                title += f" ({x['name']})"
+        rule = {"daily": "DAILY", "weekly": "WEEKLY", "monthly": "MONTHLY"}.get(x["repeat"])
+        rrule = []
+        if rule:
+            rrule = ["RRULE:FREQ=" + rule + (";UNTIL=" + data["until"].replace("-", "") + "T235959" if data.get("until") else "")]
+        desc = reminders.build_message(x["kind"], data, who, now=start, lang="en") + (f"\n{data['note']}" if data.get("note") else "")
+        ics = "\r\n".join([
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sabha Pramaan//Health ReportMate//EN", "CALSCALE:GREGORIAN",
+            "BEGIN:VTIMEZONE", "TZID:Asia/Kolkata", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0530",
+            "TZOFFSETTO:+0530", "TZNAME:IST", "END:STANDARD", "END:VTIMEZONE", "BEGIN:VEVENT",
+            f"UID:hrm-rem-{rid}-{uid}@sabhapramaan", "DTSTAMP:" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+            "DTSTART;TZID=Asia/Kolkata:" + start.strftime("%Y%m%dT%H%M%S"),
+            "DTEND;TZID=Asia/Kolkata:" + (start + timedelta(minutes=15)).strftime("%Y%m%dT%H%M%S"),
+            *rrule, f"SUMMARY:{esc_(title)}", f"DESCRIPTION:{esc_(desc)}",
+            "BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{esc_(title)}", "TRIGGER:PT0M", "END:VALARM",
+            "END:VEVENT", "END:VCALENDAR", ""])
+        return RawResponse(ics, media_type="text/calendar",
+                           headers={"Content-Disposition": f'attachment; filename="reminder-{rid}.ics"', "Cache-Control": "private, no-store"})
 
     # ------------------------------------------------------------------ assistant, translation, voice
     class ChatIn(BaseModel):

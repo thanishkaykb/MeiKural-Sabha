@@ -32,3 +32,23 @@
 .hr-video{width:100%;max-height:60vh;background:#000;border-radius:8px}
 .hr-gal{margin-top:14px}.hr-addmore summary{list-style:none;display:inline-flex;cursor:pointer}.hr-addmore summary::-webkit-details-marker{display:none}
 @media print{.hr-thumb .x,.hr-addmore{display:none!important}}
+
+.hr-delta{font-size:.85rem;margin-top:4px}.hr-delta .up,.hr-delta .dn{font-weight:700}
+.hr-cmp td,.hr-cmp th{white-space:nowrap}.hr-cmp td:first-child{white-space:normal;min-width:120px}
+.hr-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.li .hr-acts{flex-shrink:0}
+.hr-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.hr-head h3{margin:0}
+.hr-rem{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-inline-start:4px solid var(--m);padding:8px 12px;margin:8px 0;border-radius:6px;background:light-dark(#fbfaf7,#1d1b19)}
+.hr-rem.k-medicine{border-color:var(--ok)}.hr-rem.k-test{border-color:var(--warn)}
+.hr-kind{display:inline-block;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;opacity:.75}
+.hr-rtext{font-weight:600;margin:2px 0}
+.hr-appt{display:flex;gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.hr-appt.cancelled,.hr-appt.done{opacity:.6}
+.hr-date{display:flex;flex-direction:column;align-items:center;min-width:58px;padding:6px;border-radius:8px;background:var(--m);color:#fff;line-height:1.1}
+.hr-date b{font-size:1.4rem}.hr-date small{font-size:.72rem;opacity:.9}
+.hr-seg{border:0;padding:0;margin:10px 0;display:flex;gap:6px 14px;flex-wrap:wrap}.hr-seg legend{font-weight:600;margin-bottom:4px;padding:0}
+.hr-seg label{display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:0}.hr-seg label.off{opacity:.5}
+.hr-phone{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.hr-phone b{min-width:90px}.hr-phone input{flex:1;min-width:150px}
+.hr-times{display:flex;gap:6px;flex-wrap:wrap}.hr-times input{width:auto}
+.hr-progs summary{cursor:pointer}.hr-prog-list{display:grid;gap:10px;margin:10px 0}.hr-prog-list>div{border-inline-start:4px solid var(--m);padding:6px 12px}.hr-prog-list p{margin:4px 0 0;font-size:.92rem}
+.msg.w{background:light-dark(#fff5e0,#3a2d12);color:light-dark(#7a4b00,#f3c46b)}
