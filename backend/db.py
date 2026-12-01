@@ -10,8 +10,36 @@ from pathlib import Path
 
 IST = timezone(timedelta(hours=5, minutes=30))
 ON_VERCEL = bool(os.environ.get("VERCEL"))
-DATABASE_URL = (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
-IS_PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+_PG_PREFIXES = ("postgres://", "postgresql://")
+# Names the Vercel / Neon / Supabase integrations use, pooled URLs first (best for serverless).
+_DB_ENV_NAMES = ("DATABASE_URL", "POSTGRES_URL", "NEON_DATABASE_URL", "POSTGRES_PRISMA_URL", "SUPABASE_DB_URL",
+                 "DATABASE_URL_UNPOOLED", "POSTGRES_URL_NON_POOLING", "NEON_DATABASE_URL_UNPOOLED")
+
+
+def find_database_url(env=None):
+    """Returns (url, env_var_name). Vercel's Neon integration can add a custom prefix to its variables
+    (e.g. STORAGE_DATABASE_URL), so after the usual names any *_DATABASE_URL / *_POSTGRES_URL variable holding a
+    postgres:// URL is accepted, and finally PGHOST/PGUSER/PGPASSWORD/PGDATABASE."""
+    env = os.environ if env is None else env
+    for name in _DB_ENV_NAMES:
+        v = (env.get(name) or "").strip()
+        if v.startswith(_PG_PREFIXES):
+            return v, name
+    cands = sorted(k for k, v in env.items() if (v or "").strip().startswith(_PG_PREFIXES)
+                   and (k.endswith(("_DATABASE_URL", "_POSTGRES_URL", "_POSTGRES_PRISMA_URL")) or k.endswith("_URL")))
+    cands.sort(key=lambda k: ("UNPOOLED" in k or "NON_POOLING" in k, k))  # pooled first
+    if cands:
+        return env[cands[0]].strip(), cands[0]
+    if env.get("PGHOST") and env.get("PGUSER") and env.get("PGPASSWORD"):
+        from urllib.parse import quote
+        url = (f"postgresql://{quote(env['PGUSER'], safe='')}:{quote(env['PGPASSWORD'], safe='')}@{env['PGHOST']}"
+               f"/{quote(env.get('PGDATABASE', 'postgres'), safe='')}?sslmode=require")
+        return url, "PGHOST"
+    return "", None
+
+
+DATABASE_URL, DATABASE_URL_SOURCE = find_database_url()
+IS_PG = DATABASE_URL.startswith(_PG_PREFIXES)
 _default_dir = Path("/tmp/sabha-pramaan") if ON_VERCEL else Path(__file__).resolve().parent.parent / "data"
 DATA_DIR = Path(os.environ.get("SP_DATA_DIR", _default_dir))
 DB_PATH = DATA_DIR / "sabha_pramaan.db"

@@ -118,8 +118,10 @@ _ready_lock = threading.Lock()
 
 def config_error():
     if db.ON_VERCEL and not db.IS_PG:
-        return ("Database not connected. In Vercel open Storage → Create Database → Neon (Postgres), connect it to this "
-                "project, then redeploy.")
+        env = os.environ.get("VERCEL_ENV", "")
+        return ("Database not connected" + (f" for this {env} deployment" if env else "") + ". In Vercel open "
+                "Storage → your Neon database → Connect Project, tick this project and the "
+                + (f"\"{env.capitalize()}\"" if env else "right") + " environment, then Deployments → Redeploy.")
     return None
 
 
@@ -173,11 +175,17 @@ async def unhandled_error(request: Request, exc: Exception):
                         headers={"Cache-Control": "no-store"})
 
 
+PUBLIC_LOCATION_PATHS = ("/api/pai/", "/api/reports/pai.csv")
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
     err = config_error()
-    if err and path.startswith("/api/") and path != "/api/health":
+    # The village directory is public, read-only and shipped with the app, so it keeps working (from a temporary
+    # copy) even before a database is connected; everything that stores data needs the real database.
+    if err and path.startswith("/api/") and path != "/api/health" and not (
+            request.method == "GET" and path.startswith(PUBLIC_LOCATION_PATHS)):
         return JSONResponse({"detail": err}, status_code=503)
     if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-sp-request") != "1":
         return JSONResponse({"detail": "Missing request header."}, status_code=403)
@@ -2279,6 +2287,9 @@ def health():
         except Exception as e:  # report, don't crash the health check
             problem = f"Database error: {type(e).__name__}"
     return {"ok": problem is None, "database": "postgres" if db.IS_PG else "sqlite", "problem": problem,
+            "database_variable": db.DATABASE_URL_SOURCE, "vercel_env": os.environ.get("VERCEL_ENV"),
+            # names only (never values), to see which storage variables this deployment received
+            "storage_variables": sorted(k for k in os.environ if any(w in k for w in ("DATABASE", "POSTGRES", "NEON", "PGHOST"))),
             "locations": counts, "pai_files": sorted(f.name for f in db.PAI_DIR.glob("pai_*.json.gz")),
             "headcount_model": detector.available(),
             "health_reportmate": _hrm_status()}
