@@ -205,7 +205,12 @@ CREATE TABLE IF NOT EXISTS checkins(
   gender TEXT NOT NULL, user_id INTEGER REFERENCES users(id), recorded_by INTEGER REFERENCES users(id),
   created_at REAL NOT NULL, ip TEXT NOT NULL DEFAULT '',
   verify_status TEXT NOT NULL DEFAULT 'pending', verify_note TEXT NOT NULL DEFAULT '', verified_by INTEGER, verified_at REAL,
+  id_kind TEXT NOT NULL DEFAULT 'voter', ward TEXT NOT NULL DEFAULT '', roll_match INTEGER,
   UNIQUE(meeting_id, name_key, aadhaar_last4));
+CREATE TABLE IF NOT EXISTS voter_rolls(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id) ON DELETE CASCADE, ward TEXT NOT NULL,
+  epic_last4 TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', name_key TEXT NOT NULL DEFAULT '',
+  uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS photos(
   id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
   sha256 TEXT NOT NULL, dhash TEXT NOT NULL, width INTEGER, height INTEGER, brightness REAL, sharpness REAL,
@@ -250,7 +255,8 @@ CREATE TABLE IF NOT EXISTS grievances(
   private INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Submitted', progress INTEGER NOT NULL DEFAULT 0,
   assigned_to TEXT NOT NULL DEFAULT '', funding_amount REAL, funding_source TEXT NOT NULL DEFAULT '', funding_date TEXT NOT NULL DEFAULT '',
   expected_date TEXT NOT NULL DEFAULT '', lat REAL, lng REAL, photo BLOB, photo_mime TEXT NOT NULL DEFAULT '',
-  rating INTEGER, feedback TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL, resolved_at REAL);
+  rating INTEGER, feedback TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL, resolved_at REAL,
+  category_other TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS grievance_messages(
   id INTEGER PRIMARY KEY AUTOINCREMENT, grievance_id INTEGER NOT NULL REFERENCES grievances(id) ON DELETE CASCADE,
   author_id INTEGER REFERENCES users(id), author_role TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
@@ -289,6 +295,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub) WHERE google_sub IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tokens_user ON auth_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_gp_hist_user ON user_gp_history(user_id);
+CREATE INDEX IF NOT EXISTS idx_roll_gp ON voter_rolls(gp_id, epic_last4);
 """
 
 # Tables of earlier versions that held sample records; removed when upgrading to version 3.
@@ -379,6 +386,12 @@ def _init_schema(con):
                        ("pw_login", "INTEGER NOT NULL DEFAULT 1"), ("deleted_at", "REAL")]:
             if c not in have:
                 con.execute(f"ALTER TABLE users ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT').replace('REAL', 'DOUBLE PRECISION') if IS_PG else typ}")
+    # Columns added after version 3 (additive, so no data is dropped). Old check-ins took Aadhaar digits (id_kind 'aadhaar');
+    # new ones take the last 4 digits of the voter ID (EPIC) plus the ward, in the same last-4 column.
+    for table, c, typ in [("checkins", "id_kind", "TEXT NOT NULL DEFAULT 'aadhaar'"), ("checkins", "ward", "TEXT NOT NULL DEFAULT ''"),
+                          ("checkins", "roll_match", "INTEGER"), ("grievances", "category_other", "TEXT NOT NULL DEFAULT ''")]:
+        if _has_table(con, table) and c not in _cols(con, table):
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT') if IS_PG else typ}")
     if _has_table(con, "audit") and "gp_id" not in _cols(con, "audit"):
         con.execute("ALTER TABLE audit ADD COLUMN gp_id " + ("BIGINT" if IS_PG else "INTEGER"))
     con.executescript(pg_schema() if IS_PG else SCHEMA)

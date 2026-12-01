@@ -121,7 +121,7 @@ def test_password_hashing_lockout_csrf_and_forced_change():
 def test_meeting_checkin_flow_with_verification():
     gp = a_gp(C(), 1)
     o = official(gp, "9876500010")
-    assert o.put(f"/api/gp/{gp}/info", json={"population": 2400, "head_title": "Special Officer", "head_name": "R. Kumar"}, headers=H).json()["quorum"] == 100
+    assert o.put(f"/api/gp/{gp}/info", json={"population": 2400, "wards": 6, "head_title": "Special Officer", "head_name": "R. Kumar"}, headers=H).json()["quorum"] == 100
     cit = C(); register(cit, "9876500011", gp)
     assert cit.post("/api/meetings", json={"occasion": "x", "venue": "y", "starts_at": time.time()}, headers=H).status_code == 403
     mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Special", "venue": "School", "ward": "2", "starts_at": time.time() - 60,
@@ -132,15 +132,19 @@ def test_meeting_checkin_flow_with_verification():
     assert cit.get(f"/api/meetings/{mid}/code").status_code == 403
     pub = C()  # check-in works without an account
     assert pub.post("/api/checkin/start", json={"code": "000000" if code != "000000" else "111111"}, headers=H).status_code == 422
-    tok = pub.post("/api/checkin/start", json={"code": code}, headers=H).json()["token"]
-    body = {"token": tok, "name": "Meena Kumari", "aadhaar_last4": "1234", "gender": "female", "mobile": "9876543210", "phone_owner": "own"}
+    st = pub.post("/api/checkin/start", json={"code": code}, headers=H).json()
+    tok = st["token"]
+    assert st["meeting_ward"] == "2" and st["wards"] == ["1", "2", "3", "4", "5", "6"] and st["voter_list"] is False
+    body = {"token": tok, "name": "Meena Kumari", "voter_last4": "1234", "ward": "2", "gender": "female", "mobile": "9876543210", "phone_owner": "own"}
     r = pub.post("/api/checkin", json=body, headers=H)
-    assert r.status_code == 201 and r.json()["masked_aadhaar"] == "XXXX XXXX 1234"
+    assert r.status_code == 201 and r.json()["masked_voter_id"] == "XXXXXX1234" and r.json()["ward"] == "2"
     assert pub.post("/api/checkin", json=body, headers=H).status_code == 409  # same person again
-    assert pub.post("/api/checkin", json={**body, "name": "Raju", "aadhaar_last4": "5678", "gender": "male", "phone_owner": "family"}, headers=H).status_code == 201
-    assert pub.post("/api/checkin", json={**body, "aadhaar_last4": "12345"}, headers=H).status_code == 422
+    assert pub.post("/api/checkin", json={**body, "name": "Ravi", "ward": "3"}, headers=H).status_code == 403  # ward meeting: other wards cannot check in
+    assert pub.post("/api/checkin", json={**body, "name": "Raju", "voter_last4": "5678", "gender": "male", "phone_owner": "family"}, headers=H).status_code == 201
+    assert pub.post("/api/checkin", json={**body, "voter_last4": "12345"}, headers=H).status_code == 422
+    assert pub.post("/api/checkin", json={**body, "aadhaar_last4": "1234", "voter_last4": ""}, headers=H).status_code == 422  # Aadhaar no longer taken
     assert pub.post("/api/checkin", json={**body, "token": tok[:-1] + ("0" if tok[-1] != "0" else "1")}, headers=H).status_code == 422
-    assert o.post(f"/api/meetings/{mid}/desk", json={"name": "Selvi", "aadhaar_last4": "4321", "gender": "female", "mobile": "9123456780"}, headers=H).status_code == 201
+    assert o.post(f"/api/meetings/{mid}/desk", json={"name": "Selvi", "voter_last4": "4321", "ward": "2", "gender": "female", "mobile": "9123456780"}, headers=H).status_code == 201
     m = o.get(f"/api/meetings/{mid}").json()
     assert m["checkins"] == 3 and m["women"] == 2 and m["assisted"] == 1
     # photo: automatic headcount
@@ -159,7 +163,7 @@ def test_meeting_checkin_flow_with_verification():
     # verification calls after the meeting ends
     con = main.db.connect(); con.execute("UPDATE meetings SET ends_at=? WHERE id=?", (time.time() - 10, mid)); con.close()
     calls = o.get("/api/calls", params={"meeting_id": mid}).json()["calls"]
-    assert len(calls) == 3 and calls[0]["aadhaar"].startswith("XXXX XXXX")
+    assert len(calls) == 3 and calls[0]["id_masked"].startswith("Voter ID XXXXXX") and calls[0]["ward"] == "2"
     for c_ in calls[:2]:
         assert o.patch(f"/api/checkins/{c_['id']}/verify", json={"status": "verified"}, headers=H).status_code == 200
     assert cit.get("/api/calls").status_code == 403
@@ -217,6 +221,30 @@ def test_budget_funds_documents():
     assert cit.post("/api/budget/lines", json={"year": "2026-27", "kind": "receipt", "head": "x", "amount": 1}, headers=H).status_code == 403
 
 
+def test_voter_list_ties_checkin_to_ward():
+    gp = a_gp(C(), 9)
+    o = official(gp, "9876500090")
+    o.put(f"/api/gp/{gp}/info", json={"population": 900, "wards": 3}, headers=H)
+    csv_ = "Ward,Voter ID (EPIC),Name\n1,TNX1234567,Meena\n2,TNX7654321,Raju\n2,ABC0001111,Selvi\nbad row\n"
+    r = o.post("/api/voter-roll", files={"file": ("roll.csv", csv_.encode(), "text/csv")}, headers=H)
+    assert r.status_code == 201 and r.json() == {"added": 3, "skipped": 1}
+    s_ = o.get("/api/voter-roll").json()
+    assert s_["total"] == 3 and [w["ward"] for w in s_["wards"]] == ["1", "2"]
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Gram Sabha", "venue": "School", "starts_at": time.time() - 60}, headers=H).json()["id"]
+    code = o.get(f"/api/meetings/{mid}/code").json()["code"]
+    pub = C()
+    st = pub.post("/api/checkin/start", json={"code": code}, headers=H).json()
+    assert st["voter_list"] is True and st["meeting_ward"] == ""
+    body = {"token": st["token"], "name": "Meena", "voter_last4": "4567", "ward": "1", "gender": "female", "mobile": "9876543299", "phone_owner": "own"}
+    assert pub.post("/api/checkin", json=body, headers=H).status_code == 201  # on Ward 1's list
+    r = pub.post("/api/checkin", json={**body, "name": "Raju", "voter_last4": "4321", "gender": "male"}, headers=H)  # Raju is in Ward 2
+    assert r.status_code == 403 and "Ward 2" in r.json()["detail"]
+    assert pub.post("/api/checkin", json={**body, "name": "X Y", "voter_last4": "9999"}, headers=H).status_code == 403  # not on any list
+    assert pub.post("/api/checkin", json={**body, "name": "Raju", "voter_last4": "4321", "ward": "2", "gender": "male"}, headers=H).status_code == 201
+    assert pub.post("/api/checkin", json={**body, "ward": "7"}, headers=H).status_code == 422  # not a ward of this panchayat
+    assert o.delete("/api/voter-roll", params={"ward": "2"}, headers=H).json()["removed"] == 2
+
+
 # ------------------------------------------------------------------ grievances: accept, reply, progress, funding, resolve, feedback
 def test_grievance_full_lifecycle():
     gp = a_gp(C(), 5)
@@ -247,6 +275,14 @@ def test_grievance_full_lifecycle():
     q = o.get("/api/grievances", params={"scope": "all"}).json()
     assert q["counts"].get("Reopened") == 1
     assert cit.get("/api/grievances", params={"scope": "all"}).status_code == 403
+    # "Other" needs a description, which officials see
+    assert cit.post("/api/grievances", data={"category": "Other", "subject": "Stray dogs", "details": "Many stray dogs near the school gate."}, headers=H).status_code == 422
+    r = cit.post("/api/grievances", data={"category": "Other", "category_other": "Stray animals", "subject": "Stray dogs",
+                                           "details": "Many stray dogs near the school gate."}, headers=H)
+    assert r.status_code == 201
+    g2 = o.get(f"/api/grievances/{r.json()['ref']}").json()["grievance"]
+    assert g2["category_other"] == "Stray animals" and g2["stage"] == 0
+    assert cit.get("/api/grievances").json()["grievances"][0]["stage"] in (0, 2)
 
 
 # ------------------------------------------------------------------ health camps with family registration
@@ -311,3 +347,40 @@ def test_frontend_and_headers():
     for f in ["manifest.webmanifest", "sw.js", "icon.svg"]:
         assert C().get("/" + f).status_code == 200
     assert C().get("/api/health").json()["headcount_model"] is True
+
+
+def test_admin_sees_everything_across_panchayats():
+    gp = a_gp(C(), 10)
+    o = official(gp, "9876500100")
+    cit = C(); register(cit, "9876500101", gp)
+    ref = cit.post("/api/grievances", data={"category": "Street lights", "subject": "Light broken", "details": "The street light near the temple is broken."},
+                   headers=H).json()["ref"]
+    r_ = o.post("/api/meetings", json={"kind": "gram", "occasion": "Gram Sabha", "venue": "School", "quorum": 50, "starts_at": time.time() - 60}, headers=H)
+    assert r_.status_code == 201, r_.text
+    mid = r_.json()["id"]
+    #mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Gram Sabha", "venue": "School", "starts_at": time.time() - 60}, headers=H).json()["id"]
+    code = o.get(f"/api/meetings/{mid}/code").json()["code"]
+    st = C().post("/api/checkin/start", json={"code": code}, headers=H).json()
+    assert C().post("/api/checkin", json={"token": st["token"], "name": "Kala", "voter_last4": "2468", "ward": "1", "gender": "female",
+                                          "mobile": "9876500102", "phone_owner": "own"}, headers=H).status_code == 201
+    a = admin()
+    ov = a.get("/api/admin/overview").json()
+    assert ov["totals"]["checkins"] >= 1 and any(g["ref"] == ref for g in ov["grievances"]) and any(m["id"] == mid for m in ov["meetings"])
+    one = a.get("/api/admin/overview", params={"gp_id": gp}).json()
+    assert one["scope"]["id"] == gp and one["totals"]["checkins"] == 1 and one["checkins"][0]["id_masked"] == "Voter ID XXXXXX2468"
+    g = a.get("/api/grievances", params={"scope": "all"}).json()  # admin with no panchayat of their own still sees every grievance
+    assert any(x["ref"] == ref and x["panchayat"] for x in g["grievances"])
+    assert a.post(f"/api/grievances/{ref}/action", json={"action": "accept", "message": "Seen by the district."}, headers=H).status_code == 200
+    assert cit.get(f"/api/grievances/{ref}").json()["grievance"]["stage"] == 1
+    assert o.get("/api/admin/overview").status_code == 403
+
+
+def test_official_figures_have_sources():
+    gp = a_gp(C(), 11)
+    d = C().get("/api/official", params={"gp_id": gp}).json()
+    assert d["available"] and d["gram_sabha"]["per_year"] == 6 and len(d["gram_sabha"]["schedule"]) == 6
+    assert d["gram_sabha"]["sabhasaar_state"]["gps"] == 12482 and d["gram_sabha"]["sabhasaar_district"]["gps"] > 0
+    for key in ("note_src",):
+        assert d["gram_sabha"][key] in d["sources"]
+    assert all(e["src"] in d["sources"] for e in d["gram_sabha"]["events"])
+    assert d["works"]["src"] in d["sources"] and d["finance"]["src"] in d["sources"]
