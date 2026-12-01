@@ -471,10 +471,25 @@ class CheckinStartIn(BaseModel):
     code: str = Field(max_length=12)
 
 
+def _voter_last4(v):
+    v = (v or "").strip()
+    if not LAST4_RE.match(v):
+        raise ValueError("Enter the last 4 digits of your voter ID (EPIC) number.")
+    return v
+
+
+def _ward(v):
+    v = re.sub(r"\s+", " ", (v or "").strip())[:20]
+    if not v:
+        raise ValueError("Choose your ward.")
+    return v
+
+
 class CheckinIn(BaseModel):
     token: str = Field(max_length=200)
     name: str = Field(min_length=2, max_length=80)
-    aadhaar_last4: str
+    voter_last4: str
+    ward: str = Field(max_length=20)
     gender: Gender
     mobile: str
     phone_owner: Literal["own", "family", "borrowed"]
@@ -489,18 +504,21 @@ class CheckinIn(BaseModel):
     def v_clean(cls, v):
         return _clean(v)
 
-    @field_validator("aadhaar_last4")
+    @field_validator("voter_last4")
     @classmethod
-    def last4(cls, v):
-        v = v.strip()
-        if not LAST4_RE.match(v):
-            raise ValueError("Enter the last 4 digits of the Aadhaar number.")
-        return v
+    def v_last4(cls, v):
+        return _voter_last4(v)
+
+    @field_validator("ward")
+    @classmethod
+    def v_ward(cls, v):
+        return _ward(v)
 
 
 class DeskCheckinIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
-    aadhaar_last4: str
+    voter_last4: str
+    ward: str = Field(max_length=20)
     gender: Gender
     mobile: str
 
@@ -509,13 +527,15 @@ class DeskCheckinIn(BaseModel):
     def v_mobile(cls, v):
         return _mobile(v)
 
-    @field_validator("aadhaar_last4")
+    @field_validator("voter_last4")
     @classmethod
     def v_last4(cls, v):
-        v = v.strip()
-        if not LAST4_RE.match(v):
-            raise ValueError("Enter the last 4 digits of the Aadhaar number.")
-        return v
+        return _voter_last4(v)
+
+    @field_validator("ward")
+    @classmethod
+    def v_ward(cls, v):
+        return _ward(v)
 
 
 class VerifyIn(BaseModel):
@@ -1452,6 +1472,21 @@ def _checkin_token(mid, exp):
     return f"{mid}.{exp}.{sig}"
 
 
+def _wards_of(con, gp_id):
+    """Ward numbers of a panchayat: 1..N from the official's Panchayat details, plus any ward in an uploaded voter list."""
+    info = con.execute("SELECT wards FROM gp_info WHERE gp_id=?", (gp_id,)).fetchone()
+    n = int(info["wards"]) if info and info["wards"] else 0
+    wards = [str(i) for i in range(1, min(n, 60) + 1)]
+    for r in con.execute("SELECT DISTINCT ward FROM voter_rolls WHERE gp_id=?", (gp_id,)):
+        if r["ward"] not in wards:
+            wards.append(r["ward"])
+    return sorted(wards, key=lambda w: (0, int(w)) if w.isdigit() else (1, w))
+
+
+def _has_roll(con, gp_id) -> bool:
+    return bool(con.execute("SELECT 1 FROM voter_rolls WHERE gp_id=? LIMIT 1", (gp_id,)).fetchone())
+
+
 @app.post("/api/checkin/start")
 def checkin_start(body: CheckinStartIn, request: Request, con=Depends(get_db)):
     if not limiter.allow("cstart:" + client_ip(request), 20, 900):
@@ -1462,17 +1497,46 @@ def checkin_start(body: CheckinStartIn, request: Request, con=Depends(get_db)):
         if code in (meeting_code(app.state.secret, m["id"], w), meeting_code(app.state.secret, m["id"], w - 1)):
             exp = int(now + 20 * 60)
             return {"token": _checkin_token(m["id"], exp), "meeting": m["title"], "venue": m["venue"],
-                    "panchayat": f"{m['gp_name']}, {m['block']}, {m['district']}"}
+                    "panchayat": f"{m['gp_name']}, {m['block']}, {m['district']}",
+                    "meeting_ward": m["ward"] or "", "wards": _wards_of(con, m["gp_id"]), "voter_list": _has_roll(con, m["gp_id"])}
     raise HTTPException(422, "This room code is not valid right now. Check the code shown at the meeting.")
 
 
-def _add_checkin(con, request, mid, name, last4, gender, mobile, owner, user_id, recorded_by):
+def _check_voter(con, m, ward, last4, name):
+    """A voter may only check in for their own ward: a ward meeting (Ward/Area Sabha) admits only that ward, and when the
+    Panchayat has uploaded its ward voter lists, the voter ID digits must be on the list of the ward chosen.
+    Returns roll_match: 1 matched the list, None no list uploaded."""
+    if m["ward"] and ward.strip().lower() != m["ward"].strip().lower():
+        raise HTTPException(403, f"This meeting is for Ward {m['ward']} only. Voters of other wards cannot check in here.")
+    wards = _wards_of(con, m["gp_id"])
+    if wards and ward not in wards:
+        raise HTTPException(422, "Choose your ward from the list.")
+    if not _has_roll(con, m["gp_id"]):
+        return None
+    rows = con.execute("SELECT ward, name_key FROM voter_rolls WHERE gp_id=? AND epic_last4=?", (m["gp_id"], last4)).fetchall()
+    here = [r for r in rows if r["ward"] == ward]
+    if not here:
+        other = sorted({r["ward"] for r in rows})
+        if other:
+            raise HTTPException(403, f"This voter ID is on the voter list of Ward {', '.join(other)}, not Ward {ward}. "
+                                     "You can check in only for your own ward.")
+        raise HTTPException(403, f"No voter in Ward {ward} of this Panchayat has a voter ID ending {last4}. "
+                                 "Check the digits, or go to the assisted attendance desk.")
+    return 1
+
+
+def _add_checkin(con, request, m, name, last4, ward, gender, mobile, owner, user_id, recorded_by):
+    mid = m["id"]
+    match = _check_voter(con, m, ward, last4, name)
     if con.execute("SELECT COUNT(*) FROM checkins WHERE meeting_id=? AND mobile=?", (mid, mobile)).fetchone()[0] >= 6:
         raise HTTPException(409, "This phone number has already been used for 6 people at this meeting.")
+    if con.execute("SELECT 1 FROM checkins WHERE meeting_id=? AND id_kind='voter' AND ward=? AND aadhaar_last4=? AND name_key=?",
+                   (mid, ward, last4, name_key(name))).fetchone():
+        raise HTTPException(409, "This person is already checked in to this meeting.")
     try:
-        cid = con.execute("INSERT INTO checkins(meeting_id,name,name_key,aadhaar_last4,mobile,phone_owner,gender,user_id,recorded_by,created_at,ip)"
-                          " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                          (mid, name, name_key(name), last4, mobile, owner, gender, user_id, recorded_by, time.time(), client_ip(request))).lastrowid
+        cid = con.execute("INSERT INTO checkins(meeting_id,name,name_key,aadhaar_last4,id_kind,ward,roll_match,mobile,phone_owner,gender,user_id,recorded_by,created_at,ip)"
+                          " VALUES(?,?,?,?,'voter',?,?,?,?,?,?,?,?,?)",
+                          (mid, name, name_key(name), last4, ward, match, mobile, owner, gender, user_id, recorded_by, time.time(), client_ip(request))).lastrowid
     except db.IntegrityError:
         raise HTTPException(409, "This person is already checked in to this meeting.")
     return cid
@@ -1492,11 +1556,11 @@ def checkin(body: CheckinIn, request: Request, user=Depends(optional_user), con=
     m = con.execute("SELECT * FROM meetings WHERE id=?", (mid,)).fetchone()
     if not m or time.time() > m["ends_at"] + 600:
         raise HTTPException(409, "The meeting has ended.")
-    cid = _add_checkin(con, request, mid, body.name, body.aadhaar_last4, body.gender, body.mobile, body.phone_owner,
+    cid = _add_checkin(con, request, m, body.name, body.voter_last4, body.ward, body.gender, body.mobile, body.phone_owner,
                        user["id"] if user else None, None)
-    audit(con, request, user, "checkin", f"meeting #{mid} check-in #{cid}", m["gp_id"])
+    audit(con, request, user, "checkin", f"meeting #{mid} check-in #{cid} ward {body.ward}", m["gp_id"])
     return {"ok": True, "receipt": f"SP-{mid}-{cid:05d}", "meeting": m["title"], "at": time.time(),
-            "name": body.name, "masked_aadhaar": "XXXX XXXX " + body.aadhaar_last4}
+            "name": body.name, "ward": body.ward, "masked_voter_id": "XXXXXX" + body.voter_last4}
 
 
 @app.get("/api/checkin/mine")
@@ -1511,15 +1575,15 @@ def desk_checkin(mid: int, body: DeskCheckinIn, request: Request, user=Depends(o
     m = own_meeting(con, user, mid)
     if not (m["starts_at"] <= time.time() <= m["ends_at"]):
         raise HTTPException(409, "The assisted desk works only while the meeting is in progress.")
-    cid = _add_checkin(con, request, mid, _clean(body.name), body.aadhaar_last4, body.gender, body.mobile, "desk", None, user["id"])
-    audit(con, request, user, "desk_checkin", f"meeting #{mid} check-in #{cid}")
+    cid = _add_checkin(con, request, m, _clean(body.name), body.voter_last4, body.ward, body.gender, body.mobile, "desk", None, user["id"])
+    audit(con, request, user, "desk_checkin", f"meeting #{mid} check-in #{cid} ward {body.ward}")
     return {"ok": True, "receipt": f"SP-{mid}-{cid:05d}"}
 
 
 @app.get("/api/calls")
 def call_list(meeting_id: Optional[int] = None, status: str = "", user=Depends(official), con=Depends(get_db)):
     gp = my_gp(user)
-    q = ("SELECT c.id, c.name, c.mobile, c.aadhaar_last4, c.gender, c.phone_owner, c.created_at, c.verify_status, c.verify_note, c.verified_at, "
+    q = ("SELECT c.id, c.name, c.mobile, c.aadhaar_last4, c.id_kind, c.ward, c.roll_match, c.gender, c.phone_owner, c.created_at, c.verify_status, c.verify_note, c.verified_at, "
          "m.id meeting_id, m.title, m.ends_at FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.gp_id=? AND m.ends_at<?")
     args = [gp, time.time()]
     if meeting_id:
@@ -1528,7 +1592,82 @@ def call_list(meeting_id: Optional[int] = None, status: str = "", user=Depends(o
         q += " AND c.verify_status=?"; args.append(status)
     rows = con.execute(q + " ORDER BY m.ends_at DESC, c.id LIMIT 500", tuple(args)).fetchall()
     meetings = [dict(r) for r in con.execute("SELECT id, title, starts_at, ends_at FROM meetings WHERE gp_id=? AND ends_at<? ORDER BY starts_at DESC", (gp, time.time()))]
-    return {"calls": [dict(r, aadhaar="XXXX XXXX " + r["aadhaar_last4"]) for r in rows], "meetings": meetings}
+    return {"calls": [_id_view(r) for r in rows], "meetings": meetings}
+
+
+def _id_view(r):
+    d = dict(r)
+    last4 = d.pop("aadhaar_last4", "")
+    d["id_masked"] = ("Voter ID XXXXXX" if d.get("id_kind") == "voter" else "Aadhaar XXXX XXXX ") + last4
+    return d
+
+
+# ---------------------------------------------------------------- ward voter lists (for voter-ID check-in)
+@app.get("/api/voter-roll")
+def voter_roll_summary(user=Depends(official), con=Depends(get_db)):
+    gp = my_gp(user)
+    rows = con.execute("SELECT ward, COUNT(*) n, MAX(uploaded_at) at FROM voter_rolls WHERE gp_id=? GROUP BY ward", (gp,)).fetchall()
+    wards = sorted([dict(r) for r in rows], key=lambda r: (0, int(r["ward"])) if r["ward"].isdigit() else (1, r["ward"]))
+    return {"wards": wards, "total": sum(r["n"] for r in wards), "ward_list": _wards_of(con, gp)}
+
+
+@app.post("/api/voter-roll", status_code=201)
+async def upload_voter_roll(request: Request, file: UploadFile = File(...), replace: bool = Form(True),
+                            user=Depends(official), con=Depends(get_db)):
+    """CSV with columns ward, voter_id (EPIC number, or just its last 4 digits) and name, one row per voter, as in the
+    ward-wise electoral roll. Only the last 4 digits of each voter ID are kept."""
+    import csv
+    gp = my_gp(user)
+    raw = await file.read(MAX_FILE + 1)
+    if len(raw) > MAX_FILE:
+        raise HTTPException(413, "The file is larger than 4 MB. Upload one ward at a time.")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    rdr = csv.reader(io.StringIO(text))
+    head = [h.strip().lower() for h in next(rdr, [])]
+
+    def col(*names):
+        for i, h in enumerate(head):
+            if any(n in h for n in names):
+                return i
+        return None
+    iw, iv, iname = col("ward"), col("epic", "voter"), col("name")
+    if iw is None or iv is None:
+        raise HTTPException(422, "The first row must name the columns: ward, voter_id, name.")
+    recs, bad = [], 0
+    for row in rdr:
+        try:
+            ward = re.sub(r"\s+", " ", row[iw].strip())[:20]
+            digits = re.sub(r"\D", "", row[iv])
+            name = _clean(row[iname])[:80] if iname is not None and iname < len(row) else ""
+        except IndexError:
+            bad += 1; continue
+        if not ward or len(digits) < 4:
+            bad += 1; continue
+        recs.append((gp, ward, digits[-4:], name, name_key(name) if name else "", user["id"], time.time()))
+    if not recs:
+        raise HTTPException(422, "No voter rows found. Each row needs a ward and a voter ID.")
+    if len(recs) > 50000:
+        raise HTTPException(422, "Too many rows for one upload.")
+    if replace:
+        for w in {r[1] for r in recs}:
+            con.execute("DELETE FROM voter_rolls WHERE gp_id=? AND ward=?", (gp, w))
+    for i in range(0, len(recs), 300):
+        chunk = recs[i:i + 300]
+        con.execute("INSERT INTO voter_rolls(gp_id,ward,epic_last4,name,name_key,uploaded_by,uploaded_at) VALUES "
+                    + ",".join(["(?,?,?,?,?,?,?)"] * len(chunk)), tuple(v for r in chunk for v in r))
+    audit(con, request, user, "voter_roll_uploaded", f"{len(recs)} voters, wards {', '.join(sorted({r[1] for r in recs}))}")
+    return {"added": len(recs), "skipped": bad}
+
+
+@app.delete("/api/voter-roll")
+def delete_voter_roll(ward: str, request: Request, user=Depends(official), con=Depends(get_db)):
+    gp = my_gp(user)
+    n = con.execute("DELETE FROM voter_rolls WHERE gp_id=? AND ward=?", (gp, ward.strip())).rowcount
+    audit(con, request, user, "voter_roll_removed", f"ward {ward} ({n})")
+    return {"removed": n}
 
 
 @app.patch("/api/checkins/{cid}/verify")
@@ -1868,10 +2007,22 @@ def _griev(con, user, ref):
     return g, is_off
 
 
+GRIEVANCE_STAGES = ["Submitted", "Accepted", "In progress", "Resolved"]
+
+
+def _stage_of(status):
+    """Where a grievance is on the citizen's tracker: Submitted -> Accepted -> In progress -> Resolved."""
+    return {"Funding sanctioned": "In progress", "Reopened": "In progress", "Rejected": "Submitted"}.get(status, status) \
+        if status in GRIEVANCE_STATUSES else "Submitted"
+
+
 def _gview(g, owner=None):
-    d = {k: g[k] for k in ("id", "ref", "category", "subject", "details", "private", "status", "progress", "assigned_to", "funding_amount",
+    d = {k: g[k] for k in ("id", "ref", "category", "category_other", "subject", "details", "private", "status", "progress", "assigned_to", "funding_amount",
                            "funding_source", "funding_date", "expected_date", "lat", "lng", "rating", "feedback", "created_at", "updated_at", "resolved_at")}
     d["has_photo"] = bool(g["photo_mime"])
+    d["stage"] = GRIEVANCE_STAGES.index(_stage_of(g["status"]))
+    if "gp_name" in g.keys():
+        d["panchayat"] = f"{g['gp_name']}, {g['gp_block']}, {g['gp_district']}"
     if owner:
         d["owner"], d["owner_mobile"] = owner
     return d
@@ -1879,11 +2030,15 @@ def _gview(g, owner=None):
 
 @app.post("/api/grievances", status_code=201)
 async def new_grievance(request: Request, category: str = Form(...), subject: str = Form(...), details: str = Form(...),
+                        category_other: str = Form(""),
                         lat: Optional[float] = Form(None), lng: Optional[float] = Form(None), photo: Optional[UploadFile] = File(None),
                         user=Depends(current_user), con=Depends(get_db)):
     gp = my_gp(user)
     if category not in GRIEVANCE_CATEGORIES:
         raise HTTPException(422, "Choose a category from the list.")
+    category_other = _clean(category_other)[:80] if category == "Other" else ""
+    if category == "Other" and len(category_other) < 3:
+        raise HTTPException(422, "You chose 'Other': type what the grievance is about.")
     subject, details = _clean(subject)[:150], details.strip()[:3000]
     if len(subject) < 4 or len(details) < 10:
         raise HTTPException(422, "Give a short subject and describe the problem (at least 10 characters).")
@@ -1901,9 +2056,9 @@ async def new_grievance(request: Request, category: str = Form(...), subject: st
     for _ in range(5):
         ref = "SP" + datetime.now(IST).strftime("%y") + "-" + secrets.token_hex(3).upper()
         try:
-            gid = con.execute("INSERT INTO grievances(gp_id,ref,user_id,category,subject,details,private,lat,lng,photo,photo_mime,created_at,updated_at)"
-                              " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                              (gp, ref, user["id"], category, subject, details, int(category.startswith("Women")), lat, lng, pdata, pmime, now, now)).lastrowid
+            gid = con.execute("INSERT INTO grievances(gp_id,ref,user_id,category,category_other,subject,details,private,lat,lng,photo,photo_mime,created_at,updated_at)"
+                              " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                              (gp, ref, user["id"], category, category_other, subject, details, int(category.startswith("Women")), lat, lng, pdata, pmime, now, now)).lastrowid
             break
         except db.IntegrityError:
             continue
@@ -1916,21 +2071,31 @@ async def new_grievance(request: Request, category: str = Form(...), subject: st
 
 
 @app.get("/api/grievances")
-def grievances(scope: str = "mine", status: str = "", category: str = "", user=Depends(current_user), con=Depends(get_db)):
+def grievances(scope: str = "mine", status: str = "", category: str = "", gp_id: Optional[int] = None,
+                user=Depends(current_user), con=Depends(get_db)):
     if scope == "all":
         if user["role"] not in ("official", "admin"):
             raise HTTPException(403, "Only officials can see all grievances.")
-        q, args = "SELECT g.*, u.name owner, u.mobile owner_mobile FROM grievances g JOIN users u ON u.id=g.user_id WHERE g.gp_id=?", [my_gp(user)]
+        q = ("SELECT g.*, u.name owner, u.mobile owner_mobile, p.name gp_name, p.block gp_block, p.district gp_district "
+             "FROM grievances g JOIN users u ON u.id=g.user_id JOIN gps p ON p.id=g.gp_id WHERE 1=1")
+        args, where = [], ""
+        if user["role"] == "admin":  # the administrator sees every panchayat, or one chosen with gp_id
+            if gp_id:
+                where = " AND g.gp_id=?"; args.append(gp_id)
+        else:
+            where = " AND g.gp_id=?"; args.append(my_gp(user))
+        cargs = list(args)
+        q += where
         if status:
             q += " AND g.status=?"; args.append(status)
         if category:
             q += " AND g.category=?"; args.append(category)
         rows = con.execute(q + " ORDER BY (g.status IN ('Resolved','Rejected')), g.created_at DESC LIMIT 500", tuple(args)).fetchall()
-        counts = {r["status"]: r["n"] for r in con.execute("SELECT status, COUNT(*) n FROM grievances WHERE gp_id=? GROUP BY status", (my_gp(user),))}
+        counts = {r["status"]: r["n"] for r in con.execute("SELECT g.status, COUNT(*) n FROM grievances g WHERE 1=1" + where + " GROUP BY g.status", tuple(cargs))}
         return {"grievances": [_gview(r, (r["owner"], r["owner_mobile"])) for r in rows], "counts": counts,
-                "statuses": GRIEVANCE_STATUSES, "categories": GRIEVANCE_CATEGORIES}
+                "statuses": GRIEVANCE_STATUSES, "categories": GRIEVANCE_CATEGORIES, "all_panchayats": user["role"] == "admin" and not gp_id}
     rows = con.execute("SELECT * FROM grievances WHERE user_id=? ORDER BY created_at DESC", (user["id"],)).fetchall()
-    return {"grievances": [_gview(r) for r in rows], "categories": GRIEVANCE_CATEGORIES}
+    return {"grievances": [_gview(r) for r in rows], "categories": GRIEVANCE_CATEGORIES, "stages": GRIEVANCE_STAGES}
 
 
 @app.get("/api/grievances/{ref}")
@@ -1942,7 +2107,7 @@ def grievance_detail(ref: str, user=Depends(current_user), con=Depends(get_db)):
     msgs = [dict(r, meta=json.loads(r["meta"] or "{}")) for r in con.execute(q + " ORDER BY m.id", (g["id"],))]
     owner = con.execute("SELECT name, mobile FROM users WHERE id=?", (g["user_id"],)).fetchone()
     return {"grievance": _gview(g, (owner["name"], owner["mobile"]) if is_off else None), "messages": msgs,
-            "can_manage": is_off, "is_owner": g["user_id"] == user["id"], "statuses": GRIEVANCE_STATUSES}
+            "can_manage": is_off, "is_owner": g["user_id"] == user["id"], "statuses": GRIEVANCE_STATUSES, "stages": GRIEVANCE_STAGES}
 
 
 @app.get("/api/grievances/{ref}/photo")
@@ -2179,6 +2344,64 @@ def delete_shg(sid: int, request: Request, user=Depends(official), con=Depends(g
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- official figures (bundled from government sources)
+_OFFICIAL = None
+
+
+def official_data():
+    global _OFFICIAL
+    if _OFFICIAL is None:
+        try:
+            _OFFICIAL = json.loads((db.PAI_DIR / "official_tn.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            _OFFICIAL = {}
+    return _OFFICIAL
+
+
+def statutory_sabhas(year=None):
+    """Tamil Nadu's six mandatory Grama Sabha dates for a year, with whether each date has passed (India time)."""
+    today = datetime.now(IST).date()
+    year = year or today.year
+    out = []
+    for md, occasion in official_data().get("gram_sabha", {}).get("statutory_dates", []):
+        d = datetime.strptime(f"{year}-{md}", "%Y-%m-%d").date()
+        out.append({"date": d.isoformat(), "occasion": occasion, "passed": d <= today})
+    return out
+
+
+@app.get("/api/official")
+def official_figures(gp_id: Optional[int] = None, district: str = "", con=Depends(get_db)):
+    """Official figures for the dashboards. They come from government publications bundled with the app (each figure
+    carries its source); the gram-panchayat's own meetings, check-ins and works are the records entered here."""
+    data = official_data()
+    if not data:
+        return {"available": False}
+    gp = None
+    if gp_id:
+        gp = con.execute("SELECT id, name, block, district, pai2_themes FROM gps WHERE id=?", (gp_id,)).fetchone()
+        if gp:
+            district = gp["district"]
+    gs = data["gram_sabha"]
+    year = datetime.now(IST).year
+    sched = statutory_sabhas(year)
+    if gp:  # mark statutory dates for which this panchayat recorded a Grama Sabha in the app (within 3 days)
+        for s_ in sched:
+            day = datetime.strptime(s_["date"], "%Y-%m-%d").replace(tzinfo=IST).timestamp()
+            s_["recorded"] = bool(con.execute("SELECT 1 FROM meetings WHERE gp_id=? AND kind IN ('gram','special') AND starts_at BETWEEN ? AND ?",
+                                              (gp["id"], day - 3 * 86400, day + 4 * 86400)).fetchone())
+    dist = gs.get("sabhasaar_districts", {}).get(district) if district else None
+    themes = json.loads(gp["pai2_themes"]) if gp and gp["pai2_themes"] else None
+    return {"available": True, "state": data["state"], "compiled_on": data["compiled_on"], "sources": data["sources"],
+            "district": district or None,
+            "gram_sabha": {"per_year": len(sched), "year": year, "schedule": sched,
+                           "due_so_far": sum(1 for x in sched if x["passed"]), "note": gs["statutory_note"], "note_src": gs["statutory_src"],
+                           "monitoring_app": gs["monitoring_app"], "sabhasaar_state": gs["sabhasaar_state"],
+                           "sabhasaar_india": gs["sabhasaar_india"], "sabhasaar_district": dist, "events": gs["events"]},
+            "participation": data["participation"], "works": data["works"], "finance": data["finance"],
+            "pai_governance": {"score": themes[7][0], "grade": themes[7][1]} if themes else None,
+            "pai_women": {"score": themes[8][0], "grade": themes[8][1]} if themes else None}
+
+
 # ---------------------------------------------------------------- home dashboard
 @app.get("/api/home")
 def home(user=Depends(current_user), con=Depends(get_db)):
@@ -2262,6 +2485,61 @@ def admin_reset_password(uid: int, request: Request, user=Depends(admin), con=De
     con.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
     audit(con, request, user, "password_reset", f"user #{uid}")
     return {"temporary_password": temp}
+
+
+@app.get("/api/admin/overview")
+def admin_overview(gp_id: Optional[int] = None, user=Depends(admin), con=Depends(get_db)):
+    """Everything recorded in the portal, across all panchayats (or one, with gp_id): meetings, attendance check-ins,
+    grievances, resolutions, budget lines, scheme funds, documents and works."""
+    w, a = ("", ()) if not gp_id else (" AND m.gp_id=?", (gp_id,))
+    wg, ag = ("", ()) if not gp_id else (" AND x.gp_id=?", (gp_id,))
+    now = time.time()
+    one = lambda q, args=(): (con.execute(q, args).fetchone() or [0])[0] or 0
+    ck = con.execute("SELECT COUNT(*) n, SUM(CASE WHEN c.gender='female' THEN 1 ELSE 0 END) w FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE 1=1" + w, a).fetchone()
+    totals = {
+        "panchayats_active": one("SELECT COUNT(DISTINCT gp_id) FROM users WHERE gp_id IS NOT NULL AND role='official'" + (" AND gp_id=?" if gp_id else ""), a),
+        "citizens": one("SELECT COUNT(*) FROM users WHERE role='citizen' AND deleted_at IS NULL" + (" AND gp_id=?" if gp_id else ""), a),
+        "meetings_held": one("SELECT COUNT(*) FROM meetings m WHERE m.starts_at<=?" + w, (now,) + a),
+        "meetings_upcoming": one("SELECT COUNT(*) FROM meetings m WHERE m.starts_at>?" + w, (now,) + a),
+        "checkins": int(ck["n"] or 0), "women": int(ck["w"] or 0),
+        "grievances_open": one("SELECT COUNT(*) FROM grievances x WHERE x.status NOT IN ('Resolved','Rejected')" + wg, ag),
+        "grievances_resolved": one("SELECT COUNT(*) FROM grievances x WHERE x.status='Resolved'" + wg, ag),
+        "resolutions": one("SELECT COUNT(*) FROM resolutions r JOIN meetings m ON m.id=r.meeting_id WHERE 1=1" + w, a),
+        "documents": one("SELECT COUNT(*) FROM documents x WHERE 1=1" + wg, ag),
+        "works": one("SELECT COUNT(*) FROM works x WHERE 1=1" + wg, ag),
+    }
+    meetings = [dict(r) for r in con.execute(
+        "SELECT m.id, m.kind, m.title, m.ward, m.starts_at, m.ends_at, m.quorum, g.name gp, g.block, g.district, "
+        "(SELECT COUNT(*) FROM checkins c WHERE c.meeting_id=m.id) checkins, "
+        "(SELECT COUNT(*) FROM checkins c WHERE c.meeting_id=m.id AND c.gender='female') women "
+        "FROM meetings m JOIN gps g ON g.id=m.gp_id WHERE 1=1" + w + " ORDER BY m.starts_at DESC LIMIT 100", a)]
+    checkins = [_id_view(r) for r in con.execute(
+        "SELECT c.id, c.name, c.mobile, c.gender, c.aadhaar_last4, c.id_kind, c.ward, c.roll_match, c.phone_owner, c.verify_status, c.created_at, "
+        "m.title meeting, g.name gp FROM checkins c JOIN meetings m ON m.id=c.meeting_id JOIN gps g ON g.id=m.gp_id WHERE 1=1" + w
+        + " ORDER BY c.created_at DESC LIMIT 200", a)]
+    grievances = [dict(r) for r in con.execute(
+        "SELECT x.ref, x.category, x.category_other, x.subject, x.status, x.progress, x.private, x.created_at, x.updated_at, u.name owner, g.name gp "
+        "FROM grievances x JOIN users u ON u.id=x.user_id JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
+        + " ORDER BY (x.status IN ('Resolved','Rejected')), x.updated_at DESC LIMIT 200", ag)]
+    resolutions = [dict(r) for r in con.execute(
+        "SELECT r.id, r.number, r.subject, r.decision, r.impl_status, r.version, r.doc_name, r.updated_at, m.title meeting, m.starts_at, g.name gp "
+        "FROM resolutions r JOIN meetings m ON m.id=r.meeting_id JOIN gps g ON g.id=m.gp_id WHERE 1=1" + w + " ORDER BY r.updated_at DESC LIMIT 200", a)]
+    budget = [dict(r) for r in con.execute(
+        "SELECT x.year, g.name gp, SUM(CASE WHEN x.kind='receipt' THEN x.amount ELSE 0 END) receipts, "
+        "SUM(CASE WHEN x.kind='expenditure' THEN x.amount ELSE 0 END) expenditure, COUNT(*) lines "
+        "FROM budget_lines x JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg + " GROUP BY x.year, g.name ORDER BY x.year DESC, g.name LIMIT 200", ag)]
+    funds = [dict(r) for r in con.execute(
+        "SELECT x.year, x.scheme, x.opening, x.received, x.spent, g.name gp FROM scheme_funds x JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
+        + " ORDER BY x.year DESC, g.name, x.scheme LIMIT 300", ag)]
+    documents = [dict(r) for r in con.execute(
+        "SELECT x.id, x.category, x.title, x.year, x.name, x.uploaded_at, g.name gp FROM documents x JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
+        + " ORDER BY x.uploaded_at DESC LIMIT 200", ag)]
+    works = [dict(r) for r in con.execute(
+        "SELECT x.id, x.name, x.scheme, x.status, x.progress, x.sanctioned, x.spent, g.name gp FROM works x JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
+        + " ORDER BY x.updated_at DESC LIMIT 200", ag)]
+    gp = gp_row(con, gp_id) if gp_id else None
+    return {"scope": dict(gp) if gp else None, "totals": totals, "meetings": meetings, "checkins": checkins, "grievances": grievances,
+            "resolutions": resolutions, "budget": budget, "funds": funds, "documents": documents, "works": works}
 
 
 @app.get("/api/admin/audit")

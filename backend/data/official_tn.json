@@ -1,0 +1,381 @@
+{
+ "state": "Tamil Nadu",
+ "compiled_on": "2026-12-01",
+ "sources": {
+  "sabhasaar": {
+   "title": "SabhaSaar – Gram Sabha minutes generated (MoPR)",
+   "url": "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/dec/doc20251217734901.pdf",
+   "as_on": "2025-12-03"
+  },
+  "policy": {
+   "title": "Tamil Nadu RD&PR Department Policy Note 2024-25",
+   "url": "https://tnrd.tn.gov.in/policynotes/rd1_e_pn_2024_25.pdf",
+   "as_on": "2024-25"
+  },
+  "nirnay": {
+   "title": "DT Next, 29 Jul 2025 – Panchayat NIRNAY Gram Sabha mapping",
+   "url": "https://www.dtnext.in/amp/story/news/tamilnadu/tn-sets-benchmark-in-mgnrega-social-audit-transparency-841510",
+   "as_on": "2025-07-29"
+  },
+  "oct2025": {
+   "title": "ETV Bharat, 11 Oct 2025 – statewide Gram Sabha by video conference",
+   "url": "https://www.etvbharat.com/en/!state/stalin-holds-historic-gram-sabha-connecting-10000-panchayats-across-tamil-nadu-enn25101105228",
+   "as_on": "2025-10-10"
+  },
+  "lpgs": {
+   "title": "MoPR National Study on Low Participation in Gram Sabha (brief note)",
+   "url": "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/jun/doc2026630907001.pdf",
+   "as_on": "2026-06"
+  },
+  "pai": {
+   "title": "Panchayat Advancement Index, MoPR",
+   "url": "https://pai.gov.in",
+   "as_on": "2023-24"
+  }
+ },
+ "gram_sabha": {
+  "statutory_dates": [
+   [
+    "01-26",
+    "Republic Day"
+   ],
+   [
+    "03-22",
+    "World Water Day"
+   ],
+   [
+    "05-01",
+    "Labour Day"
+   ],
+   [
+    "08-15",
+    "Independence Day"
+   ],
+   [
+    "10-02",
+    "Gandhi Jayanti"
+   ],
+   [
+    "11-01",
+    "Local Bodies Day"
+   ]
+  ],
+  "statutory_src": "policy",
+  "statutory_note": "Tamil Nadu raised the mandatory Grama Sabha meetings from four to six a year (Policy Note 2024-25, section 2.3.1). Every registered voter of the village panchayat is a member.",
+  "monitoring_app": "Namma Grama Sabha mobile app records quorum, resolutions, nodal officers present, timings and photos (Policy Note 2024-25).",
+  "sabhasaar_state": {
+   "gps": 12482,
+   "with_minutes": 11874
+  },
+  "sabhasaar_india": {
+   "gps": 267940,
+   "with_minutes": 92376
+  },
+  "sabhasaar_districts": {
+   "Ariyalur": {
+    "gps": 201,
+    "with_minutes": 201
+   },
+   "Chengalpattu": {
+    "gps": 359,
+    "with_minutes": 359
+   },
+   "Coimbatore": {
+    "gps": 228,
+    "with_minutes": 228
+   },
+   "Cuddalore": {
+    "gps": 683,
+    "with_minutes": 683
+   },
+   "Dharmapuri": {
+    "gps": 251,
+    "with_minutes": 249
+   },
+   "Dindigul": {
+    "gps": 306,
+    "with_minutes": 247
+   },
+   "Erode": {
+    "gps": 225,
+    "with_minutes": 181
+   },
+   "Kallakurichi": {
+    "gps": 412,
+    "with_minutes": 412
+   },
+   "Kancheepuram": {
+    "gps": 274,
+    "with_minutes": 274
+   },
+   "Kanniyakumari": {
+    "gps": 95,
+    "with_minutes": 95
+   },
+   "Karur": {
+    "gps": 157,
+    "with_minutes": 157
+   },
+   "Krishnagiri": {
+    "gps": 333,
+    "with_minutes": 333
+   },
+   "Madurai": {
+    "gps": 420,
+    "with_minutes": 304
+   },
+   "Nagapattinam": {
+    "gps": 434,
+    "with_minutes": 416
+   },
+   "Namakkal": {
+    "gps": 310,
+    "with_minutes": 300
+   },
+   "Perambalur": {
+    "gps": 121,
+    "with_minutes": 121
+   },
+   "Pudukkottai": {
+    "gps": 489,
+    "with_minutes": 363
+   },
+   "Ramanathapuram": {
+    "gps": 429,
+    "with_minutes": 429
+   },
+   "Ranipet": {
+    "gps": 288,
+    "with_minutes": 288
+   },
+   "Salem": {
+    "gps": 385,
+    "with_minutes": 385
+   },
+   "Sivaganga": {
+    "gps": 440,
+    "with_minutes": 439
+   },
+   "Tenkasi": {
+    "gps": 221,
+    "with_minutes": 221
+   },
+   "Thanjavur": {
+    "gps": 589,
+    "with_minutes": 556
+   },
+   "Theni": {
+    "gps": 130,
+    "with_minutes": 130
+   },
+   "The Nilgiris": {
+    "gps": 35,
+    "with_minutes": 35
+   },
+   "Thoothukkudi": {
+    "gps": 403,
+    "with_minutes": 393
+   },
+   "Tiruchirappalli": {
+    "gps": 404,
+    "with_minutes": 404
+   },
+   "Tirunelveli": {
+    "gps": 204,
+    "with_minutes": 53
+   },
+   "Tirupathur": {
+    "gps": 208,
+    "with_minutes": 208
+   },
+   "Tiruppur": {
+    "gps": 265,
+    "with_minutes": 227
+   },
+   "Thiruvallur": {
+    "gps": 526,
+    "with_minutes": 526
+   },
+   "Tiruvannamalai": {
+    "gps": 842,
+    "with_minutes": 842
+   },
+   "Thiruvarur": {
+    "gps": 430,
+    "with_minutes": 430
+   },
+   "Vellore": {
+    "gps": 247,
+    "with_minutes": 247
+   },
+   "Viluppuram": {
+    "gps": 688,
+    "with_minutes": 688
+   },
+   "Virudhunagar": {
+    "gps": 450,
+    "with_minutes": 450
+   }
+  },
+  "events": [
+   {
+    "date": "2025-10-10",
+    "text": "Special Grama Sabhas held simultaneously in more than 10,000 village panchayats, addressed by the Chief Minister by video conference.",
+    "src": "oct2025"
+   },
+   {
+    "date": "2025-06-30",
+    "text": "Q1 2025-26: Grama Sabhas of 2,304 Tamil Nadu panchayats (18.4% of 12,522) mapped on the Panchayat NIRNAY portal, out of 4,463 in India.",
+    "src": "nirnay"
+   },
+   {
+    "date": "2023-03-22",
+    "text": "World Water Day 2023: a Grama Sabha was held in every village panchayat with a water-conservation pledge.",
+    "src": "policy"
+   }
+  ]
+ },
+ "participation": {
+  "women_reps": {
+   "vp_presidents": 7012,
+   "pu_chairpersons": 242,
+   "dp_chairpersons": 20,
+   "ward_members": 67756,
+   "share_pct": 56,
+   "src": "policy"
+  },
+  "lpgs": {
+   "src": "lpgs",
+   "barriers": [
+    [
+     "Livelihood and time constraints",
+     55.5
+    ],
+    [
+     "Awareness and communication",
+     16.22
+    ]
+   ],
+   "least_represented": [
+    [
+     "Migrant households",
+     17.61
+    ],
+    [
+     "Youth",
+     16.73
+    ],
+    [
+     "Elderly",
+     15.8
+    ],
+    [
+     "Women",
+     13.4
+    ]
+   ]
+  }
+ },
+ "works": {
+  "src": "policy",
+  "items": [
+   [
+    "MGNREGS workers given employment, 2023-24",
+    "79.39 lakh"
+   ],
+   [
+    "MGNREGS wage rate from 01.04.2024 (same for men and women)",
+    "₹319 / day"
+   ],
+   [
+    "Natural-resource works taken up, 2023-24",
+    "2,88,769"
+   ],
+   [
+    "Natural-resource works completed, 2023-24",
+    "2,39,701"
+   ],
+   [
+    "Spent on natural-resource works, 2023-24",
+    "₹7,724.57 crore (57% of spending)"
+   ],
+   [
+    "Water-conservation structures built, 2023 campaign",
+    "1,30,816"
+   ],
+   [
+    "Anaithu Grama Anna Marumalarchi Thittam II – VPs selected 2024-25",
+    "2,482 (₹1,147.28 crore)"
+   ],
+   [
+    "Rural roads works (MGSMT), 2022-24",
+    "7,465 works, 9,651 km"
+   ],
+   [
+    "Health buildings under 15th Finance Commission, 2021-24",
+    "675 works"
+   ],
+   [
+    "Kalaignarin Kanavu Illam houses completed, 2024-25",
+    "99,453"
+   ]
+  ],
+  "social_audit": "Social audit of MGNREGS works is done by the Grama Sabha through trained Community Resource Persons from SHGs; the Centre sets aside 0.5% of scheme funds for it.",
+  "social_audit_src": "policy"
+ },
+ "finance": {
+  "src": "policy",
+  "fc15_vp_crore": [
+   [
+    "2020-21",
+    2885.6
+   ],
+   [
+    "2021-22",
+    2132.8
+   ],
+   [
+    "2022-23",
+    2208.8
+   ],
+   [
+    "2023-24",
+    2232.8
+   ],
+   [
+    "2024-25",
+    2365.6
+   ],
+   [
+    "2025-26",
+    2307.2
+   ]
+  ],
+  "items": [
+   [
+    "State devolution grant to local bodies, 2024-25",
+    "₹6,902.60 crore"
+   ],
+   [
+    "Sixth State Finance Commission share of state own tax revenue",
+    "10%"
+   ],
+   [
+    "Village panchayats' share of SFC devolution (DP:PU:VP)",
+    "6 : 39 : 55"
+   ],
+   [
+    "15th FC grant split, tied : untied",
+    "60 : 40"
+   ],
+   [
+    "15th FC vertical share (District : Block : Village)",
+    "5 : 15 : 80"
+   ],
+   [
+    "Capital Grant Fund 2024-25",
+    "₹1,233 crore"
+   ]
+  ]
+ }
+}
