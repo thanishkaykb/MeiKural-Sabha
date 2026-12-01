@@ -34,21 +34,10 @@
   ],
   "shortcuts": [
     {
-      "name": "Health ReportMate",
+      "name": "My health reports",
       "short_name": "Health",
-      "description": "Your Health, Your Understanding",
-      "url": "/health#/dashboard",
-      "icons": [
-        {
-          "src": "icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "Medicine Reminders",
-      "short_name": "Medicines",
-      "url": "/health#/medicines",
+      "description": "Health camps and your medical reports explained in simple words",
+      "url": "/#hrm",
       "icons": [
         {
           "src": "icon-192.png",

@@ -1,5 +1,13 @@
 # Health ReportMate integration report
 
+> **Update (Dec 2026):** Health ReportMate now lives inside the portal, as the **My Medical Reports** tab of the
+> **Health camps** page (`#hrm`; code in `frontend_src/health_inapp.js`). It keeps the core functions: upload a report
+> (PDF, photo or pasted text), plain-language explanation with normal-range bars, family members, trends, and the
+> report assistant. The separate `/health` page was removed and now redirects to `/#hrm`; `/health-share` stays.
+> If neither `HEALTH_ENCRYPTION_KEY` nor `SP_SECRET` is set, a key is generated once and kept in the database
+> (settings `hrm_db_key`), so the module works right after deploy. Setting `HEALTH_ENCRYPTION_KEY` later is still
+> recommended; records written with the stored key stay readable.
+
 **Health ReportMate – Your Health, Your Understanding** is the ReportMate medical-report application, rebuilt as a module of Sabha Pramaan. It runs on Sabha Pramaan's FastAPI backend and database, and citizens use their existing Sabha Pramaan sign-in.
 
 ## 1. What was integrated
