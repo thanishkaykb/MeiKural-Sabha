@@ -26,14 +26,10 @@ def available() -> bool:
 
 
 def _load_model_bytes() -> bytes:
-    """The stored model keeps its weights as float16 (smaller file); expand them back to float32."""
-    import onnx
-    from onnx import numpy_helper
-    m = onnx.load(str(MODEL_PATH))
-    for init in m.graph.initializer:
-        if init.data_type == onnx.TensorProto.FLOAT16:
-            init.CopyFrom(numpy_helper.from_array(numpy_helper.to_array(init).astype(np.float32), init.name))
-    return m.SerializeToString()
+    """The stored model keeps its weights as float16 (smaller file) with Cast nodes to float32 built into the graph,
+    so onnxruntime loads it as-is. (The `onnx` package is no longer needed at runtime: it added ~30 MB and pushed
+    the Vercel function over its size limit.)"""
+    return MODEL_PATH.read_bytes()
 
 
 def session():

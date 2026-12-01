@@ -1,10 +1,9 @@
 fastapi==0.118.0
-uvicorn[standard]>=0.30
+uvicorn>=0.30  # plain: the [standard] extras (uvloop, watchfiles...) add ~25 MB and pushed the Vercel function over its 225 MB limit
 python-multipart>=0.0.9
 pillow>=10.0
 numpy>=1.26
 psycopg[binary]>=3.2
-onnx>=1.16
 onnxruntime>=1.18
 # Health ReportMate (medical report module)
 cryptography>=42
