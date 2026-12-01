@@ -1,6 +1,10 @@
 """Finding the database URL under the names Vercel/Neon integrations use, and the village directory working
 before a database is connected."""
-import db
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+import db  # noqa: E402
 
 
 def test_find_database_url_names():
