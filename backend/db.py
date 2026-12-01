@@ -20,7 +20,9 @@ UPLOAD_DIR = DATA_DIR / "uploads"  # only used for photos saved by older version
 if IS_PG:
     import psycopg
     IntegrityError = (sqlite3.IntegrityError, psycopg.errors.IntegrityError)
+    PG_ERRORS = (psycopg.Error,)
 else:
+    PG_ERRORS = ()
     IntegrityError = (sqlite3.IntegrityError,)
 
 
