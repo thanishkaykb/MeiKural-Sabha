@@ -24,7 +24,35 @@ for _f in sorted((src / "i18n_values").glob("*.json")):
 # Language list order and the English name shown next to each native name ("தமிழ் - Tamil").
 i18n += "\nconst LANG_ORDER = ['en','ta','hi','te','kn','ml','bn','mr','gu','pa','or','ur'];"
 i18n += "\nObject.assign(I18N.en, {_en: 'English'}); Object.assign(I18N.ta, {_en: 'Tamil'}); Object.assign(I18N.hi, {_en: 'Hindi'}); Object.assign(I18N.ur, {_en: 'Urdu'});"
-i18n = fix(i18n)
+# Only English is built into the page. Every other language is a separate, cached file (public/i18n-<code>.<hash>.js)
+# that the page loads only when that language is chosen, so the first load is a fraction of the size.
+import hashlib as _hl, subprocess as _sp
+_dump = _sp.run(["node", "-e", "const fs=require('fs');eval(fs.readFileSync(0,'utf8')+';globalThis.__o={I18N,LANG_ORDER}');"
+                 "process.stdout.write(JSON.stringify(__o))"], input=i18n, capture_output=True, text=True, check=True)
+_all = _json.loads(_dump.stdout)
+_packs, _order = _all["I18N"], _all["LANG_ORDER"]
+for _old in (src.parent / "public").glob("i18n-*.js"):
+    _old.unlink()
+_files, _meta = {}, {}
+for _c, _d in _packs.items():
+    if _c == "en":
+        continue
+    _body = fix(f"Object.assign(I18N.{_c}, {_json.dumps(_d, ensure_ascii=False, separators=(',', ':'))}); I18N.{_c}._stub = 0;\n")
+    _name = f"i18n-{_c}.{_hl.sha256(_body.encode()).hexdigest()[:10]}.js"
+    (src.parent / "public" / _name).write_text(_body, encoding="utf-8")
+    _files[_c] = "/" + _name
+    _meta[_c] = {k: _d[k] for k in ("_name", "_en", "_locale", "_dir") if k in _d}
+    _meta[_c]["_stub"] = 1
+_j = lambda o: _json.dumps(o, ensure_ascii=False, separators=(",", ":"))  # noqa: E731
+i18n = fix(f"const I18N = {{en: {_j(_packs['en'])}}};\nObject.assign(I18N, {_j(_meta)});\n"
+           f"const LANG_ORDER = {_j(_order)};\nconst LANG_FILES = {_j(_files)};\n"
+           # Load the saved language's file before the app starts (same-origin, cached after the first visit).
+           "(function () { var l; try { l = JSON.parse(localStorage.getItem('sp_lang')); } catch (e) {}\n"
+           "  l = l || (navigator.language || 'en').slice(0, 2);\n"
+           "  if (LANG_FILES[l]) document.write('<script src=\"' + LANG_FILES[l] + '\"><\\/script>'); })();\n"
+           "function loadLang(l) { return new Promise(function (ok) { if (!I18N[l] || !I18N[l]._stub) return ok();\n"
+           "  var s = document.createElement('script'); s.src = LANG_FILES[l]; s.onload = s.onerror = function () { ok(); };\n"
+           "  document.head.appendChild(s); }); }")
 js = (src / "app.js").read_text(encoding="utf-8").rstrip()
 # Health camps → "My health reports" (Health ReportMate in the portal): its code goes inside app.js's block scope,
 # its translations of ReportMate's new labels (HRM_EXTRA) next to it, and its styles into the page's stylesheet.

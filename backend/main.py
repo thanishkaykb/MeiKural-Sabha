@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response as RawResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -160,6 +161,7 @@ async def lifespan(_app):
 
 app = FastAPI(title="Sabha Pramaan API", version="3.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json")
+app.add_middleware(GZipMiddleware, minimum_size=1024)  # page and lists travel compressed (about a quarter of the size)
 
 
 @app.exception_handler(Exception)
@@ -1068,49 +1070,85 @@ def location_counts(con):
     return {"districts": int(r["d"] or 0), "blocks": int(r["b"] or 0), "gram_panchayats": int(r["g"] or 0)}
 
 
+# The village directory never changes while the server runs (it is loaded once from backend/data/pai_*.json.gz), so
+# the lists are kept in memory after the first request and the browser and Vercel's CDN may keep them too: a district,
+# block or village list then arrives in milliseconds without waking the database. Errors are never cached.
+_LOC_CACHE: dict = {}
+_LOC_LOCK = threading.Lock()
+
+
+def _loc_headers():
+    if db.IS_PG:  # the real database: ids are permanent, so the CDN may serve them for a day (and refresh in the background)
+        return {"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"}
+    return {"Cache-Control": "public, max-age=300"}  # temporary copy (no database yet): keep it short
+
+
+def _loc(key, build):
+    body = _LOC_CACHE.get(key)
+    if body is None:
+        ensure_ready()
+        con = db.connect()
+        try:
+            body = json.dumps(build(con), separators=(",", ":"), ensure_ascii=False).encode()
+        finally:
+            con.close()
+        with _LOC_LOCK:
+            if len(_LOC_CACHE) > 3000:  # searches are open-ended; keep memory bounded
+                _LOC_CACHE.clear()
+            _LOC_CACHE[key] = body
+    return RawResponse(body, media_type="application/json", headers=_loc_headers())
+
+
+def _avg(v):
+    return round(float(v), 2) if v is not None else None
+
+
 @app.get("/api/pai/districts")
-def pai_districts(con=Depends(get_db)):
-    if not con.execute("SELECT 1 FROM gps LIMIT 1").fetchone():
-        raise HTTPException(503, LOCATIONS_MISSING)
-    rows = con.execute("SELECT district_id id, district name, COUNT(*) gps, AVG(pai2) avg2, AVG(pai1) avg1 FROM gps "
-                       "GROUP BY district_id, district ORDER BY district").fetchall()
-    return {"districts": [dict(r, avg2=round(float(r["avg2"]), 2) if r["avg2"] is not None else None,
-                                avg1=round(float(r["avg1"]), 2) if r["avg1"] is not None else None) for r in rows],
-            "meta": pai_meta(con)}
+def pai_districts():
+    def build(con):
+        if not con.execute("SELECT 1 FROM gps LIMIT 1").fetchone():
+            raise HTTPException(503, LOCATIONS_MISSING)
+        rows = con.execute("SELECT district_id id, district name, COUNT(*) gps, AVG(pai2) avg2, AVG(pai1) avg1 FROM gps "
+                           "GROUP BY district_id, district ORDER BY district").fetchall()
+        return {"districts": [dict(r, avg2=_avg(r["avg2"]), avg1=_avg(r["avg1"])) for r in rows], "meta": pai_meta(con)}
+    return _loc("d", build)
 
 
 @app.get("/api/pai/blocks")
-def pai_blocks(district_id: int, con=Depends(get_db)):
-    if not con.execute("SELECT 1 FROM gps WHERE district_id=? LIMIT 1", (district_id,)).fetchone():
-        raise HTTPException(404, "District not found.")
-    rows = con.execute("SELECT block_id id, block name, COUNT(*) gps, AVG(pai2) avg2, AVG(pai1) avg1 FROM gps WHERE district_id=? "
-                       "GROUP BY block_id, block ORDER BY block", (district_id,)).fetchall()
-    return {"blocks": [dict(r, avg2=round(float(r["avg2"]), 2) if r["avg2"] is not None else None,
-                             avg1=round(float(r["avg1"]), 2) if r["avg1"] is not None else None) for r in rows]}
+def pai_blocks(district_id: int):
+    def build(con):
+        rows = con.execute("SELECT block_id id, block name, COUNT(*) gps, AVG(pai2) avg2, AVG(pai1) avg1 FROM gps WHERE district_id=? "
+                           "GROUP BY block_id, block ORDER BY block", (district_id,)).fetchall()
+        if not rows:
+            raise HTTPException(404, "District not found.")
+        return {"blocks": [dict(r, avg2=_avg(r["avg2"]), avg1=_avg(r["avg1"])) for r in rows]}
+    return _loc(("b", district_id), build)
 
 
 @app.get("/api/pai/gps")
-def pai_gps(block_id: int, district_id: Optional[int] = None, con=Depends(get_db)):
-    parent = con.execute("SELECT district_id FROM gps WHERE block_id=? LIMIT 1", (block_id,)).fetchone()
-    if not parent or (district_id is not None and parent["district_id"] != district_id):
-        raise HTTPException(404, "Block not found in the selected district.")
-    rows = con.execute("SELECT id, name, pai2, pai1, pai2_themes FROM gps WHERE block_id=? ORDER BY name", (block_id,)).fetchall()
-    out = []
-    for r in rows:
-        t = json.loads(r["pai2_themes"]) if r["pai2_themes"] else None
-        out.append({"id": r["id"], "name": r["name"], "pai2": r["pai2"], "pai1": r["pai1"], "grade": grade_of(r["pai2"]),
-                    "governance": t[7][0] if t else None})
-    return {"gps": out}
+def pai_gps(block_id: int, district_id: Optional[int] = None):
+    def build(con):
+        rows = con.execute("SELECT id, name, pai2, pai1, pai2_themes, district_id FROM gps WHERE block_id=? ORDER BY name",
+                           (block_id,)).fetchall()
+        if not rows or (district_id is not None and rows[0]["district_id"] != district_id):
+            raise HTTPException(404, "Block not found in the selected district.")
+        out = []
+        for r in rows:
+            t = json.loads(r["pai2_themes"]) if r["pai2_themes"] else None
+            out.append({"id": r["id"], "name": r["name"], "pai2": r["pai2"], "pai1": r["pai1"], "grade": grade_of(r["pai2"]),
+                        "governance": t[7][0] if t else None})
+        return {"gps": out}
+    return _loc(("g", block_id, district_id), build)
 
 
 @app.get("/api/pai/search")
-def pai_search(q: str, con=Depends(get_db)):
-    q = q.strip()
+def pai_search(q: str):
+    q = q.strip().lower()
     if len(q) < 2:
         return {"gps": []}
-    rows = con.execute("SELECT id, name, block, district, pai2 FROM gps WHERE LOWER(name) LIKE ? ORDER BY name LIMIT 30",
-                       (f"%{q.lower()}%",)).fetchall()
-    return {"gps": [dict(r) for r in rows]}
+    return _loc(("s", q[:60]), lambda con: {"gps": [dict(r) for r in con.execute(
+        "SELECT id, name, block, district, pai2 FROM gps WHERE LOWER(name) LIKE ? ORDER BY name LIMIT 30",
+        (f"%{q[:60]}%",)).fetchall()]})
 
 
 def _avg_themes(con, where, args):
@@ -2615,6 +2653,8 @@ def index():
 @app.get("/{name}")
 def static_file(name: str):
     f = FRONTEND / name
+    if re.fullmatch(r"i18n-[a-z]{2}\.[0-9a-f]{10}\.js", name) and f.exists():  # language file; its name changes with its content
+        return FileResponse(f, media_type="application/javascript", headers={"Cache-Control": "public, max-age=31536000, immutable"})
     if name in STATIC and f.exists():
         headers = {"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"} if name == "sw.js" else {}
         return FileResponse(f, media_type=STATIC[name], headers=headers)
