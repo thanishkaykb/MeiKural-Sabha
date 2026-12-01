@@ -63,5 +63,8 @@
 "nothing_yet": "Nothing recorded yet.",
 "year": "Year",
 "number": "No.",
-"lines": "Lines"
+"lines": "Lines",
+"type_to_search": "Type to search…",
+"clear": "Clear",
+"info_add_hint": "Add the Panchayat's details (president, secretary, office, population, wards) with Edit details."
 }
