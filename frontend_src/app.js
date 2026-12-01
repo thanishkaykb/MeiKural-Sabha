@@ -45,6 +45,10 @@ async function busy(el, fn) { el.classList.add("loading"); try { return await fn
 const pill = (c, s) => `<span class="pill ${c}">${esc(s)}</span>`;
 const bar = (p, col) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, p || 0))}%${col ? ";background:" + col : ""}"></i></div>`;
 const kpi = (v, l) => `<div class="kpi"><b>${esc(v)}</b><small>${esc(l)}</small></div>`;
+// Only figures that exist: a number nobody has recorded or published (0, "–", "0 / 0", ₹0) is left out, not shown as zero.
+const known = v => !(v == null || v === 0 || v === "" || /^(–|-|0|₹0|0%|0 \/ 0|₹0 \/ ₹0)$/.test(String(v).trim()));
+const kpiIf = (v, l) => known(v) ? kpi(v, l) : "";
+const kpiRow = (cls, ...items) => { const h = items.join(""); return h ? `<div class="kpis${cls ? " " + cls : ""}">${h}</div>` : ""; };
 const empty = s => `<div class="empty">${esc(s)}</div>`;
 const gradeCls = g => !g ? "w" : (g === "A+" || g === "A") ? "ok" : g === "B" ? "w" : "b";
 const gradeLbl = g => g ? `${g.grade} · ${t("grade_" + g.grade)}` : "–";
@@ -69,44 +73,78 @@ async function districts() { if (!PC.d) PC.d = uniq((await api("/api/pai/distric
 async function blocks(d) { if (!PC.b[d]) PC.b[d] = uniq((await api("/api/pai/blocks?district_id=" + encodeURIComponent(d))).blocks); return PC.b[d]; }
 async function gpsOf(b, d) { if (!PC.g[b]) PC.g[b] = uniq((await api("/api/pai/gps?block_id=" + encodeURIComponent(b) + (d ? "&district_id=" + encodeURIComponent(d) : ""))).gps); return PC.g[b]; }
 function picker(box, onPick, init) {
+  // Three type-to-search boxes (district → block → village). Typing shows a live list of matching names; picking one
+  // fills the next level. Every load carries a generation number, so a slow answer for an earlier choice can never
+  // overwrite the current one (that is how a Kallakurichi block could stay under Ariyalur).
   const id = "p" + Math.random().toString(36).slice(2, 7);
   const lvl = (k, lab) => `<div class="plvl"><label for="${id}${k}">${t(lab)}</label>
-     <input type="search" class="pfilter" id="${id}${k}f" placeholder="${esc(t("type_to_filter"))}" aria-label="${esc(t(lab) + " – " + t("type_to_filter"))}" hidden>
-     <select id="${id}${k}" disabled><option value="">${t("choose")}</option></select><div class="pstat" id="${id}${k}s" aria-live="polite"></div></div>`;
+     <div class="cbx"><input id="${id}${k}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}${k}l" autocomplete="off" placeholder="${esc(t("type_to_search"))}" disabled><button type="button" class="cbx-x" aria-label="${esc(t("clear"))}" hidden>×</button>
+     <ul class="cbx-l" id="${id}${k}l" role="listbox" hidden></ul></div><div class="pstat" id="${id}${k}s" aria-live="polite"></div></div>`;
   box.innerHTML = `<div class="picker">${lvl("d", "district")}${lvl("b", "block")}${lvl("g", "village")}</div>
    <div class="psearch"><input type="search" id="${id}s" placeholder="${esc(t("search_village"))}" aria-label="${esc(t("search_village"))}"><div class="pres" id="${id}r"></div></div>`;
-  const L = k => ({ sel: $("#" + id + k, box), f: $("#" + id + k + "f", box), st: $("#" + id + k + "s", box), rows: [], lab: r => r.name });
+  const L = (k, next) => { const inp = $("#" + id + k, box); return { inp, list: $("#" + id + k + "l", box), x: inp.nextElementSibling, st: $("#" + id + k + "s", box), rows: [], val: null, gen: 0, act: -1, lab: r => r.name, sub: () => "" }; };
   const D = L("d"), B = L("b"), G = L("g"), S = $("#" + id + "s", box), R = $("#" + id + "r", box);
-  G.lab = r => r.name + (r.pai2 != null ? `  (PAI ${num(r.pai2)})` : "");
+  G.sub = r => r.pai2 != null ? "PAI " + num(r.pai2) : "";
   const state = { gp: null };
   const status = (x, kind, msg, retry) => {
     x.st.className = "pstat" + (kind ? " " + kind : "");
     x.st.innerHTML = msg ? esc(msg) + (retry ? ` <button type="button" class="btn s">${t("retry")}</button>` : "") : "";
     if (retry) x.st.querySelector("button").addEventListener("click", retry);
   };
-  const draw = (x, keep) => { const q = x.f.value.trim().toLowerCase(), cur = keep ?? x.sel.value;
-    const rows = q ? x.rows.filter(r => x.lab(r).toLowerCase().includes(q)) : x.rows;
-    x.sel.innerHTML = `<option value="">${t("choose")}${q ? ` (${rows.length})` : ""}</option>` + rows.map(r => `<option value="${esc(r.id)}">${esc(x.lab(r))}</option>`).join("");
-    if (cur && rows.some(r => String(r.id) === String(cur))) x.sel.value = cur;
-    if (q && !rows.length) status(x, "w", t("no_match")); else if (x.rows.length) status(x, "", ""); };
-  const reset = x => { x.rows = []; x.f.value = ""; x.f.hidden = true; x.sel.disabled = true; x.sel.innerHTML = `<option value="">${t("choose")}</option>`; status(x, "", ""); };
+  const norm = s => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
+  const matches = x => { const q = norm(x.inp.value); if (!q || (x.val != null && x.inp.value === x.lab(x.rows.find(r => String(r.id) === String(x.val)) || {}))) return x.rows;
+    const starts = [], has = []; x.rows.forEach(r => { const n = norm(x.lab(r)); if (n.startsWith(q)) starts.push(r); else if (n.includes(q)) has.push(r); }); return starts.concat(has); };
+  const close = x => { x.list.hidden = true; x.inp.setAttribute("aria-expanded", "false"); x.act = -1; };
+  const open = x => { if (x.inp.disabled) return; const rows = matches(x).slice(0, 200);
+    x.list.innerHTML = rows.length ? rows.map((r, i) => `<li role="option" id="${x.list.id}${i}" data-id="${esc(r.id)}" aria-selected="${String(r.id) === String(x.val)}">${esc(x.lab(r))}${x.sub(r) ? ` <small>${esc(x.sub(r))}</small>` : ""}</li>`).join("") : `<li class="none">${esc(t("no_match"))}</li>`;
+    x.list.hidden = false; x.inp.setAttribute("aria-expanded", "true"); x.act = -1; };
+  const highlight = (x, i) => { const items = $$("li[data-id]", x.list); if (!items.length) return; x.act = (i + items.length) % items.length;
+    items.forEach((li, j) => li.classList.toggle("act", j === x.act)); items[x.act].scrollIntoView({ block: "nearest" }); x.inp.setAttribute("aria-activedescendant", items[x.act].id); };
+  const reset = x => { x.gen++; x.rows = []; x.val = null; x.inp.value = ""; x.inp.disabled = true; x.x.hidden = true; close(x); status(x, "", ""); };
   async function load(x, fetcher, keep) {
-    reset(x); status(x, "busy", t("loading"));
-    try { x.rows = await fetcher(); }
-    catch (e) { status(x, "b", (e && e.message) || t("err_generic"), () => load(x, fetcher, keep)); return false; }
-    if (!x.rows.length) { status(x, "w", t("no_options")); return false; }
-    x.f.hidden = x.rows.length < 12; x.sel.disabled = false; draw(x, keep); status(x, "", ""); return true;
+    reset(x); const gen = x.gen; status(x, "busy", t("loading"));
+    let rows; try { rows = await fetcher(); }
+    catch (e) { if (gen === x.gen) status(x, "b", (e && e.message) || t("err_generic"), () => load(x, fetcher, keep)); return false; }
+    if (gen !== x.gen) return false;  // a newer choice replaced this one while it loaded
+    x.rows = rows;
+    if (!rows.length) { status(x, "w", t("no_options")); return false; }
+    x.inp.disabled = false; status(x, "", "");
+    if (keep != null) { const r = rows.find(r => String(r.id) === String(keep)); if (r) { x.val = r.id; x.inp.value = x.lab(r); x.x.hidden = false; } }
+    return true;
   }
-  D.f.addEventListener("input", () => draw(D)); B.f.addEventListener("input", () => draw(B)); G.f.addEventListener("input", () => draw(G));
-  D.sel.addEventListener("change", async () => { reset(B); reset(G); state.gp = null; if (D.sel.value) await load(B, () => blocks(D.sel.value)); });
-  B.sel.addEventListener("change", async () => { reset(G); state.gp = null; if (B.sel.value) await load(G, () => gpsOf(B.sel.value, D.sel.value)); });
-  G.sel.addEventListener("change", () => { state.gp = G.sel.value ? +G.sel.value : null; if (state.gp) onPick(state.gp); });
+  const levels = [D, B, G];
+  async function choose(x, r) {
+    x.val = r.id; x.inp.value = x.lab(r); x.x.hidden = false; close(x); status(x, "", "");
+    if (x === D) { reset(G); state.gp = null; await load(B, () => blocks(r.id)); if (!B.inp.disabled) B.inp.focus(); }
+    else if (x === B) { state.gp = null; await load(G, () => gpsOf(r.id, D.val)); if (!G.inp.disabled) G.inp.focus(); }
+    else { state.gp = +r.id; onPick(state.gp); }
+  }
+  function unchoose(x) { if (x.val == null) return; x.val = null; if (x === D) { reset(B); reset(G); } else if (x === B) reset(G); state.gp = null; }
+  levels.forEach(x => {
+    x.inp.addEventListener("focus", () => open(x));
+    x.inp.addEventListener("click", () => open(x));
+    x.inp.addEventListener("input", () => { unchoose(x); x.x.hidden = !x.inp.value; open(x); const n = $$("li[data-id]", x.list).length; status(x, n ? "" : "w", n ? "" : t("no_match")); });
+    x.inp.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown") { e.preventDefault(); if (x.list.hidden) open(x); highlight(x, x.act + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); highlight(x, x.act - 1); }
+      else if (e.key === "Enter") { const items = $$("li[data-id]", x.list); const li = items[x.act] || (items.length === 1 ? items[0] : null);
+        if (!x.list.hidden && li) { e.preventDefault(); const r = x.rows.find(r => String(r.id) === li.dataset.id); if (r) choose(x, r); } }
+      else if (e.key === "Escape") close(x);
+    });
+    x.inp.addEventListener("blur", () => setTimeout(() => { close(x);
+      if (x.val == null && x.inp.value.trim()) { const m = matches(x); if (m.length === 1) choose(x, m[0]); } }, 150));
+    x.list.addEventListener("mousedown", e => e.preventDefault());  // keep focus in the box while clicking an option
+    x.list.addEventListener("click", e => { const li = e.target.closest("li[data-id]"); if (!li) return; const r = x.rows.find(r => String(r.id) === li.dataset.id); if (r) choose(x, r); });
+    x.x.addEventListener("click", () => { unchoose(x); x.inp.value = ""; x.x.hidden = true; x.inp.focus(); });
+  });
   async function setTo(g) { if (!g) return;
-    if (!D.rows.length && !(await load(D, districts, g.district_id))) return;
-    D.f.value = ""; draw(D, g.district_id);
+    if (!D.rows.length && !(await load(D, districts))) return;
+    const d = D.rows.find(r => String(r.id) === String(g.district_id)); if (!d) return;
+    D.val = d.id; D.inp.value = D.lab(d); D.x.hidden = false; reset(G);
     if (!(await load(B, () => blocks(g.district_id), g.block_id))) return;
+    if (String(B.val) !== String(g.block_id)) return;
     if (!(await load(G, () => gpsOf(g.block_id, g.district_id), g.id))) return;
-    state.gp = g.id; }
+    state.gp = G.val != null ? +G.val : null; }
   load(D, districts).then(ok => { if (ok && init) setTo(init); });
   let st; S.addEventListener("input", () => { clearTimeout(st); st = setTimeout(async () => { const q = S.value.trim(); if (q.length < 2) { R.innerHTML = ""; return; }
     R.innerHTML = `<div class="empty">${t("loading")}</div>`;
@@ -115,7 +153,7 @@ function picker(box, onPick, init) {
     catch (e) { R.innerHTML = `<div class="empty">${esc(e.message)}</div>`; } }, 250); });
   R.addEventListener("click", async e => { const b = e.target.closest("button[data-id]"); if (!b) return;
     try { const d = await api("/api/pai/gp/" + b.dataset.id); await setTo(d.gp); R.innerHTML = ""; S.value = ""; onPick(d.gp.id); } catch (err) { toast(err.message, true); } });
-  return { get: () => state.gp, path: () => ({ district_id: D.sel.value ? +D.sel.value : null, block_id: B.sel.value ? +B.sel.value : null, gp_id: state.gp }), setTo };
+  return { get: () => state.gp, path: () => ({ district_id: D.val != null ? +D.val : null, block_id: B.val != null ? +B.val : null, gp_id: state.gp }), setTo };
 }
 
 // ------------------------------------------------------------------ router
@@ -320,7 +358,7 @@ async function pgHome(v) {
      <p>${t("home_sub", { gp: esc(g.name) })}</p><div class="cta"><a class="btn s" href="#checkin">${t("n_checkin")}</a><a class="btn o light" href="#grievance">${t("raise_grievance")}</a></div></div>
      <a class="scorecard" href="#panchayat"><small>${t("pai_overall")} · 2023-24</small><div class="big" style="color:${scoreCol(g.pai2)}">${num(g.pai2)}</div>${g.grade ? pill(gradeCls(g.grade.grade), gradeLbl(g.grade)) : ""}
        ${g.governance ? `<div class="gov"><span>${t("theme7")}</span><b>${num(g.governance[0])}</b></div>` : ""}<span class="more">${t("see_pai")} →</span></a></div></section>
-   <section class="band"><div class="wrap"><div class="kpis">${kpi(d.my_open_grievances, t("my_open_grievances"))}${kpi(d.camps_upcoming, t("camps_upcoming"))}${kpi(d.works, t("works_tracked"))}${off ? kpi(d.open_grievances, t("open_grievances_gp")) + kpi(d.pending_calls, t("pending_calls")) : ""}</div>
+   <section class="band"><div class="wrap">${kpiRow("", kpiIf(d.my_open_grievances, t("my_open_grievances")), kpiIf(d.camps_upcoming, t("camps_upcoming")), kpiIf(d.works, t("works_tracked")), off ? kpiIf(d.open_grievances, t("open_grievances_gp")) + kpiIf(d.pending_calls, t("pending_calls")) : "")}
      <div class="g2"><div class="card notice-card"><h3>${t("next_meeting")}</h3>${n ? `<div class="date">${esc(fDT(n.starts_at))}</div>${n.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<p><b>${esc(n.title)}</b><br>${esc(n.venue)}${n.ward ? " · " + t("ward") + " " + esc(n.ward) : ""}</p>${n.agenda_items.length ? `<p class="hint">${n.agenda_items.map(esc).join(" · ")}</p>` : ""}<a class="btn o sm" href="#meetings">${t("details")}</a>` : empty(t("no_meeting"))}</div>
      <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health"].concat(["women", "app"], off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div><div id="offh"></div></div></section>`;
   fillOff("#offh", d => offGS(d, true));
@@ -338,7 +376,7 @@ function offGS(d, compact) {
   const sabhasaar = `<h4>${t("sabhasaar_title")}</h4>${ss.map(([n, v]) => `<div class="rows"><div class="r"><span>${esc(n)}</span>${bar(pct(v.with_minutes, v.gps), "var(--ok)")}<b>${num(v.with_minutes, 0)} / ${num(v.gps, 0)} (${num(pct(v.with_minutes, v.gps), 1)}%)</b></div></div>`).join("")}${srcTag(d, "sabhasaar")}`;
   if (compact) return `<div class="card mt offc"><h3>${t("gs_statutory", { y: g.year })}</h3><p class="hint">${t("gs_due", { n: g.due_so_far, t: g.per_year })} · ${t("recorded_here")}: <b>${rec}</b></p>${sched}${dist ? `<p class="hint">${t("sabhasaar_title")} – ${esc(d.district)}: <b>${num(dist.with_minutes, 0)} / ${num(dist.gps, 0)}</b></p>` : ""}${srcTag(d, g.note_src)}</div>`;
   return `<div class="card mt offc"><h3>${t("off_title")} · ${t("n_meetings")}</h3><p class="hint">${t("off_sub")}</p>
-    <div class="kpis">${kpi(g.per_year, t("gs_per_year"))}${kpi(g.due_so_far + " / " + g.per_year, t("gs_due_label", { y: g.year }))}${kpi(rec, t("recorded_here"))}${dist ? kpi(num(pct(dist.with_minutes, dist.gps), 1) + "%", t("sabhasaar_short", { d: d.district })) : ""}${d.pai_governance ? kpi(num(d.pai_governance.score), t("theme7") + " (PAI)") : ""}</div>
+    <div class="kpis">${kpi(g.per_year, t("gs_per_year"))}${kpi(g.due_so_far + " / " + g.per_year, t("gs_due_label", { y: g.year }))}${kpiIf(rec, t("recorded_here"))}${dist ? kpi(num(pct(dist.with_minutes, dist.gps), 1) + "%", t("sabhasaar_short", { d: d.district })) : ""}${d.pai_governance ? kpi(num(d.pai_governance.score), t("theme7") + " (PAI)") : ""}</div>
     <h4>${t("gs_statutory", { y: g.year })}</h4>${sched}<p class="hint">${esc(g.note)} ${esc(g.monitoring_app)}</p>${srcTag(d, g.note_src)}
     <div class="g2"><div>${sabhasaar}</div><div><h4>${t("off_events")}</h4>${g.events.map(e => `<div class="li"><span><b>${esc(fDate(new Date(e.date + "T10:00:00+05:30").getTime() / 1000))}</b> – ${esc(e.text)}${srcTag(d, e.src)}</span></div>`).join("")}</div></div>
     <p class="demo">${t("local_records_note")}</p></div>`;
@@ -375,23 +413,26 @@ function drawGp(box, d) {
   const delta = p2.overall != null && p1.overall != null ? p2.overall - p1.overall : null;
   const canEdit = ME && (ME.role === "admin" || (ME.role === "official" && ME.gp && ME.gp.id === g.id));
   const mine = ME && ME.gp && ME.gp.id === g.id;
+  const hasP1 = (p1.themes || []).some(x => x && x.score != null);
   const th = (p2.themes || []).map((x, i) => { const p1x = p1.themes ? p1.themes[i] : null;
-    return `<tr class="${i === 7 ? "hl" : ""}"><td>${t("theme" + i)}</td><td style="min-width:120px">${bar(x.score, scoreCol(x.score))}</td><td class="n"><b>${num(x.score)}</b></td><td>${x.grade ? pill(gradeCls(x.grade), x.grade) : "–"}</td><td class="n">${num(p1x && p1x.score)}</td><td class="n">${num(d.block_theme_avg && d.block_theme_avg[i])}</td><td class="n">${num(d.district_theme_avg && d.district_theme_avg[i])}</td></tr>`; }).join("");
-  const val = (k, f) => info && info[k] ? (f ? f(info[k]) : esc(info[k])) : `<span class="muted">${t("not_provided")}</span>`;
+    return `<tr class="${i === 7 ? "hl" : ""}"><td>${t("theme" + i)}</td><td style="min-width:120px">${bar(x.score, scoreCol(x.score))}</td><td class="n"><b>${num(x.score)}</b></td><td>${x.grade ? pill(gradeCls(x.grade), x.grade) : ""}</td>${hasP1 ? `<td class="n">${p1x && p1x.score != null ? num(p1x.score) : ""}</td>` : ""}<td class="n">${num(d.block_theme_avg && d.block_theme_avg[i])}</td><td class="n">${num(d.district_theme_avg && d.district_theme_avg[i])}</td></tr>`; }).join("");
+  const row = (lab, k, f) => info && info[k] ? `<dt>${t(lab)}</dt><dd>${f ? f(info[k]) : esc(info[k])}</dd>` : "";
+  const infoRows = (info && info.head_name ? `<dt>${t("head")}</dt><dd>${esc(info.head_title || "")} ${esc(info.head_name)}${info.head_phone ? " · " + tel(info.head_phone) : ""}</dd>` : "")
+    + (info && info.secretary_name ? `<dt>${t("secretary")}</dt><dd>${esc(info.secretary_name)}${info.secretary_phone ? " · " + tel(info.secretary_phone) : ""}</dd>` : "")
+    + row("office", "office_address") + row("office_hours", "office_hours") + row("email", "email") + row("population", "population", x => num(x, 0))
+    + row("households", "households", x => num(x, 0)) + row("wards", "wards") + row("lgd_code", "lgd_code")
+    + (d.quorum ? `<dt>${t("quorum")}</dt><dd>${d.quorum} (${t("women_min")} ${Math.ceil(d.quorum / 3)})</dd>` : "");
+
   box.innerHTML = `<div class="gphead"><div><h2>${esc(g.name)}</h2><p class="sub">${t("village_panchayat")} · ${esc(g.block)} ${t("block").toLowerCase()} · ${esc(g.district)} · ${esc(g.state)}</p></div>
      ${ME && !mine && ME.role !== "official" ? `<button class="btn o sm" id="setMine" type="button">${t("set_my_village")}</button>` : ""}</div>
    <div class="g3 pai-top"><div class="card center"><small>${t("pai_overall")} · PAI 2.0 (2023-24)</small><div class="ring" style="--v:${p2.overall || 0};--c:${scoreCol(p2.overall)}"><div><b>${num(p2.overall)}</b><small>/100</small></div></div>${p2.grade ? pill(gradeCls(p2.grade.grade), gradeLbl(p2.grade)) : pill("w", t("no_score"))}
-      <p class="hint">PAI 1.0 (2022-23): <b>${num(p1.overall)}</b>${delta != null ? ` <span style="color:${delta >= 0 ? "var(--ok)" : "var(--bad)"}">${delta >= 0 ? "▲" : "▼"} ${num(Math.abs(delta))}</span>` : ""}</p></div>
+      ${p1.overall != null ? `<p class="hint">PAI 1.0 (2022-23): <b>${num(p1.overall)}</b>${delta != null ? ` <span style="color:${delta >= 0 ? "var(--ok)" : "var(--bad)"}">${delta >= 0 ? "▲" : "▼"} ${num(Math.abs(delta))}</span>` : ""}</p>` : ""}</div>
     <div class="card"><h3>${t("ranking")}</h3>${["block", "district", "state"].map(k => r[k] ? `<div class="rankrow"><span>${t("rank_in_" + k)}</span><b>${num(r[k].rank, 0)} / ${num(r[k].of, 0)}</b><small>${t("average")}: ${num(r[k].avg)}</small></div>` : "").join("") || empty(t("no_score"))}</div>
     <div class="card gov-card"><h3>${t("theme7")}</h3>${p2.themes ? `<div class="big" style="color:${scoreCol(p2.themes[7].score)}">${num(p2.themes[7].score)}</div>${pill(gradeCls(p2.themes[7].grade), p2.themes[7].grade || "–")}<p class="hint">${t("block")}: ${num(d.block_theme_avg && d.block_theme_avg[7])} · ${t("district")}: ${num(d.district_theme_avg && d.district_theme_avg[7])}</p>` : empty(t("no_score"))}</div></div>
-   <div class="card mt" style="padding:0;overflow:hidden"><div class="pad"><h3>${t("theme_scores")}</h3></div><div class="scroll"><table class="stack"><thead><tr><th>${t("theme")}</th><th></th><th class="n">2023-24</th><th>${t("grade")}</th><th class="n">2022-23</th><th class="n">${t("block_avg")}</th><th class="n">${t("district_avg")}</th></tr></thead><tbody>${th || `<tr><td colspan="7">${empty(t("no_score"))}</td></tr>`}</tbody></table></div></div>
+   <div class="card mt" style="padding:0;overflow:hidden"><div class="pad"><h3>${t("theme_scores")}</h3></div><div class="scroll"><table class="stack"><thead><tr><th>${t("theme")}</th><th></th><th class="n">2023-24</th><th>${t("grade")}</th>${hasP1 ? `<th class="n">2022-23</th>` : ""}<th class="n">${t("block_avg")}</th><th class="n">${t("district_avg")}</th></tr></thead><tbody>${th || `<tr><td colspan="7">${empty(t("no_score"))}</td></tr>`}</tbody></table></div></div>
    <div class="g2 mt"><div class="card profile"><h3>${t("village_info")}</h3>
       <p class="notice-tn">${t("tn_special_officers")}</p>
-      <dl><dt>${t("head")}</dt><dd>${info && info.head_name ? `${esc(info.head_title || "")} ${esc(info.head_name)} · ${tel(info.head_phone)}` : `<span class="muted">${t("not_provided")}</span>`}</dd>
-      <dt>${t("secretary")}</dt><dd>${info && info.secretary_name ? `${esc(info.secretary_name)} · ${tel(info.secretary_phone)}` : `<span class="muted">${t("not_provided")}</span>`}</dd>
-      <dt>${t("office")}</dt><dd>${val("office_address")}</dd><dt>${t("office_hours")}</dt><dd>${val("office_hours")}</dd><dt>${t("email")}</dt><dd>${val("email")}</dd>
-      <dt>${t("population")}</dt><dd>${val("population", x => num(x, 0))}</dd><dt>${t("households")}</dt><dd>${val("households", x => num(x, 0))}</dd><dt>${t("wards")}</dt><dd>${val("wards")}</dd><dt>${t("lgd_code")}</dt><dd>${val("lgd_code")}</dd>
-      ${d.quorum ? `<dt>${t("quorum")}</dt><dd>${d.quorum} (${t("women_min")} ${Math.ceil(d.quorum / 3)})</dd>` : ""}</dl>
+      ${infoRows ? `<dl>${infoRows}</dl>` : canEdit ? `<p class="hint">${t("info_add_hint")}</p>` : ""}
       ${d.officials.length ? `<p class="hint">${t("officials_here")}: ${d.officials.map(o => esc(o.name) + (o.designation ? " (" + esc(tv(o.designation)) + ")" : "")).join(", ")}</p>` : ""}
       ${info && info.updated_at ? `<p class="hint">${t("updated_on")} ${esc(fDate(info.updated_at))}</p>` : ""}
       ${canEdit ? `<button class="btn o sm" id="editInfo" type="button">${t("edit_details")}</button>` : ""}</div>
@@ -406,7 +447,7 @@ function drawGp(box, d) {
     $("#blk").innerHTML = `<table><thead><tr><th>#</th><th>${t("village")}</th><th class="n">PAI</th><th class="n">${t("theme7_short")}</th></tr></thead><tbody>${sorted.map((x, i) => `<tr class="${x.id === g.id ? "hl" : ""} click" data-id="${x.id}"><td>${i + 1}</td><td>${esc(x.name)}</td><td class="n">${num(x.pai2)}</td><td class="n">${num(x.governance)}</td></tr>`).join("")}</tbody></table>`;
     $("#blk").addEventListener("click", async e => { const tr = e.target.closest("tr[data-id]"); if (!tr) return; const dd = await api("/api/pai/gp/" + tr.dataset.id); VIEWGP = dd.gp; store.set("sp_last_gp", dd.gp); render(); }); });
   api("/api/pai/top?district_id=" + g.district_id).then(tp => { const gr = ["A+", "A", "B", "C", "D"];
-    $("#dsum").innerHTML = `<div class="kpis">${kpi(num(tp.count, 0), t("villages_scored"))}${gr.map(x => kpi(num(tp.grades[x] || 0, 0), x + " · " + t("grade_" + x))).join("")}</div><div class="g2"><div><h4>${t("top_villages")}</h4><ol>${tp.top.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div><div><h4>${t("needs_support")}</h4><ol>${tp.bottom.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div></div>`; });
+    $("#dsum").innerHTML = `<div class="kpis">${kpi(num(tp.count, 0), t("villages_scored"))}${gr.map(x => tp.grades[x] ? kpi(num(tp.grades[x], 0), x + " · " + t("grade_" + x)) : "").join("")}</div><div class="g2"><div><h4>${t("top_villages")}</h4><ol>${tp.top.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div><div><h4>${t("needs_support")}</h4><ol>${tp.bottom.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div></div>`; });
   const sm = $("#setMine"); if (sm) sm.addEventListener("click", async () => { try { ME = (await api("/api/auth/me", { method: "PATCH", body: { gp_id: g.id } })).user; toast(t("saved")); buildNav(); sm.remove(); } catch (e) { toast(e.message, true); } });
   const ed = $("#editInfo"); if (ed) ed.addEventListener("click", () => editInfo(g, info || {}));
 }
@@ -425,8 +466,8 @@ async function pgMeetings(v, alive) {
   const d = await api("/api/meetings"); if (!alive()) return;
   const ms = d.meetings, up = ms.filter(m => m.status === "upcoming").sort((a, b) => a.starts_at - b.starts_at)[0];
   const done = ms.filter(m => m.status !== "upcoming" && m.kind !== "mahila"), tot = done.reduce((a, m) => a + m.checkins, 0), wom = done.reduce((a, m) => a + m.women, 0);
-  v.innerHTML = page(t("n_meetings"), t("meetings_sub"), `<div class="kpis">${kpi(done.length, t("meetings_held"))}${kpi(done.length ? Math.round(tot / done.length) : "–", t("avg_attendance"))}${kpi(tot ? Math.round(100 * wom / tot) + "%" : "–", t("women_share"))}${kpi(done.filter(m => m.quorum_met).length + " / " + done.length, t("quorum_met"))}</div>
-    <p class="hint">${t("local_kpi_note")}</p><div id="offgs"></div>
+  v.innerHTML = page(t("n_meetings"), t("meetings_sub"), `${done.length ? `<div class="kpis">${kpi(done.length, t("meetings_held"))}${kpiIf(tot ? Math.round(tot / done.length) : null, t("avg_attendance"))}${kpiIf(tot ? Math.round(100 * wom / tot) + "%" : null, t("women_share"))}${done.some(m => m.quorum) ? kpi(done.filter(m => m.quorum_met).length + " / " + done.filter(m => m.quorum).length, t("quorum_met")) : ""}</div>
+    <p class="hint">${t("local_kpi_note")}</p>` : ""}<div id="offgs"></div>
     <div class="card mt" style="padding:0;overflow:hidden"><div class="scroll"><table class="stack"><thead><tr><th>${t("date")}</th><th>${t("meeting")}</th><th class="n">${t("checkins")}</th><th class="n">${t("photo_count")}</th><th class="n">${t("women")}</th><th>${t("quorum")}</th><th>${t("integrity")}</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click" data-id="${m.id}" tabindex="0"><td>${esc(fDate(m.starts_at))} ${m.status === "live" ? `<span class="live">${t("live")}</span>` : m.status === "upcoming" ? pill("w", t("upcoming")) : ""}</td><td>${esc(m.title)}</td><td class="n">${m.checkins}</td><td class="n">${m.photo_estimate ?? "–"}</td><td class="n">${m.women}</td><td>${m.status === "upcoming" || !m.quorum ? "–" : m.quorum_met ? pill("ok", t("met")) : pill("b", t("not_met"))}</td><td>${m.integrity == null ? "–" : riskPill(m.integrity)}</td></tr>`).join("") || `<tr><td colspan="7">${empty(t("no_meetings"))}</td></tr>`}</tbody></table></div></div>
     <div class="card mt" id="sug"></div>`);
@@ -563,7 +604,7 @@ async function pgWorks(v, alive) {
   const d = await api("/api/works"); if (!alive()) return;
   const W = d.works, off = ME.role !== "citizen", sanc = W.reduce((a, w) => a + w.sanctioned, 0), spent = W.reduce((a, w) => a + w.spent, 0);
   const stc = s => s === "Completed" ? "ok" : s === "Abandoned" ? "b" : "w";
-  v.innerHTML = page(t("n_works"), t("works_sub"), `<div class="kpis">${kpi(W.length, t("works_tracked"))}${kpi(W.filter(w => w.status === "Completed").length, t("ws_Completed"))}${kpi(W.filter(w => w.status === "Ongoing").length, t("ws_Ongoing"))}${kpi(W.filter(w => w.status === "Abandoned").length, t("ws_Abandoned"))}${kpi(rupees(spent), t("spent_of", { s: rupees(sanc) }))}</div><p class="hint">${t("local_kpi_note")}</p>
+  v.innerHTML = page(t("n_works"), t("works_sub"), `${W.length ? `${kpiRow("", kpi(W.length, t("works_tracked")), kpiIf(W.filter(w => w.status === "Completed").length, t("ws_Completed")), kpiIf(W.filter(w => w.status === "Ongoing").length, t("ws_Ongoing")), kpiIf(W.filter(w => w.status === "Abandoned").length, t("ws_Abandoned")), sanc ? kpi(rupees(spent), t("spent_of", { s: rupees(sanc) })) : "")}<p class="hint">${t("local_kpi_note")}</p>` : ""}
     ${off ? `<details class="card mb"><summary><b>${t("add_work")}</b></summary><form id="wf" class="mt"><label for="w_n">${t("work_name")}</label><input id="w_n" maxlength="160"><div class="g3"><div><label for="w_s">${t("scheme")}</label><input id="w_s" maxlength="100"></div><div><label for="w_w">${t("ward")}</label><input id="w_w" maxlength="20"></div><div><label for="w_a">${t("agency")}</label><input id="w_a" maxlength="120"></div></div><div class="g3"><div><label for="w_m">${t("sanctioned_rs")}</label><input id="w_m" inputmode="decimal"></div><div><label for="w_sd">${t("start_date")}</label><input id="w_sd" type="date"></div><div><label for="w_ed">${t("end_date")}</label><input id="w_ed" type="date"></div></div><button class="btn p mt">${t("save")}</button><div class="msg" id="wm"></div></form></details>` : ""}
     <div class="g3">${W.map(w => `<div class="card"><div>${pill(stc(w.status), t("ws_" + w.status))} ${w.ward ? pill("w", t("ward") + " " + w.ward) : ""}</div><h3 class="mt">${esc(w.name)}</h3><p class="hint">${esc(w.scheme || "–")}${w.agency ? " · " + esc(w.agency) : ""}${w.start_date ? "<br>" + esc(w.start_date) + " → " + esc(w.end_date || "…") : ""}</p>
       <div class="rows"><div class="r"><span>${t("progress")}</span>${bar(w.progress, "var(--gr)")}<b>${w.progress}%</b></div><div class="r"><span>${t("spent")}</span>${bar(w.sanctioned ? 100 * w.spent / w.sanctioned : 0, "var(--sf)")}<b>${rupees(w.spent)} / ${rupees(w.sanctioned)}</b></div></div>
@@ -704,11 +745,11 @@ async function pgWomen(v, alive) {
   const d = await api("/api/women"); if (!alive()) return;
   const off = ME.role !== "citizen", now = Date.now() / 1000, pw = d.pai_women;
   v.innerHTML = page(t("n_women"), t("women_sub"), `<div class="g3"><div class="card center"><small>${t("theme8")} · PAI 2.0</small><div class="ring" style="--v:${pw ? pw.score : 0};--c:${scoreCol(pw && pw.score)}"><div><b>${num(pw && pw.score)}</b><small>/100</small></div></div>${pw ? pill(gradeCls(pw.grade), pw.grade) : ""}<p class="hint">${t("block_avg")}: ${num(d.block_avg)} · ${t("district_avg")}: ${num(d.district_avg)}</p></div>
-     <div class="card"><h3>${t("participation")}</h3><div class="kpis one">${kpi(d.women_share != null ? d.women_share + "%" : "–", t("women_share_gs"))}${kpi(d.mahila_held, t("mahila_held"))}${kpi(d.women_grievances_resolved + " / " + d.women_grievances, t("women_grv_resolved"))}</div></div>
+     ${(() => { const r = kpiRow("one", kpiIf(d.women_share != null && d.attendance ? d.women_share + "%" : null, t("women_share_gs")), kpiIf(d.mahila_held, t("mahila_held")), d.women_grievances ? kpi(d.women_grievances_resolved + " / " + d.women_grievances, t("women_grv_resolved")) : ""); return r ? `<div class="card"><h3>${t("participation")}</h3>${r}</div>` : ""; })()}
      <div class="card help"><h3>${t("helplines")}</h3>${d.helplines.map(h => `<div class="li"><span>${esc(tv(h.name))}</span><a class="btn s sm" href="tel:${esc(h.number)}">${esc(h.number)}</a></div>`).join("")}<p class="hint">${t("private_grievance_hint")}</p><a class="btn o sm" href="#grievance">${t("raise_private")}</a></div></div><div id="offw"></div>
     <div class="g2 mt"><div class="card"><h3>${t("mahila_sabhas")}</h3>${d.mahila_sabhas.map(m => `<div class="li"><span><b>${esc(m.title)}</b><br><small class="muted">${esc(fDT(m.starts_at))} · ${esc(m.venue)}</small></span>${pill(m.starts_at > now ? "ok" : "w", m.starts_at > now ? t("upcoming") : t("held"))}</div>`).join("") || empty(t("no_mahila"))}${off ? `<p><a class="btn o sm" href="#desk">${t("schedule_mahila")}</a></p>` : ""}</div>
      <div class="card"><h3>${t("trainings")}</h3>${d.trainings.map(c => `<div class="li"><span><b>${esc(c.title)}</b><br><small class="muted">${esc(tv(c.camp_type))} · ${esc(fDT(c.starts_at))} · ${esc(c.venue)}</small></span><a class="btn p sm" href="#health">${t("register")}</a></div>`).join("") || empty(t("no_trainings"))}</div></div>
-    <div class="card mt"><h3>${t("shg_directory")}</h3><div class="kpis">${kpi(d.shgs.length, t("shgs"))}${kpi(d.shg_members, t("shg_members"))}${kpi(d.shgs.filter(s => s.bank_linked).length, t("bank_linked"))}</div>
+    <div class="card mt"><h3>${t("shg_directory")}</h3>${kpiRow("", kpiIf(d.shgs.length, t("shgs")), kpiIf(d.shg_members, t("shg_members")), kpiIf(d.shgs.filter(s => s.bank_linked).length, t("bank_linked")))}
       <div class="scroll"><table class="stack"><thead><tr><th>${t("shg")}</th><th>${t("activity")}</th><th class="n">${t("members")}</th><th>${t("leader")}</th><th>${t("products")}</th>${off ? "<th></th>" : ""}</tr></thead><tbody>${d.shgs.map(s => `<tr><td><b>${esc(s.name)}</b>${s.formed_year ? `<br><small class="muted">${t("since")} ${s.formed_year}</small>` : ""}${s.bank_linked ? " " + pill("ok", t("bank_linked")) : ""}</td><td>${esc(s.activity)}</td><td class="n">${s.members}</td><td>${esc(s.leader)}${s.contact ? `<br>${tel(s.contact)}` : ""}</td><td>${esc(s.products)}</td>${off ? `<td><button class="rowbtn sd" data-id="${s.id}" type="button">${t("remove")}</button></td>` : ""}</tr>`).join("") || `<tr><td colspan="6">${empty(t("no_shgs"))}</td></tr>`}</tbody></table></div>
       ${off ? `<details class="mt"><summary><b>${t("add_shg")}</b></summary><form id="shf" class="mt"><div class="g3"><div><label for="s_n">${t("shg")}</label><input id="s_n" maxlength="120"></div><div><label for="s_a">${t("activity")}</label><input id="s_a" maxlength="160"></div><div><label for="s_m">${t("members")}</label><input id="s_m" inputmode="numeric"></div></div><div class="g3"><div><label for="s_l">${t("leader")}</label><input id="s_l" maxlength="80"></div><div><label for="s_c">${t("contact_phone")}</label><input id="s_c" maxlength="15"></div><div><label for="s_y">${t("formed_year")}</label><input id="s_y" inputmode="numeric"></div></div><label for="s_p">${t("products")}</label><input id="s_p" maxlength="300"><label class="check"><input type="checkbox" id="s_b"> ${t("bank_linked")}</label><button class="btn p mt">${t("save")}</button><div class="msg" id="sm"></div></form></details>` : ""}</div>
     <div class="card mt"><h3>${t("schemes")}</h3><div class="g2">${d.schemes.map(s => `<div class="scheme"><b>${esc(s.name)}</b><small class="muted">${esc(tv(s.by))}</small><p>${esc(tv(s.what))}</p><a href="${esc(s.url)}" target="_blank" rel="noopener">${t("official_site")} ↗</a></div>`).join("")}</div><p class="demo">${t("schemes_note")}</p></div>`);
