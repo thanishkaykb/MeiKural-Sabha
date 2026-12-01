@@ -34,16 +34,17 @@ _dump = _sp.run(["node", "-e", "const fs=require('fs');eval(fs.readFileSync(0,'u
                  "process.stdout.write(JSON.stringify(__o))"], input=i18n, capture_output=True, text=True, check=True)
 _all = _json.loads(_dump.stdout)
 _packs, _order = _all["I18N"], _all["LANG_ORDER"]
-for _old in (src.parent / "public").glob("i18n-*.js"):
-    _old.unlink()
+# Older hashed language files (i18n-xx.<hash>.js) are kept so a tab opened before a deploy still loads its language.
 _files, _meta = {}, {}
 for _c, _d in _packs.items():
     if _c == "en":
         continue
     _body = fix(f"Object.assign(I18N.{_c}, {_json.dumps(_d, ensure_ascii=False, separators=(',', ':'))}); I18N.{_c}._stub = 0;\n")
-    _name = f"i18n-{_c}.{_hl.sha256(_body.encode()).hexdigest()[:10]}.js"
+    # Fixed file name with the content hash as a query: a page left open across an update still finds its language
+    # (it simply gets the newest file), and browsers fetch a fresh copy whenever the text changes.
+    _name = f"i18n-{_c}.js"
     (src.parent / "public" / _name).write_text(_body, encoding="utf-8")
-    _files[_c] = "/" + _name
+    _files[_c] = f"/{_name}?v={_hl.sha256(_body.encode()).hexdigest()[:10]}"
     _meta[_c] = {k: _d[k] for k in ("_name", "_en", "_locale", "_dir") if k in _d}
     _meta[_c]["_stub"] = 1
 _j = lambda o: _json.dumps(o, ensure_ascii=False, separators=(",", ":"))  # noqa: E731

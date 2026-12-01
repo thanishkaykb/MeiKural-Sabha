@@ -12,7 +12,7 @@ node = r"""
 const fs=require('fs'),path=require('path');const pub=process.argv[1];const h=fs.readFileSync(path.join(pub,'index.html'),'utf8');
 const m=h.match(/const I18N = \{en:[\s\S]*?\nconst LANG_FILES = [^\n]*/);
 eval(m[0].replace('const I18N','var I18N').replace('const LANG_ORDER','var LANG_ORDER').replace('const LANG_FILES','var LANG_FILES'));
-for (const c in LANG_FILES) eval(fs.readFileSync(path.join(pub,LANG_FILES[c].slice(1)),'utf8'));
+for (const c in LANG_FILES) eval(fs.readFileSync(path.join(pub,LANG_FILES[c].slice(1).split('?')[0]),'utf8'));
 process.stdout.write(JSON.stringify({I18N, LANG_ORDER}));
 """
 data = json.loads(subprocess.check_output(["node", "-e", node, str(root / "public")]))
