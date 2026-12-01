@@ -79,6 +79,9 @@ _IDX = None
 _IDX_LOCK = threading.Lock()
 _OFFICIAL_TEXT = None
 _NO_THINKING = True
+_ANSWERS: dict = {}  # same question, same language, anonymous visitor: reuse the AI's answer for 10 minutes
+HOWTO = r"\bhow\b(?! many| much)|sign ?in|log ?in|register|check ?in|password|website|\bsite\b|\bapp\b|\bpage\b|language|download|எப்படி|பதிவு|कैसे|लॉगिन"
+STATE_WORDS = r"tamil\s*nadu|state|mgnreg|wage|finance|fund|grant|devolution|women rep|reservation|gram sabhas? (held|conducted)|தமிழ்நாடு|மாநில"
 
 
 def norm(s: str) -> str:
@@ -282,7 +285,18 @@ def district_facts(con, did):
     return {"type": "district", "id": did, "name": r["district"], "blocks_count": int(r["b"]), "village_panchayats": int(r["n"]),
             "scored_pai2": int(r["scored"]), "avg_pai2": round(float(r["avg2"]), 2) if r["avg2"] is not None else None,
             "avg_pai1": round(float(r["avg1"]), 2) if r["avg1"] is not None else None, "blocks": blocks,
-            "top": _top(con, "district_id=?", (did,)), "bottom": _top(con, "district_id=?", (did,), 3, True), **_activity(con, "district_id=?", (did,))}
+            "top": _top(con, "district_id=?", (did,)), "bottom": _top(con, "district_id=?", (did,), 3, True),
+            "gram_sabha_minutes": _sabhasaar(r["district"]), **_activity(con, "district_id=?", (did,))}
+
+
+def _sabhasaar(district):
+    """District-wise Gram Sabha minutes from MoPR's SabhaSaar annexure (official_tn.json)."""
+    try:
+        d = json.loads(OFFICIAL.read_text(encoding="utf-8"))
+        v = d["gram_sabha"]["sabhasaar_districts"].get(district)
+        return {**v, "as_on": d["sources"]["sabhasaar"].get("as_on"), "source": d["sources"]["sabhasaar"].get("title")} if v else None
+    except Exception:
+        return None
 
 
 def state_facts(con):
@@ -297,6 +311,55 @@ def state_facts(con):
             "top": _top(con, "1=1", ()), "bottom": _top(con, "1=1", (), 3, True), **_activity(con, "1=1", ())}
 
 
+def official_items():
+    """The state's official figures as (label, value, source title, source url) rows, for questions without a place."""
+    try:
+        d = json.loads(OFFICIAL.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    src = d.get("sources", {})
+    def row(label, value, key):
+        s_ = src.get(key, {})
+        return {"label": label, "value": value, "source": s_.get("title", ""), "url": s_.get("url", ""), "as_on": s_.get("as_on", "")}
+    out = [row(a, b, d["works"]["src"]) for a, b in d.get("works", {}).get("items", [])]
+    out += [row(a, b, d["finance"]["src"]) for a, b in d.get("finance", {}).get("items", [])]
+    gs = d.get("gram_sabha", {})
+    if gs.get("statutory_dates"):
+        out.append(row("Mandatory Grama Sabha meetings a year in Tamil Nadu (dates)",
+                       f"{len(gs['statutory_dates'])}: " + ", ".join(f"{n} ({md[3:]}/{md[:2]})" for md, n in gs["statutory_dates"]), gs.get("statutory_src", "policy")))
+    if gs.get("sabhasaar_state"):
+        st = gs["sabhasaar_state"]
+        out.append(row("Village panchayats with Gram Sabha minutes on SabhaSaar", f"{st['with_minutes']:,} of {st['gps']:,}", "sabhasaar"))
+    w = d.get("participation", {}).get("women_reps")
+    if w:
+        out.append(row("Women elected representatives in rural local bodies",
+                       f"{w['share_pct']}%: {w['vp_presidents']:,} village panchayat presidents, {w['ward_members']:,} ward members", w["src"]))
+    return out
+
+
+_OFF_ROWS = None
+OFF_SYN = {"wage": "wage salary pay daily coolie", "mgnregs": "mgnrega mgnregs nrega 100 days job card employment",
+           "grama sabha": "gram grama sabha meetings dates mandatory", "women": "women woman female reservation"}
+
+
+def official_matches(text, n=3):
+    global _OFF_ROWS
+    if _OFF_ROWS is None:
+        _OFF_ROWS = official_items()
+    words = {w for w in norm(text).split() if len(w) >= 3 and w not in STOP or w in ("sabha", "gram", "grama")}
+    for k, syn in OFF_SYN.items():
+        if words & set(syn.split()):
+            words |= set(syn.split())
+    scored = []
+    for r in _OFF_ROWS:
+        lw = set(norm(r["label"]).split())
+        hit = len(words & lw)
+        if hit:
+            scored.append((hit, r))
+    scored.sort(key=lambda x: -x[0])
+    return [r for h, r in scored[:n] if h >= (2 if len(words) > 3 else 1)]
+
+
 def official_text():
     global _OFFICIAL_TEXT
     if _OFFICIAL_TEXT is None:
@@ -305,6 +368,54 @@ def official_text():
         except Exception:
             _OFFICIAL_TEXT = ""
     return _OFFICIAL_TEXT
+
+
+# ---------------------------------------------------------------- what the question asks for
+# Each intent: words in English, Tamil, Hindi (and common romanised Tamil). The card then shows only those facts.
+INTENTS = {
+    "score": r"\bpai\b|score|grade|rank|ranking|perform|index|மதிப்பெண்|தரம்|தரவரிசை|स्कोर|रैंक|ग्रेड",
+    "secretary": r"secretar|\bsecy\b|செயலர்|செயலாளர்|सचिव",
+    "head": r"president|\bhead\b|sarpanch|thalaivar|special officer|leader|chairman|தலைவர்|தனி அலுவலர்|सरपंच|प्रधान|मुखिया",
+    "officials": r"official|officer|staff|\bwho\b|அலுவலர்|அதிகாரி|யார்|अधिकारी|कौन",
+    "contact": r"contact|phone|mobile|call\b|address|office|email|timing|hours|தொலைபேசி|முகவரி|அலுவலகம்|फोन|पता|कार्यालय|संपर्क",
+    "population": r"population|households|people|families|மக்கள்தொகை|குடும்ப|जनसंख्या|परिवार",
+    "wards": r"\bwards?\b|வார்டு|वार्ड",
+    "meetings": r"meeting|sabha|minutes|agenda|கூட்டம்|சபை|बैठक|सभा",
+    "grievance": r"grievance|complain|problem|issue|குறை|புகார்|शिकायत",
+    "works": r"\bworks?\b|project|mgnrega|scheme|construction|பணி|திட்ட|कार्य|योजना",
+    "count_districts": r"how many districts|number of districts|எத்தனை மாவட்ட|कितने (ज़िले|जिले)",
+    "count_blocks": r"how many blocks|number of blocks|blocks count|எத்தனை ஒன்றிய|कितने ब्लॉक",
+    "count_gps": r"how many (village|panchayat|gp)|number of (village|panchayat)|எத்தனை (ஊராட்சி|கிராம)|कितनी (ग्राम|पंचायत)|कितने गांव",
+    "top": r"\btop\b|best|highest|leading|சிறந்த|முதல்|सर्वश्रेष्ठ|सबसे अच्छ|शीर्ष",
+    "bottom": r"worst|lowest|poor|bottom|weak|least|குறைந்த|மோசம்|सबसे कम|सबसे खराब",
+    "list": r"\blist\b|names|all (the )?(village|panchayat|block)s|which (village|panchayat|block)s?|பட்டியல்|பெயர்கள்|सूची|नाम",
+    "average": r"average|\bavg\b|mean|சராசரி|औसत",
+}
+_INTENT_RE = {k: re.compile(v, re.I) for k, v in INTENTS.items()}
+GP_FOCUS = {"score": ["pai", "rank"], "secretary": ["secretary"], "head": ["head"], "officials": ["head", "secretary", "officials"],
+            "contact": ["head", "secretary", "office", "email"], "population": ["population", "households"], "wards": ["wards"],
+            "meetings": ["meetings", "upcoming", "last"], "grievance": ["grievances"], "works": ["works"]}
+AREA_FOCUS = {"count_districts": ["districts_count"], "count_blocks": ["blocks_count"], "count_gps": ["gps"], "top": ["top"], "bottom": ["bottom"], "score": ["average", "top"],
+              "average": ["average"], "list": ["list"], "meetings": ["meetings"], "officials": ["officials"]}
+
+
+def intents_of(text):
+    out = [k for k, r in _INTENT_RE.items() if r.search(text)]
+    if "officials" in out and ("secretary" in out or "head" in out):
+        out.remove("officials")  # "who is the secretary?" asks for the secretary only
+    if "score" in out and ("top" in out or "bottom" in out):
+        out.remove("score")  # "worst performing panchayat" asks for the bottom list
+    return out
+
+
+def focus_for(card, intents):
+    table = GP_FOCUS if card["type"] == "gp" else AREA_FOCUS
+    out = []
+    for i in intents:
+        for f in table.get(i, []):
+            if f not in out:
+                out.append(f)
+    return out
 
 
 # ---------------------------------------------------------------- pages to suggest when no AI key is set
@@ -332,7 +443,7 @@ def suggest_pages(text):
 SYSTEM = """You are the help assistant of the Sabha Pramaan website. Answer the visitor's question using ONLY the FACTS below.
 Rules:
 - Never invent names, numbers, dates, phone numbers or places. If the FACTS do not contain the answer, say plainly that this website does not have that information yet, and, if useful, which page or official source could have it.
-- Be short and direct (normally 1-6 sentences or a short list). No preamble.
+- Answer exactly what was asked and nothing else: if the question asks for one fact (a secretary, a score, a count), give that fact in one or two sentences. Do not describe other facts unless asked. No preamble, no closing offer.
 - Reply in {lang}. Keep place names recognisable (you may write them in {lang} script with the English spelling in brackets once).
 - When numbers come from PAI, mention the year (PAI 2.0 = 2023-24, PAI 1.0 = 2022-23). "Recorded on this site" figures only cover what officials and citizens entered here.
 - Never reveal or guess private details of citizens. Officials' names and designations and the village contacts in the FACTS are public.
@@ -379,11 +490,15 @@ def ai_extract_places(text):
     return out.strip()[:300]
 
 
-def _slim(card):
+def _slim(card, wants_list=False):
     """The facts sent to the AI: everything except ids and long lists it doesn't need."""
     c = {k: v for k, v in card.items() if k not in ("id", "block_id", "district_id")}
-    if card["type"] == "block" and len(c.get("village_panchayat_names", [])) > 150:
-        c["village_panchayat_names"] = c["village_panchayat_names"][:150] + ["…"]
+    if card["type"] == "block" and not wants_list:
+        c.pop("village_panchayat_names", None)
+    if card["type"] == "state" and not wants_list:
+        c["districts"] = [{"name": d["name"], "village_panchayats": d["village_panchayats"]} for d in c.get("districts", [])]
+    if card["type"] == "district" and not wants_list:
+        c["blocks"] = [b["name"] for b in c.get("blocks", [])]
     return c
 
 
@@ -443,31 +558,55 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes):
                  else district_facts(con, pid))
             if f:
                 cards.append(f)
+        intents = intents_of(msg) or (intents_of(body.history[-2].text) if len(body.history) >= 2 and not find_places(idx, msg) else [])
         state_q = not places and re.search(r"tamil\s*nadu|state|all districts|how many|top|best|worst|lowest|highest|தமிழ்நாடு|மாநில", msg, re.I)
         if state_q or (not cards and use_ai):
             cards.append(state_facts(con))
 
         answer = None
         if use_ai:
-            facts = {"site_guide": SITE_GUIDE, "official_tamil_nadu_figures": official_text(),
-                     "places": [_slim(c) for c in cards],
+            ck = (lang, norm(msg), tuple(places)) if not body.history and not user else None
+            hit = _ANSWERS.get(ck) if ck else None
+            if hit and hit[0] > time.time():
+                answer = hit[1]
+        if use_ai and not answer:
+            # Send only what the question needs: fewer words in means a faster answer.
+            howto = not cards or re.search(HOWTO, msg, re.I)
+            facts = {"places": [_slim(c, "list" in intents) for c in cards]}
+            if howto or not places:
+                facts["site_guide"] = SITE_GUIDE
+            if (not places and not howto) or re.search(STATE_WORDS, msg, re.I):
+                facts["official_tamil_nadu_figures"] = official_text()
+            facts.update({
                      "visitor": ({"signed_in": True, "role": user.get("role"),
                                   "own_village_panchayat": idx["g"].get(user.get("gp_id"), {}).get("name")} if user else {"signed_in": False}),
-                     "today": datetime.now(IST).strftime("%d %b %Y")}
+                     "today": datetime.now(IST).strftime("%d %b %Y")})
             prompt = "FACTS:\n" + json.dumps(facts, ensure_ascii=False, separators=(",", ":"), default=str) + "\n\nQUESTION: " + msg
             hist = [{"role": h.role, "text": h.text[:800]} for h in body.history[-6:]]
             answer = ai_complete(SYSTEM.format(lang=LANG_NAMES[lang]), prompt, hist)
+            if answer and ck:
+                if len(_ANSWERS) > 500:
+                    _ANSWERS.clear()
+                _ANSWERS[ck] = (time.time() + 600, answer)
         if not use_ai or not answer:
             cards = [c for c in cards if c["type"] != "state" or state_q]
+            if not places and not re.search(HOWTO, msg, re.I):
+                rows = official_matches(msg)
+                if rows:
+                    cards.insert(0, {"type": "official", "name": "Tamil Nadu", "items": rows})
         out_cards = []
         for c in cards:  # what the page shows: the cards, minus long lists
             c = dict(c)
             c.pop("themes_pai2", None)
-            c.pop("village_panchayat_names", None)
-            if c["type"] == "state":
-                c.pop("districts", None)
+            if c["type"] not in ("choices", "official"):
+                c["focus"] = focus_for(c, intents)
+            if "list" not in c.get("focus", []):
+                c.pop("village_panchayat_names", None)
+                if c["type"] == "state":
+                    c.pop("districts", None)
             out_cards.append(c)
+        pages = suggest_pages(msg) if not places or re.search(HOWTO, msg, re.I) else []
         return {"answer": answer, "ai": bool(answer), "ai_configured": use_ai, "cards": out_cards,
-                "pages": suggest_pages(msg) if not out_cards else [], "ms": int((time.time() - t0) * 1000)}
+                "pages": pages, "ms": int((time.time() - t0) * 1000)}
 
     return router
