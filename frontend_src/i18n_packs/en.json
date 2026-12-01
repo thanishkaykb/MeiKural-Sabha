@@ -66,5 +66,7 @@
 "lines": "Lines",
 "type_to_search": "Type to search…",
 "clear": "Clear",
-"info_add_hint": "Add the Panchayat's details (president, secretary, office, population, wards) with Edit details."
+"info_add_hint": "Add the Panchayat's details (president, secretary, office, population, wards) with Edit details.",
+"gs_statutory_one": "mandatory Grama Sabha",
+"gs_statutory_hint": "Fixed by Tamil Nadu rules. The Panchayat has not added a meeting here yet."
 }

@@ -2427,11 +2427,12 @@ def official_figures(gp_id: Optional[int] = None, district: str = "", con=Depend
             day = datetime.strptime(s_["date"], "%Y-%m-%d").replace(tzinfo=IST).timestamp()
             s_["recorded"] = bool(con.execute("SELECT 1 FROM meetings WHERE gp_id=? AND kind IN ('gram','special') AND starts_at BETWEEN ? AND ?",
                                               (gp["id"], day - 3 * 86400, day + 4 * 86400)).fetchone())
+    nxt = next((x for x in sched if not x["passed"]), None) or next(iter(statutory_sabhas(year + 1)), None)
     dist = gs.get("sabhasaar_districts", {}).get(district) if district else None
     themes = json.loads(gp["pai2_themes"]) if gp and gp["pai2_themes"] else None
     return {"available": True, "state": data["state"], "compiled_on": data["compiled_on"], "sources": data["sources"],
             "district": district or None,
-            "gram_sabha": {"per_year": len(sched), "year": year, "schedule": sched,
+            "gram_sabha": {"per_year": len(sched), "year": year, "schedule": sched, "next": nxt,
                            "due_so_far": sum(1 for x in sched if x["passed"]), "note": gs["statutory_note"], "note_src": gs["statutory_src"],
                            "monitoring_app": gs["monitoring_app"], "sabhasaar_state": gs["sabhasaar_state"],
                            "sabhasaar_india": gs["sabhasaar_india"], "sabhasaar_district": dist, "events": gs["events"]},
