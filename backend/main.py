@@ -39,7 +39,7 @@ FRONTEND = Path(__file__).resolve().parent.parent / "public"
 IST = timezone(timedelta(hours=5, minutes=30))
 SESSION_DAYS = 7
 COOKIE = "sp_session"
-MAX_FAILED, LOCK_MINUTES = 5, 15
+MAX_FAILED, LOCK_MINUTES = 8, 5
 MAX_FILE = 4 * 1024 * 1024
 MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
@@ -105,24 +105,71 @@ def secret_key(con) -> bytes:
     return env.encode() if env else db.get_setting(con, "code_secret", lambda: secrets.token_hex(32)).encode()
 
 
+def admin_mobile() -> str:
+    m = re.sub(r"[\s-]", "", os.environ.get("SP_ADMIN_MOBILE") or "9000000001")
+    return m[-10:] if len(m) > 10 and m.lstrip("+").startswith(("91", "0")) else m
+
+
+def _env_admin_passwords():
+    """Every reasonable reading of SP_ADMIN_PASSWORD (as typed, trimmed, without pasted quotes)."""
+    raw = os.environ.get("SP_ADMIN_PASSWORD")
+    if not raw:
+        return []
+    out = {raw, raw.strip(), raw.strip().strip("'\"").strip()}
+    return [x for x in out if x]
+
+
+def env_admin_password_matches(given: str) -> bool:
+    cands = _env_admin_passwords()
+    if not cands or not given:
+        return False
+    tries = {given, given.strip()}
+    ok = False
+    for c in cands:
+        for g in tries:
+            ok |= hmac.compare_digest(c.encode(), g.encode())
+    return ok
+
+
+def sync_admin_from_env(con, password: str | None = None):
+    """Make sure the administrator row exists and accepts SP_ADMIN_PASSWORD.
+
+    The row used to be created only once, so an admin made before the Vercel variable was set (or with an
+    older value) never picked up the new password. Now the variable always wins and clears any lock-out."""
+    mobile = admin_mobile()
+    cands = _env_admin_passwords()
+    pw = password or (cands[-1] if cands else None)
+    if not pw:
+        return None
+    u = con.execute("SELECT * FROM users WHERE mobile=?", (mobile,)).fetchone()
+    now = time.time()
+    if not u:
+        con.execute("INSERT INTO users(name,mobile,gender,ward,role,designation,pw_hash,created_at,must_change_pw) VALUES(?,?,?,?,?,?,?,?,0)",
+                    ("Administrator", mobile, "other", "", "admin", "Administrator", hash_password(pw), now))
+    elif u["role"] != "admin" or not verify_password(pw, u["pw_hash"]) or u["locked_until"] or u["failed_logins"] \
+            or u["must_change_pw"] or not u["active"] or u["deleted_at"] or not u["pw_login"]:
+        con.execute("UPDATE users SET role='admin', pw_hash=?, must_change_pw=0, failed_logins=0, locked_until=0, active=1, "
+                    "deleted_at=NULL, pw_login=1 WHERE id=?", (hash_password(pw), u["id"]))
+    return con.execute("SELECT * FROM users WHERE mobile=?", (mobile,)).fetchone()
+
+
 def ensure_admin(con):
+    if os.environ.get("SP_ADMIN_PASSWORD", "").strip():
+        sync_admin_from_env(con)
+        return
     if con.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
         return
-    mobile = os.environ.get("SP_ADMIN_MOBILE", "9000000001")
-    pw = os.environ.get("SP_ADMIN_PASSWORD")
-    generated = not pw
-    if generated:
-        pw = "Admin" + secrets.token_hex(4) + "9"
+    mobile = admin_mobile()
+    pw = "Admin" + secrets.token_hex(4) + "9"
     con.execute("INSERT OR IGNORE INTO users(name,mobile,gender,ward,role,designation,pw_hash,created_at,must_change_pw) VALUES(?,?,?,?,?,?,?,?,?)",
-                ("Administrator", mobile, "other", "", "admin", "Administrator", hash_password(pw), time.time(), 1 if generated else 0))
+                ("Administrator", mobile, "other", "", "admin", "Administrator", hash_password(pw), time.time(), 1))
     con.execute("UPDATE users SET role='admin' WHERE mobile=?", (mobile,))
-    if generated:
-        where = ""
-        if not db.IS_PG and not db.ON_VERCEL:
-            note = db.DATA_DIR / "FIRST_ADMIN_LOGIN.txt"
-            note.write_text(f"Administrator login\nMobile: {mobile}\nPassword: {pw}\n\nYou will be asked to change it at first sign-in. Then delete this file.\n")
-            where = f" (also saved in {note})"
-        print(f"\n*** Administrator created. Mobile {mobile}, password {pw}{where} ***\n", flush=True)
+    where = ""
+    if not db.IS_PG and not db.ON_VERCEL:
+        note = db.DATA_DIR / "FIRST_ADMIN_LOGIN.txt"
+        note.write_text(f"Administrator login\nMobile: {mobile}\nPassword: {pw}\n\nYou will be asked to change it at first sign-in. Then delete this file.\n")
+        where = f" (also saved in {note})"
+    print(f"\n*** Administrator created. Mobile {mobile}, password {pw}{where} ***\n", flush=True)
 
 
 _ready = False
@@ -719,7 +766,14 @@ def login(body: LoginIn, request: Request, response: Response, con=Depends(get_d
     if not limiter.allow("login:" + client_ip(request), 20, 600):
         raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")
     ident = body.mobile.strip()
-    if "@" in ident:
+    if "@" not in ident:
+        ident = re.sub(r"[\s-]", "", ident)
+        if len(ident) > 10 and ident.lstrip("+").startswith(("91", "0")):
+            ident = ident[-10:]  # +91 98765 43210 / 098765 43210 -> 9876543210
+    if "@" not in ident and ident == admin_mobile() and env_admin_password_matches(body.password):
+        # The password set in Vercel (SP_ADMIN_PASSWORD) always opens the admin account and clears any lock-out.
+        u = sync_admin_from_env(con, body.password)
+    elif "@" in ident:
         u = con.execute("SELECT * FROM users WHERE email=?", (ident.lower(),)).fetchone()
     else:
         u = con.execute("SELECT * FROM users WHERE mobile=?", (ident,)).fetchone()
@@ -2655,6 +2709,8 @@ def health():
             "storage_variables": sorted(k for k in os.environ if any(w in k for w in ("DATABASE", "POSTGRES", "NEON", "PGHOST"))),
             "locations": counts, "pai_files": sorted(f.name for f in db.PAI_DIR.glob("pai_*.json.gz")),
             "headcount_model": detector.available(),
+            # true/false only, never the value: tells whether this deployment received SP_ADMIN_PASSWORD
+            "admin_password_set": bool(os.environ.get("SP_ADMIN_PASSWORD", "").strip()),
             "health_reportmate": _hrm_status()}
 
 
