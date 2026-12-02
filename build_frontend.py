@@ -34,6 +34,13 @@ _dump = _sp.run(["node", "-e", "const fs=require('fs');eval(fs.readFileSync(0,'u
                  "process.stdout.write(JSON.stringify(__o))"], input=i18n, capture_output=True, text=True, check=True)
 _all = _json.loads(_dump.stdout)
 _packs, _order = _all["I18N"], _all["LANG_ORDER"]
+# The site name inside other languages' sentences: write it in that language's script (brand_name).
+for _c, _d in _packs.items():
+    _b = _d.get("brand_name")
+    if _c != "en" and _b:
+        for _k, _v in list(_d.items()):
+            if isinstance(_v, str) and "MeiKural Sabha" in _v and _k != "brand_name":
+                _d[_k] = _v.replace("MeiKural Sabha", _b)
 # Older hashed language files (i18n-xx.<hash>.js) are kept so a tab opened before a deploy still loads its language.
 _files, _meta = {}, {}
 for _c, _d in _packs.items():
@@ -66,7 +73,7 @@ js = fix(js[:-1] + "\n" + (src / "health" / "extra_i18n.js").read_text(encoding=
          + (src / "chat.js").read_text(encoding="utf-8") + "\n}\n")  # site assistant: round chat button on every page
 html = html.replace("</style>", (src / "health_inapp.css").read_text(encoding="utf-8") + (src / "chat.css").read_text(encoding="utf-8") + "</style>", 1)
 html = html.replace("/*QRLIB*/", qr, 1).replace("/*I18N*/", i18n, 1).replace("/*APPJS*/", js, 1)
-html = html.replace("<title>Sabha Pramaan Portal</title>", "<title>Sabha Pramaan</title>", 1)
+html = html.replace("<title>MeiKural Sabha Portal</title>", "<title>MeiKural Sabha</title>", 1)
 out = src.parent / "public" / "index.html"
 out.write_text(html, encoding="utf-8")
 print("wrote", out, len(html), "bytes")

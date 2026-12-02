@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Start Sabha Pramaan on http://localhost:8000 (Mac / Linux). Keep this terminal open.
+# Start MeiKural Sabha on http://localhost:8000 (Mac / Linux). Keep this terminal open.
 cd "$(dirname "$0")" || exit 1
 PY=$(command -v python3 || command -v python)
 if [ -z "$PY" ]; then echo "Python 3.10+ is not installed. Get it from https://www.python.org/downloads/"; exit 1; fi

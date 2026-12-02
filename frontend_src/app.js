@@ -10,6 +10,8 @@ let LANG = store.get("sp_lang", (navigator.language || "en").slice(0, 2));
 if (!I18N[LANG]) LANG = "en";
 const t = (k, v) => { let s = (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k; if (v) for (const x in v) s = s.split("{" + x + "}").join(v[x]); return s; };
 const tv = x => (I18N[LANG] && I18N[LANG]._v && I18N[LANG]._v[x]) || x;
+// Meeting titles are stored as "Grama Sabha – <occasion>"; show the kind in the chosen language.
+const mT = m => m && m.kind && m.occasion && ["gram", "mahila", "special"].includes(m.kind) ? t("k_" + m.kind) + " – " + m.occasion : (m && m.title) || "";
 const loc = () => (I18N[LANG] && I18N[LANG]._locale) || "en-IN";
 const fDate = ts => new Intl.DateTimeFormat(loc(), { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(ts * 1000);
 const fTime = ts => new Intl.DateTimeFormat(loc(), { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(ts * 1000);
@@ -21,11 +23,23 @@ const toLocal = ts => new Date((ts + 19800) * 1000).toISOString().slice(0, 16);
 function applyLang() {
   document.documentElement.lang = LANG; document.documentElement.dir = (I18N[LANG] && I18N[LANG]._dir) || "ltr";
   $$("[data-i]").forEach(e => e.textContent = t(e.dataset.i));
+  $$("[data-ia]").forEach(e => e.setAttribute("aria-label", t(e.dataset.ia)));
+  $$(".brand .tn").forEach(e => { e.hidden = LANG === "ta"; });
   $$("[data-ip]").forEach(e => e.placeholder = t(e.dataset.ip));
   $$(".langSel").forEach(s => s.value = LANG);
 }
 
 // ------------------------------------------------------------------ API
+// Server messages are English. Show them in the chosen language: the exact message when translated (numbers kept),
+// otherwise a translated message for that kind of error, so no English is left on screen.
+function trErr(m, status) {
+  if (LANG === "en" || !I18N[LANG]) return m;
+  const E = I18N[LANG]._e || {}, nums = String(m).match(/\d+/g) || [];
+  const hit = E[m] || E[String(m).replace(/\d+/g, "{n}")];
+  if (hit) { let i = 0; return hit.replace(/\{n\}/g, () => nums[i++] ?? ""); }
+  const k = "err_s" + (status >= 500 ? 500 : status);
+  return I18N[LANG][k] || t("err_generic");
+}
 async function api(path, o = {}) {
   const opt = { method: o.method || "GET", credentials: "same-origin", headers: { "X-SP-Request": "1" } };
   if (o.form) opt.body = o.form; else if (o.body !== undefined) { opt.body = JSON.stringify(o.body); opt.headers["Content-Type"] = "application/json"; }
@@ -35,7 +49,7 @@ async function api(path, o = {}) {
     if (r.status === 401 && ME && !path.startsWith("/api/auth/")) { ME = null; go("login"); }
     let m = d && d.detail; if (Array.isArray(m)) m = m.map(x => String(x.msg || "").replace(/^Value error, /, "")).join(" ");
     // No reason from our API (e.g. the hosting platform's own error page): show the status code so it can be traced.
-    const e = new Error(m || (t("err_generic") + " (HTTP " + r.status + (r.headers.get("x-vercel-error") ? ", " + r.headers.get("x-vercel-error") : "") + ")")); e.status = r.status; throw e;
+    const e = new Error(m ? trErr(m, r.status) : (t("err_generic") + " (HTTP " + r.status + (r.headers.get("x-vercel-error") ? ", " + r.headers.get("x-vercel-error") : "") + ")")); e.status = r.status; throw e;
   }
   return d;
 }
@@ -59,7 +73,7 @@ const tel = p => p ? `<a href="tel:${esc(p)}">${esc(p)}</a>` : "";
 const mapBox = (la, lo) => { const z = 17, n = 2 ** z, x = (lo + 180) / 360 * n, r = la * Math.PI / 180, y = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
   const tx = Math.floor(x), ty = Math.floor(y), px = Math.round((x - tx) * 256), py = Math.round((y - ty) * 256); let h = "";
   for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 1; dy++) h += `<img src="https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png" referrerpolicy="origin" loading="lazy" style="left:calc(50% + ${dx * 256 - px}px);top:calc(50% + ${dy * 256 - py}px)" alt="">`;
-  return `<div class="omap" role="img" aria-label="${esc(t("location"))}">${h}<i class="pin"></i></div><small class="muted">© OpenStreetMap · ${mapLink(la, lo)} · ${Number(la).toFixed(5)}, ${Number(lo).toFixed(5)}</small>`; };
+  return `<div class="omap" role="img" aria-label="${esc(t("location"))}">${h}<i class="pin"></i></div><small class="muted">© OpenStreetMap · ${mapLink(la, lo)} · <a href="https://www.google.com/maps?q=${encodeURIComponent(la)},${encodeURIComponent(lo)}" target="_blank" rel="noopener">Google ${t("map")}</a> · ${Number(la).toFixed(5)}, ${Number(lo).toFixed(5)}</small>`; };
 const asg = a => String(a || "").replace(/^Panchayat Secretary, (.+) Village Panchayat$/, (_, g) => t("assignee_secretary", { gp: g })).replace(/\(([^()]+)\)$/, (_, d) => "(" + tv(d) + ")");
 const mapLink = (la, lo) => `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(la)}&mlon=${encodeURIComponent(lo)}#map=18/${encodeURIComponent(la)}/${encodeURIComponent(lo)}" target="_blank" rel="noopener">${t("map")}</a>`;
 function getPos() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res([+p.coords.latitude.toFixed(6), +p.coords.longitude.toFixed(6)]), () => res(null), { enableHighAccuracy: true, timeout: 10000 }); }); }
@@ -221,7 +235,7 @@ async function render() {
   window.scrollTo(0, 0);
   const gated = ME && ME.needs_email_verification && !ROUTES[n].pub && n !== "account";
   try { if (gated) verifyGate(v); else await ROUTES[n].render(v, () => id === renderId); } catch (e) { if (id === renderId) v.innerHTML = `<div class="wrap band"><div class="msg show b">${esc(e.message)}</div></div>`; }
-  document.title = t(ROUTES[n].nav || "n_login") + " · Sabha Pramaan";
+  document.title = t(ROUTES[n].nav || "n_login") + " · " + t("brand_name");
   $("#main").focus({ preventScroll: true });
 }
 window.addEventListener("hashchange", render);
@@ -232,18 +246,18 @@ const needGp = () => page(t((ROUTES[current()] && ROUTES[current()].nav) || "n_h
 async function pgLogin(v) {
   const portal = store.get("sp_portal", "citizen");
   v.innerHTML = `<section class="auth"><div class="wrap auth-grid">
-    <div class="intro"><div class="brand2"><img src="icon.svg" alt=""><div><span>சபா பிரமாண்</span><b>Sabha Pramaan</b></div></div>
+    <div class="intro"><div class="brand2"><img src="icon.svg" alt=""><div>${LANG === "ta" ? "" : "<span>மெய்க்குரல் சபா</span>"}<b>${t("brand_name")}</b></div></div>
       <h1>${t("auth_title")}</h1><p>${t("auth_sub")}</p>
       <div class="cta"><a class="btn s" href="#checkin">${ic("check")}${t("n_checkin")}</a><a class="btn o light" href="#panchayat">${ic("home2")}${t("pai_explore")}</a></div></div>
     <div class="panel">
-      <div class="tabs big" role="tablist"><button role="tab" data-p="citizen" aria-selected="${portal === "citizen"}">${ic("women")}${t("portal_citizen")}</button><button role="tab" data-p="official" aria-selected="${portal === "official"}">${ic("shield")}${t("portal_official")}</button></div>
+      <div class="tabs big" role="tablist"><button role="tab" data-p="citizen" aria-selected="${portal === "citizen"}">${ic("women")}${t("portal_citizen")}</button><button role="tab" data-p="official" aria-selected="${portal === "official"}">${ic("shield")}${t("portal_official")}</button><button role="tab" data-p="admin" aria-selected="${portal === "admin"}">${ic("desk")}${t("portal_admin")}</button></div>
       <div id="authBody"></div></div></div></section>`;
   const body = $("#authBody");
   const draw = p => {
     store.set("sp_portal", p); $$(".tabs.big button", v).forEach(b => b.setAttribute("aria-selected", b.dataset.p === p));
-    if (p === "official") {
-      body.innerHTML = `<form id="lf" class="pad" autocomplete="on"><p class="hint">${t("official_note")}</p>${loginFields()}<button class="btn p wide">${t("sign_in_official")}</button><div class="msg" id="lm" role="alert"></div></form>`;
-      bindLogin("official");
+    if (p === "official" || p === "admin") {
+      body.innerHTML = `<form id="lf" class="pad" autocomplete="on"><p class="hint">${t(p === "admin" ? "admin_note" : "official_note")}</p>${loginFields()}<button class="btn p wide">${t(p === "admin" ? "sign_in_admin" : "sign_in_official")}</button><div class="msg" id="lm" role="alert"></div></form>`;
+      bindLogin(p);
     } else {
       body.innerHTML = `<div class="tabs"><button data-c="in" aria-selected="true">${t("sign_in")}</button><button data-c="up" aria-selected="false">${t("create_account")}</button></div><div id="cb"></div>`;
       const cb = $("#cb"), sub = c => { $$("[data-c]", body).forEach(b => b.setAttribute("aria-selected", b.dataset.c === c)); c === "in" ? signIn() : signUp(); };
@@ -371,17 +385,19 @@ async function pgAccount(v) {
 }
 
 // ------------------------------------------------------------------ home
+// Officials and administrators: every function they can use, as boxes at the top of the home page.
+const allBoxes = () => `<section class="band"><div class="wrap"><div class="card"><h3>${t("all_functions")}</h3><div class="tiles boxes">${NAV_IN.filter(r => r !== "home" && allowed(r)).concat(["account"]).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div></section>`;
 async function pgHome(v) {
-  const d = await api("/api/home");
-  if (!d.gp) { v.innerHTML = needGp(); return; }
-  const g = d.gp, n = d.next_meeting;
   const off = ME.role !== "citizen";
-  v.innerHTML = `<section class="hero"><div class="wrap hero-grid"><div><div class="ta-l">${esc(g.district)} · ${esc(g.block)}</div><h1>${t("vanakkam")}, ${esc(ME.name.split(" ")[0])}</h1>
+  const d = await api("/api/home");
+  if (!d.gp) { v.innerHTML = (off ? allBoxes() : "") + needGp(); return; }
+  const g = d.gp, n = d.next_meeting;
+  v.innerHTML = `${off ? allBoxes() : ""}<section class="hero"><div class="wrap hero-grid"><div><div class="ta-l">${esc(g.district)} · ${esc(g.block)}</div><h1>${t("vanakkam")}, ${esc(ME.name.split(" ")[0])}</h1>
      <p>${t("home_sub", { gp: esc(g.name) })}</p><div class="cta"><a class="btn s" href="#checkin">${t("n_checkin")}</a><a class="btn o light" href="#grievance">${t("raise_grievance")}</a></div></div>
      <a class="scorecard" href="#panchayat"><small>${t("pai_overall")} · 2023-24</small><div class="big" style="color:${scoreCol(g.pai2)}">${num(g.pai2)}</div>${g.grade ? pill(gradeCls(g.grade.grade), gradeLbl(g.grade)) : ""}
        ${g.governance ? `<div class="gov"><span>${t("theme7")}</span><b>${num(g.governance[0])}</b></div>` : ""}<span class="more">${t("see_pai")} →</span></a></div></section>
    <section class="band"><div class="wrap">${kpiRow("", kpiIf(d.my_open_grievances, t("my_open_grievances")), kpiIf(d.camps_upcoming, t("camps_upcoming")), kpiIf(d.works, t("works_tracked")), off ? kpiIf(d.open_grievances, t("open_grievances_gp")) + kpiIf(d.pending_calls, t("pending_calls")) : "")}
-     <div class="g2"><div class="card notice-card"><h3>${t("next_meeting")}</h3>${n ? `<div class="date">${esc(fDT(n.starts_at))}</div>${n.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<p><b>${esc(n.title)}</b><br>${esc(n.venue)}${n.ward ? " · " + t("ward") + " " + esc(n.ward) : ""}</p>${n.agenda_items.length ? `<p class="hint">${n.agenda_items.map(esc).join(" · ")}</p>` : ""}<a class="btn o sm" href="#meetings">${t("details")}</a>` : `<div id="nxs"></div>`}</div>
+     <div class="g2"><div class="card notice-card"><h3>${t("next_meeting")}</h3>${n ? `<div class="date">${esc(fDT(n.starts_at))}</div>${n.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<p><b>${esc(mT(n))}</b><br>${esc(n.venue)}${n.ward ? " · " + t("ward") + " " + esc(n.ward) : ""}</p>${n.agenda_items.length ? `<p class="hint">${n.agenda_items.map(x => esc(tv(x))).join(" · ")}</p>` : ""}<a class="btn o sm" href="#meetings">${t("details")}</a>` : `<div id="nxs"></div>`}</div>
      <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health"].concat(["women", "app"], off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div><div id="offh"></div></div></section>`;
   fillOff("#offh", d => offGS(d, true));
   if (!n) offData().then(d => { const x = d && d.available && d.gram_sabha.next, el = $("#nxs"); if (!el) return;
@@ -422,6 +438,19 @@ function offFin(d) {
   const f = d.finance, mx = Math.max(...f.fc15_vp_crore.map(x => x[1]));
   return `<div class="card mt offc"><h3>${t("off_title")} · ${t("fin_state", { s: tv(d.state) })}</h3><h4>${t("fc15_vp")}</h4>${f.fc15_vp_crore.map(([y, v]) => `<div class="rows"><div class="r"><span>${esc(y)}</span>${bar(100 * v / mx, "var(--gr)")}<b>₹${num(v, 2)} cr</b></div></div>`).join("")}
     <ul class="facts mt">${f.items.map(([k, v]) => `<li><span>${esc(tv(k))}</span><b>${esc(tv(v))}</b></li>`).join("")}</ul>${srcTag(d, f.src)}</div>`;
+}
+// Resolutions tab: the statutory Grama Sabha calendar, how many panchayats published minutes (SabhaSaar), and where
+// the minutes and resolutions of this village are published. Only sourced, published facts.
+function offRes(d) {
+  return offGS(d, true) + `<div class="card mt offc"><h3>${t("res_where")}</h3><p class="hint">${t("res_where_hint")}</p><ul class="facts links">
+    <li><span><b>${t("res_mo")}</b><br><small class="muted">${t("res_mo_d")}</small></span><a class="btn o sm" href="https://meetingonline.gov.in" target="_blank" rel="noopener">${t("open_portal")} ↗</a></li>
+    <li><span><b>${t("ol_meri")}</b><br><small class="muted">${t("ol_meri_d")}</small></span><a class="btn o sm" href="${OFFURL.meri}" target="_blank" rel="noopener">${t("open_portal")} ↗</a></li>
+    <li><span><b>${t("res_app")}</b><br><small class="muted">${esc(tv(d.gram_sabha.monitoring_app))}</small></span></li></ul>${srcTag(d, "policy")}</div>`;
+}
+// Fund documents tab: the published state documents behind the figures on the Budget tab.
+function offDocs(d) {
+  const rows = [["policy", "doc_policy"], ["sabhasaar", "doc_sabhasaar"], ["lpgs", "doc_lpgs"]].filter(([k]) => d.sources[k]);
+  return `<div class="card mt offc"><h3>${t("doc_official")}</h3><p class="hint">${t("doc_official_hint")}</p><ul class="facts links">${rows.map(([k, l]) => `<li><span><b>${t(l)}</b><br><small class="muted">${t(l + "_d")} · ${esc(d.sources[k].as_on)}</small></span><a class="btn o sm" href="${esc(d.sources[k].url)}" target="_blank" rel="noopener">PDF ↗</a></li>`).join("")}</ul></div>`;
 }
 // Each panchayat's own official records live on government portals that cannot be read automatically; link them,
 // with the path to choose there, instead of showing empty tables.
@@ -472,6 +501,7 @@ function drawGp(box, d) {
     <div class="card"><h3>${t("villages_in_block", { b: esc(g.block) })}</h3><div id="blk" class="scroll" style="max-height:420px;overflow-y:auto"></div></div></div>
    <div class="card mt"><h3>${t("district_summary", { d: esc(g.district) })}</h3><div id="dsum"></div></div>
    <div class="card mt"><h3>${t("download_reports")}</h3><p class="hint">${t("download_reports_sub")}</p><div class="cta">
+     <a class="btn p sm" href="/api/reports/pai.csv?scope=gp&id=${g.id}" download>${ic("doc")}${esc(g.name)} · CSV</a><button class="btn o sm noprint" type="button" onclick="window.print()">${ic("doc")}${t("print")} · PDF</button>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=block&id=${g.block_id}" download>${ic("doc")}${t("report_block", { b: esc(g.block) })}</a>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=district&id=${g.district_id}" download>${ic("doc")}${t("report_district", { d: esc(g.district) })}</a>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=state" download>${ic("doc")}${t("report_state", { s: esc(tv(g.state)) })}</a></div></div>
@@ -502,7 +532,7 @@ async function pgMeetings(v, alive) {
   v.innerHTML = page(t("n_meetings"), t("meetings_sub"), `${done.length ? `<div class="kpis">${kpi(done.length, t("meetings_held"))}${kpiIf(tot ? Math.round(tot / done.length) : null, t("avg_attendance"))}${kpiIf(tot ? Math.round(100 * wom / tot) + "%" : null, t("women_share"))}${done.some(m => m.quorum) ? kpi(done.filter(m => m.quorum_met).length + " / " + done.filter(m => m.quorum).length, t("quorum_met")) : ""}</div>
     <p class="hint">${t("local_kpi_note")}</p>` : ""}<div id="offgs"></div>
     <div class="card mt" style="padding:0;overflow:hidden"${ms.length ? "" : " hidden"}><div class="scroll"><table class="stack"><thead><tr><th>${t("date")}</th><th>${t("meeting")}</th><th class="n">${t("checkins")}</th><th class="n">${t("photo_count")}</th><th class="n">${t("women")}</th><th>${t("quorum")}</th><th>${t("integrity")}</th></tr></thead>
-    <tbody>${ms.map(m => `<tr class="click" data-id="${m.id}" tabindex="0"><td>${esc(fDate(m.starts_at))} ${m.status === "live" ? `<span class="live">${t("live")}</span>` : m.status === "upcoming" ? pill("w", t("upcoming")) : ""}</td><td>${esc(m.title)}</td><td class="n">${m.checkins}</td><td class="n">${m.photo_estimate ?? ""}</td><td class="n">${m.women}</td><td>${m.status === "upcoming" || !m.quorum ? "" : m.quorum_met ? pill("ok", t("met")) : pill("b", t("not_met"))}</td><td>${m.integrity == null ? "" : riskPill(m.integrity)}</td></tr>`).join("")}</tbody></table></div></div>
+    <tbody>${ms.map(m => `<tr class="click" data-id="${m.id}" tabindex="0"><td>${esc(fDate(m.starts_at))} ${m.status === "live" ? `<span class="live">${t("live")}</span>` : m.status === "upcoming" ? pill("w", t("upcoming")) : ""}</td><td>${esc(mT(m))}</td><td class="n">${m.checkins}</td><td class="n">${m.photo_estimate ?? ""}</td><td class="n">${m.women}</td><td>${m.status === "upcoming" || !m.quorum ? "" : m.quorum_met ? pill("ok", t("met")) : pill("b", t("not_met"))}</td><td>${m.integrity == null ? "" : riskPill(m.integrity)}</td></tr>`).join("")}</tbody></table></div></div>
     <div class="card mt" id="sug"></div>`);
   $("tbody", v).addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) { SELMEET = +tr.dataset.id; render(); } });
   $("tbody", v).addEventListener("keydown", e => { const tr = e.target.closest("tr[data-id]"); if (tr && e.key === "Enter") { SELMEET = +tr.dataset.id; render(); } });
@@ -515,7 +545,7 @@ async function suggestionsBox(box, m) {
   const nb = box.cloneNode(false); box.replaceWith(nb); box = nb;
   if (!m) { box.remove(); return; }
   const l = (await api(`/api/meetings/${m.id}/suggestions`)).suggestions;
-  box.innerHTML = `<h3>${t("suggest_title")}</h3><p class="hint">${t("suggest_for", { m: esc(m.title), d: esc(fDT(m.starts_at)) })}</p>
+  box.innerHTML = `<h3>${t("suggest_title")}</h3><p class="hint">${t("suggest_for", { m: esc(mT(m)), d: esc(fDT(m.starts_at)) })}</p>
    <form id="sgf" class="mini"><input id="sgt" maxlength="300" placeholder="${esc(t("suggest_ph"))}" style="flex:1 1 260px" aria-label="${esc(t("suggest_title"))}"><button class="btn p sm">${t("suggest")}</button></form><div class="msg" id="sgm"></div>
    ${l.map(x => `<div class="sug"><button class="vote${x.mine ? " on" : ""}" data-id="${x.id}" type="button" aria-pressed="${!!x.mine}">▲<b>${x.votes}</b></button><div><div>${esc(x.text)}</div><small class="muted">${esc(x.author)} · ${esc(fDate(x.created_at))}</small> ${x.status !== "Open" ? pill(x.status === "Accepted" ? "ok" : "b", t("sug_" + x.status)) : ""}${ME.role !== "citizen" && x.status === "Open" ? ` <button class="rowbtn sgA" data-id="${x.id}" type="button">${t("add_to_agenda")}</button> <button class="rowbtn sgD" data-id="${x.id}" type="button">${t("decline")}</button>` : ""}</div></div>`).join("") || empty(t("no_suggestions"))}`;
   $("#sgf", box).addEventListener("submit", e => { e.preventDefault(); const tx = $("#sgt").value.trim(); if (tx.length < 5) return say($("#sgm"), false, t("v_min5"));
@@ -527,14 +557,16 @@ async function meetingDetail(v, id, alive) {
   let m; try { m = await api("/api/meetings/" + id); } catch (e) { SELMEET = null; store.set("sp_selmeet", null); throw e; } if (!alive()) return;
   const i = m.integrity, max = Math.max(m.checkins, m.photo_estimate || 0, 1);
   const resT = rs => rs.length ? `<table><thead><tr><th>${t("no")}</th><th>${t("subject")}</th><th>${t("decision")}</th><th>${t("status")}</th></tr></thead><tbody>${rs.map(r => `<tr><td>${esc(r.number)}</td><td>${esc(r.subject)}</td><td>${esc(tv(r.decision))}</td><td>${esc(tv(r.impl_status))}</td></tr>`).join("")}</tbody></table>` : empty(t("none_recorded"));
-  v.innerHTML = page(m.title, `${fDT(m.starts_at)} – ${fTime(m.ends_at)} · ${m.venue}`, `
+  v.innerHTML = page(mT(m), `${fDT(m.starts_at)} – ${fTime(m.ends_at)} · ${m.venue}`, `
     <p><button class="btn o sm" id="back" type="button">← ${t("back")}</button> ${ME.role !== "citizen" && m.status !== "completed" ? `<a class="btn p sm" href="#desk" id="runIt">${t("run_meeting")}</a>` : ""}</p>
-    <div class="g2"><div class="card"><h3>${t("details")}</h3><dl class="dl">${m.ward ? `<dt>${t("ward")}</dt><dd>${esc(m.ward)}</dd>` : ""}${m.chairperson ? `<dt>${t("chairperson")}</dt><dd>${esc(m.chairperson)}</dd>` : ""}${m.departments ? `<dt>${t("departments")}</dt><dd>${esc(m.departments)}</dd>` : ""}<dt>${t("quorum")}</dt><dd>${m.quorum || ""}</dd><dt>${t("notice")}</dt><dd>${num(Math.max(0, m.notice_days), 1)} ${t("days")}</dd></dl>
+    <div class="g2"><div class="card"><h3>${t("details")}</h3><dl class="dl">${m.ward ? `<dt>${t("ward")}</dt><dd>${esc(m.ward)}</dd>` : ""}${m.chairperson ? `<dt>${t("chairperson")}</dt><dd>${esc(m.chairperson)}</dd>` : ""}${m.departments ? `<dt>${t("departments")}</dt><dd>${esc(m.departments)}</dd>` : ""}<dt>${t("quorum")}</dt><dd>${m.quorum || ""}</dd><dt>${t("notice")}</dt><dd>${num(Math.max(0, m.notice_days), 1)} ${t("days")}</dd>${m.created_by ? `<dt>${t("created_by")}</dt><dd>${esc(m.created_by)}</dd>` : ""}${m.attended_count != null ? `<dt>${t("attended_count")}</dt><dd><b>${m.attended_count}</b></dd>` : ""}${m.officials_count != null ? `<dt>${t("officials_count")}</dt><dd><b>${m.officials_count}</b></dd>` : ""}${m.officials_present ? `<dt>${t("officials_present")}</dt><dd>${esc(m.officials_present)}</dd>` : ""}</dl>
        <h4>${t("agenda")}</h4>${m.agenda_items.length ? `<ol>${m.agenda_items.map(x => `<li>${esc(tv(x))}</li>`).join("")}</ol>` : empty(t("none_recorded"))}${m.agenda_notes ? `<p>${esc(m.agenda_notes)}</p>` : ""}</div>
      <div class="card"><h3>${t("verification")}</h3>${m.status === "upcoming" ? empty(t("report_after_start")) : `<div class="gauge"><div class="ring" style="--v:${i.score || 0};--c:${scoreCol(i.score)}"><div><b>${i.score ?? ""}</b><small>/100</small></div></div><div class="rows" style="flex:1"><div class="r"><span>${t("checkins")}</span>${bar(100 * m.checkins / max)}<b>${m.checkins}</b></div><div class="r"><span>${t("photo_count")}</span>${bar(100 * (m.photo_estimate || 0) / max, "var(--sf)")}<b>${m.photo_estimate ?? ""}</b></div><div class="r"><span>${t("women")}</span>${bar(100 * m.women / max, "#c0567a")}<b>${m.women}</b></div><div class="r"><span>${t("verified_calls")}</span>${bar(m.checkins ? 100 * m.verified / m.checkins : 0, "var(--ok)")}<b>${m.verified}</b></div></div></div>
        <ul class="reasons">${i.reasons.map(r => `<li class="${r.level}">${esc(r.text)}</li>`).join("")}</ul><p class="demo">${esc(i.note || "")}</p>`}</div></div>
     <div class="g2 mt"><div class="card"><h3>${t("atr")}${m.previous ? ` (${esc(fDate(m.previous.starts_at))})` : ""}</h3>${resT(m.action_taken)}<h3 class="mt">${t("resolutions_passed")}</h3>${resT(m.resolutions)}</div>
-     <div class="card"><h3>${t("mom")}</h3>${m.has_mom ? `${m.mom_name ? `<p><a class="btn p sm" href="/api/meetings/${m.id}/mom/file">${t("download")} ${esc(m.mom_name)}</a></p>` : ""}${m.mom_text ? `<div class="momtext">${esc(m.mom_text)}</div>` : ""}` : empty(t("mom_none"))}</div></div>`);
+     <div class="card"><h3>${t("mom")}</h3>${m.has_mom ? `${m.mom_name ? `<p><a class="btn p sm" href="/api/meetings/${m.id}/mom/file">${t("download")} ${esc(m.mom_name)}</a></p>` : ""}${m.mom_text ? `<div class="momtext">${esc(m.mom_text)}</div>` : ""}` : empty(t("mom_none"))}</div></div>
+    ${m.photos.length ? `<div class="card mt"><h3>${t("proof_photos")}</h3><div class="thumbs">${m.photos.map(p => `<figure><img data-pid="${p.id}" alt=""><figcaption><b>${p.person_count} ${t("people")}</b></figcaption></figure>`).join("")}</div></div>` : ""}`);
+  $$("img[data-pid]", v).forEach(async img => { try { const r = await fetch("/api/photos/" + img.dataset.pid, { credentials: "same-origin" }); if (r.ok) img.src = URL.createObjectURL(await r.blob()); } catch (e) {} });
   store.set("sp_selmeet", id);
   $("#back").addEventListener("click", () => { SELMEET = null; store.set("sp_selmeet", null); render(); });
   const ri = $("#runIt"); if (ri) ri.addEventListener("click", () => { DESKMEET = m.id; });
@@ -549,7 +581,7 @@ async function pgCheckin(v) {
   const mark = () => $$("#stp li").forEach(li => { li.classList.toggle("on", +li.dataset.s === S.step); li.classList.toggle("done", +li.dataset.s < S.step); });
   const steps = {
     1: () => `<form id="sf"><label for="c1">${t("room_code")}</label><input id="c1" class="code-in" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="••• •••"><p class="hint">${t("room_code_hint")}</p><button class="btn p wide">${t("next")}</button><div class="msg" id="sm"></div></form>`,
-    2: () => `<div class="mbox">${esc(S.meeting.meeting)}<br><small>${esc(S.meeting.panchayat)} · ${esc(S.meeting.venue)}</small></div><form id="sf"><label for="c2">${t("name_aadhaar")}</label><input id="c2" maxlength="80" value="${esc(D.name)}" autocomplete="name"><p class="hint">${t("name_aadhaar_hint")}</p><label>${t("gender")}</label>${genderRadios("cg")}<button class="btn p wide mt">${t("next")}</button><div class="msg" id="sm"></div></form>`,
+    2: () => `<div class="mbox">${esc(mT({ kind: S.meeting.kind, occasion: S.meeting.occasion, title: S.meeting.meeting }))}<br><small>${esc(S.meeting.panchayat)} · ${esc(S.meeting.venue)}</small></div><form id="sf"><label for="c2">${t("name_aadhaar")}</label><input id="c2" maxlength="80" value="${esc(D.name)}" autocomplete="name"><p class="hint">${t("name_aadhaar_hint")}</p><label>${t("gender")}</label>${genderRadios("cg")}<button class="btn p wide mt">${t("next")}</button><div class="msg" id="sm"></div></form>`,
     3: () => { const mw = S.meeting.meeting_ward, W = S.meeting.wards || []; if (mw) D.ward = mw;
       return `<form id="sf"><label for="c3">${t("voter_last4")}</label><input id="c3" class="code-in" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" value="${esc(D.last4)}"><p class="hint">${t("voter_hint")}</p>
         <label for="c3w">${t("your_ward")}</label>${W.length ? `<select id="c3w"${mw ? " disabled" : ""}><option value="">${t("choose")}</option>${W.map(w => `<option value="${esc(w)}"${w === D.ward ? " selected" : ""}>${t("ward")} ${esc(w)}</option>`).join("")}</select>` : `<input id="c3w" maxlength="20" inputmode="numeric" value="${esc(D.ward)}"${mw ? " disabled" : ""}>`}
@@ -566,10 +598,10 @@ async function pgCheckin(v) {
       else { D.mobile = $("#c4").value.trim(); D.owner = (f.querySelector("input[name=co]:checked") || {}).value || "own"; if (!MOB.test(D.mobile)) return say(m, false, t("v_mobile"));
         busy(f, async () => { try { const r = await api("/api/checkin", { method: "POST", body: { token: S.token, name: D.name, voter_last4: D.last4, ward: D.ward, gender: D.gender, mobile: D.mobile, phone_owner: D.owner } });
           $$("#stp li").forEach(li => li.classList.add("done"));
-          body.innerHTML = `<div class="receipt"><div class="tick">✓</div><h3>${t("checked_in")}</h3><p><b>${esc(r.name)}</b> · ${t("ward")} ${esc(r.ward)} · ${t("voter_id")} ${esc(r.masked_voter_id)}<br>${esc(r.meeting)}<br>${esc(fDT(r.at))}</p><p class="big2">${esc(r.receipt)}</p><p class="hint">${t("call_note")}</p><button class="btn o" id="another" type="button">${t("checkin_another")}</button></div>`;
+          body.innerHTML = `<div class="receipt"><div class="tick">✓</div><h3>${t("checked_in")}</h3><p><b>${esc(r.name)}</b> · ${t("ward")} ${esc(r.ward)} · ${t("voter_id")} ${esc(r.masked_voter_id)}<br>${esc(mT({ kind: r.kind, occasion: r.occasion, title: r.meeting }))}<br>${esc(fDT(r.at))}</p><p class="big2">${esc(r.receipt)}</p><p class="hint">${t("call_note")}</p><button class="btn o" id="another" type="button">${t("checkin_another")}</button></div>`;
           $("#another").addEventListener("click", () => { S.step = 2; D.name = ""; D.last4 = ""; D.gender = ""; draw(); }); loadMine(); } catch (err) { say(m, false, esc(err.message)); if (err.message && /expired|room code/i.test(err.message)) { S.step = 1; setTimeout(draw, 1500); } } }); }
     }); };
-  const loadMine = async () => { if (!ME) return; try { const c = (await api("/api/checkin/mine")).checkins; $("#mya").innerHTML = c.length ? c.map(x => `<div class="li"><span><b>${esc(x.title)}</b><br><small>${esc(x.name)} · ${esc(fDT(x.created_at))}</small></span>${pill(x.verify_status === "verified" ? "ok" : x.verify_status === "pending" ? "w" : "b", t("vs_" + x.verify_status))}</div>`).join("") : `<ol class="plain"><li>${t("how1")}</li><li>${t("how2")}</li><li>${t("how3")}</li><li>${t("how4")}</li></ol>`; if (!c.length) { const h = $("#mya").previousElementSibling; if (h) h.textContent = t("how_it_works"); } } catch (e) {} };
+  const loadMine = async () => { if (!ME) return; try { const c = (await api("/api/checkin/mine")).checkins; $("#mya").innerHTML = c.length ? c.map(x => `<div class="li"><span><b>${esc(mT(x))}</b><br><small>${esc(x.name)} · ${esc(fDT(x.created_at))}</small></span>${pill(x.verify_status === "verified" ? "ok" : x.verify_status === "pending" ? "w" : "b", t("vs_" + x.verify_status))}</div>`).join("") : `<ol class="plain"><li>${t("how1")}</li><li>${t("how2")}</li><li>${t("how3")}</li><li>${t("how4")}</li></ol>`; if (!c.length) { const h = $("#mya").previousElementSibling; if (h) h.textContent = t("how_it_works"); } } catch (e) {} };
   draw(); loadMine();
 }
 
@@ -577,25 +609,24 @@ async function pgCheckin(v) {
 let RECTAB = "res";
 async function pgRecords(v, alive) {
   if (!ME.gp) { v.innerHTML = needGp(); return; }
-  // Citizens see only the tabs that have something in them; Budget always has the official finance figures.
-  const isOff = ME.role !== "citizen"; let RD = null, BD = null;
-  if (!isOff) { [RD, BD] = await Promise.all([api("/api/resolutions"), api("/api/budget")]); if (!alive()) return; }
-  const tabs = ["res", "bud", "docs"].filter(x => isOff || x === "bud" || (x === "res" ? RD.resolutions.length : BD.documents.length));
-  if (!tabs.includes(RECTAB)) RECTAB = "bud";
+  // All three tabs, always. Each shows what this Panchayat has entered, and below it the official, published
+  // information for the state (sourced) and where the village's own records are published.
+  const RD = null, BD = null, tabs = ["res", "bud", "docs"];
+  if (!tabs.includes(RECTAB)) RECTAB = "res";
   v.innerHTML = page(t("n_records"), t("records_sub"), `<div class="tabs inline">${tabs.map(x => `<button data-t="${x}" aria-selected="${RECTAB === x}">${t("tab_" + x)}</button>`).join("")}</div><div id="rb"></div><div id="offr"></div>${offLinks("records")}`);
-  if (RECTAB === "bud") fillOff("#offr", offFin, alive);
+  fillOff("#offr", RECTAB === "bud" ? offFin : RECTAB === "res" ? offRes : offDocs, alive);
   $$(".tabs.inline button", v).forEach(b => b.addEventListener("click", () => { RECTAB = b.dataset.t; render(); }));
   const box = $("#rb"), off = ME.role !== "citizen";
   if (RECTAB === "res") {
     const d = RD || await api("/api/resolutions"); if (!alive()) return;
     let ms = []; if (off) ms = (await api("/api/meetings")).meetings.filter(m => m.status !== "upcoming");
-    box.innerHTML = `${off ? `<details class="card mb"><summary><b>${t("add_resolution")}</b></summary><form id="raf" class="mt"><label for="ra_m">${t("meeting")}</label><select id="ra_m">${ms.map(m => `<option value="${m.id}">${esc(fDate(m.starts_at))} · ${esc(m.title)}</option>`).join("")}</select>
+    box.innerHTML = `${off ? `<details class="card mb"><summary><b>${t("add_resolution")}</b></summary><form id="raf" class="mt"><label for="ra_m">${t("meeting")}</label><select id="ra_m">${ms.map(m => `<option value="${m.id}">${esc(fDate(m.starts_at))} · ${esc(mT(m))}</option>`).join("")}</select>
         <label for="ra_s">${t("subject")}</label><input id="ra_s" maxlength="200"><label for="ra_t">${t("full_text")}</label><textarea id="ra_t" maxlength="5000"></textarea>
         <div class="g2"><div><label for="ra_mv">${t("moved_by")}</label><input id="ra_mv" maxlength="80"></div><div><label for="ra_sc">${t("seconded_by")}</label><input id="ra_sc" maxlength="80"></div></div>
         <div class="g3"><div><label for="ra_vf">${t("votes_for")}</label><input id="ra_vf" inputmode="numeric"></div><div><label for="ra_va">${t("votes_against")}</label><input id="ra_va" inputmode="numeric"></div><div><label for="ra_vb">${t("votes_abstain")}</label><input id="ra_vb" inputmode="numeric"></div></div>
         <div class="g2"><div><label for="ra_d">${t("decision")}</label><select id="ra_d">${d.decisions.map(x => `<option value="${esc(x)}">${esc(tv(x))}</option>`).join("")}</select></div><div><label for="ra_i">${t("impl_status")}</label><select id="ra_i">${d.impl_statuses.map(x => `<option value="${esc(x)}">${esc(tv(x))}</option>`).join("")}</select></div></div>
         <label for="ra_f">${t("attach_doc")}</label><input id="ra_f" type="file" accept=".pdf,.doc,.docx,image/jpeg,image/png"><button class="btn p mt">${t("save")}</button><div class="msg" id="ram"></div></form></details>` : ""}
-      <div class="card" style="padding:0;overflow:hidden"${d.resolutions.length ? "" : " hidden"}><div class="scroll"><table class="stack"><thead><tr><th>${t("no")}</th><th>${t("resolution")}</th><th>${t("decision")}</th><th>${t("impl_status")}</th><th>${t("record")}</th></tr></thead><tbody>
+      ${!d.resolutions.length && !off ? `<div class="card">${empty(t("res_none"))}</div>` : ""}<div class="card" style="padding:0;overflow:hidden"${d.resolutions.length ? "" : " hidden"}><div class="scroll"><table class="stack"><thead><tr><th>${t("no")}</th><th>${t("resolution")}</th><th>${t("decision")}</th><th>${t("impl_status")}</th><th>${t("record")}</th></tr></thead><tbody>
       ${d.resolutions.map(r => `<tr><td>${esc(r.number)}<br><small class="muted">${esc(fDate(r.starts_at))}</small></td><td><b>${esc(r.subject)}</b><br><small>${esc(r.text)}</small>${r.moved_by ? `<br><small class="muted">${t("moved_by")}: ${esc(r.moved_by)}${r.seconded_by ? " · " + t("seconded_by") + ": " + esc(r.seconded_by) : ""}</small>` : ""}${r.votes_for != null ? `<br><small class="muted">${t("votes")}: ${r.votes_for}/${r.votes_against ?? 0}/${r.votes_abstain ?? 0}</small>` : ""}</td>
        <td>${pill(/Passed/.test(r.decision) ? "ok" : r.decision === "Rejected" ? "b" : "w", tv(r.decision))}</td><td>${off ? `<select class="ri" data-id="${r.id}" aria-label="${t("impl_status")}">${d.impl_statuses.map(x => `<option value="${esc(x)}"${x === r.impl_status ? " selected" : ""}>${esc(tv(x))}</option>`).join("")}</select>` : esc(tv(r.impl_status))}</td>
        <td><small class="mono" title="${esc(r.hash)}">#${esc(r.hash.slice(0, 10))}</small> v${r.version}<br><button class="rowbtn rh" data-id="${r.id}" type="button">${t("history")}</button>${r.doc_name ? ` · <a href="/api/resolutions/${r.id}/document">${t("document")}</a>` : ""}${off ? ` · <button class="rowbtn re" data-id="${r.id}" type="button">${t("amend")}</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>${d.resolutions.length ? `<p class="demo">${t("hash_note")}</p>` : ""}`;
@@ -630,7 +661,7 @@ async function pgRecords(v, alive) {
   } else {
     const d = BD || await api("/api/budget"); if (!alive()) return;
     box.innerHTML = `${off ? `<form class="card mb" id="dof"><h3>${t("upload_doc")}</h3><div class="g3"><div><label for="do_c">${t("category")}</label><select id="do_c">${["Budget", "Accounts", "Audit report", "GPDP", "Other"].map(x => `<option value="${x}">${esc(tv(x))}</option>`).join("")}</select></div><div><label for="do_t">${t("title")}</label><input id="do_t" maxlength="150"></div><div><label for="do_y">${t("fin_year")}</label><input id="do_y" placeholder="2026-27"></div></div><label for="do_f">${t("file_types")}</label><input id="do_f" type="file" accept=".pdf,.doc,.docx,image/jpeg,image/png"><button class="btn p mt">${t("upload")}</button><div class="msg" id="dom"></div></form>` : ""}
-      <div class="card" style="padding:0;overflow:hidden"${d.documents.length ? "" : " hidden"}><div class="scroll"><table class="stack"><thead><tr><th>${t("title")}</th><th>${t("category")}</th><th>${t("fin_year")}</th><th>${t("uploaded")}</th><th></th></tr></thead><tbody>${d.documents.map(x => `<tr><td>${esc(x.title)}<br><small class="mono muted" title="SHA-256">${esc(x.sha256.slice(0, 16))}…</small></td><td>${esc(tv(x.category))}</td><td>${esc(x.year || "")}</td><td>${esc(fDate(x.uploaded_at))}</td><td><a href="/api/documents/${x.id}">${t("download")}</a></td></tr>`).join("")}</tbody></table></div></div>`;
+      ${!d.documents.length && !off ? `<div class="card">${empty(t("doc_none"))}</div>` : ""}<div class="card" style="padding:0;overflow:hidden"${d.documents.length ? "" : " hidden"}><div class="scroll"><table class="stack"><thead><tr><th>${t("title")}</th><th>${t("category")}</th><th>${t("fin_year")}</th><th>${t("uploaded")}</th><th></th></tr></thead><tbody>${d.documents.map(x => `<tr><td>${esc(x.title)}<br><small class="mono muted" title="SHA-256">${esc(x.sha256.slice(0, 16))}…</small></td><td>${esc(tv(x.category))}</td><td>${esc(x.year || "")}</td><td>${esc(fDate(x.uploaded_at))}</td><td><a href="/api/documents/${x.id}">${t("download")}</a></td></tr>`).join("")}</tbody></table></div></div>`;
     const dof = $("#dof"); if (dof) dof.addEventListener("submit", e => { e.preventDefault(); const f = $("#do_f").files[0]; if (!f) return say($("#dom"), false, t("v_file")); const fd = new FormData(); fd.append("category", $("#do_c").value); fd.append("title", $("#do_t").value.trim()); fd.append("year", $("#do_y").value.trim()); fd.append("file", f);
       busy(e.target, async () => { try { await api("/api/documents", { method: "POST", form: fd }); toast(t("saved")); render(); } catch (err) { say($("#dom"), false, esc(err.message)); } }); });
   }
@@ -667,7 +698,8 @@ const gstCls = s => s === "Resolved" ? "ok" : s === "Rejected" ? "b" : "w";
 const catTxt = g => tv(g.category) + (g.category_other ? ": " + g.category_other : "");
 const GSTAGES = ["Submitted", "Accepted", "In progress", "Resolved"];
 // The citizen's tracker: Submitted → Accepted → In progress → Resolved (a rejected grievance stops at the first step).
-const tracker = g => `<ol class="stepper gtrack${g.status === "Rejected" ? " rej" : ""}">${GSTAGES.map((x, i) => `<li class="${i < g.stage || (i === g.stage && g.status === "Resolved") ? "done" : i === g.stage ? "on" : ""}">${t("gs_" + x)}</li>`).join("")}</ol>${g.status === "Rejected" ? `<p class="hint">${pill("b", t("gs_Rejected"))}</p>` : ""}`;
+const GSTAGE_ACT = { Accepted: "accept", "In progress": "progress", Resolved: "resolve" };
+const tracker = (g, click) => `<ol class="stepper gtrack${g.status === "Rejected" ? " rej" : ""}">${GSTAGES.map((x, i) => `<li class="${i < g.stage || (i === g.stage && g.status === "Resolved") ? "done" : i === g.stage ? "on" : ""}">${click && GSTAGE_ACT[x] ? `<button type="button" class="linkbtn gst" data-a="${GSTAGE_ACT[x]}">${t("gs_" + x)}</button>` : t("gs_" + x)}</li>`).join("")}</ol>${g.status === "Rejected" ? `<p class="hint">${pill("b", t("gs_Rejected"))}</p>` : ""}`;
 async function pgGrievance(v, alive) {
   if (!ME.gp && ME.role !== "admin") { v.innerHTML = needGp(); return; }
   if (SELGRV) return grievanceDetail(v, SELGRV, alive);
@@ -706,7 +738,8 @@ async function grievanceDetail(v, ref, alive) {
   const kindTxt = m => ({ status: t("gs_" + (m.body || "Submitted")), accept: t("act_accept"), reject: t("act_reject"), progress: t("act_progress") + (m.meta.progress != null ? ` – ${m.meta.progress}%` : ""), funding: t("act_funding") + (m.meta.amount != null ? ` – ${rupees(m.meta.amount)} (${esc(m.meta.source || "")})` : ""), assign: t("act_assign") + (m.meta.assigned_to ? " – " + esc(asg(m.meta.assigned_to)) : ""), resolve: t("act_resolve"), note: t("act_note"), message: "", feedback: t("feedback") + (m.meta.rating ? " " + "★".repeat(m.meta.rating) : ""), reopen: t("reopened") }[m.kind] || m.kind);
   const canDel = d.is_owner && g.delete_until && Date.now() / 1000 < g.delete_until;
   v.innerHTML = page(g.subject, `${g.ref} · ${catTxt(g)}`, `<p class="mini"><button class="btn o sm" id="back" type="button">← ${t("back")}</button>${d.is_owner ? `<button class="btn p sm" id="another" type="button">+ ${t("raise_another")}</button>` : ""}${canDel ? `<button class="btn o sm danger" id="gdel" type="button">${t("delete_grievance")} <span id="gdelt"></span></button>` : ""}</p>
-    <div class="card mb"><h3>${t("track_title")}</h3>${tracker(g)}</div>
+    ${d.can_manage ? `<div class="card mb"><h3>${t("take_action")}</h3><div class="tabs inline" id="acts">${["accept", "reject", "progress", "funding", "assign", "resolve", "note"].map((a, i) => `<button data-a="${a}" aria-selected="${i === 0}">${t("act_" + a)}</button>`).join("")}</div><form id="af" class="mt"></form></div>` : ""}
+    <div class="card mb"><h3>${t("track_title")}</h3>${tracker(g, d.can_manage)}</div>
     <div class="g2"><div class="card"><div class="mini">${pill(gstCls(g.status), t("gs_" + g.status))} ${g.private ? pill("w", "🔒 " + t("private")) : ""}</div>
       <div class="rows mt"><div class="r"><span>${t("progress")}</span>${bar(g.progress, "var(--ok)")}<b>${g.progress}%</b></div></div>
       <dl class="dl mt"><dt>${t("raised_on")}</dt><dd>${esc(fDT(g.created_at))}</dd>${g.owner ? `<dt>${t("citizen")}</dt><dd>${esc(g.owner)} · ${tel(g.owner_mobile)}</dd>` : ""}<dt>${t("assigned_to")}</dt><dd><b>${esc(asg(g.assigned_to) || t("not_assigned"))}</b></dd><dt>${t("expected_by")}</dt><dd><b>${g.expected_date ? esc(fDate(new Date(g.expected_date + "T17:00:00+05:30").getTime() / 1000)) : ""}</b></dd>
@@ -716,7 +749,7 @@ async function grievanceDetail(v, ref, alive) {
      <div class="card"><h3>${t("updates")}</h3><ul class="timeline thread">${M.map(m => `<li class="${m.author_role}${m.internal ? " internal" : ""}"><b>${esc(m.author || "")}</b> <small class="muted">${t("role_" + (m.author_role === "official" ? "official" : "citizen"))} · ${esc(fDT(m.at))}</small>${kindTxt(m) ? `<div class="kind">${kindTxt(m)}${m.internal ? " · " + t("internal_only") : ""}</div>` : ""}${m.body && m.kind !== "status" ? `<div class="pre">${esc(m.body)}</div>` : ""}${m.meta.expected_date ? `<small>${t("expected_by")}: ${esc(m.meta.expected_date)}</small>` : ""}</li>`).join("")}</ul>
       <form id="rf" class="mt"><label for="r_b">${d.can_manage && !d.is_owner ? t("reply_citizen") : t("add_message")}</label><textarea id="r_b" maxlength="2000"></textarea><button class="btn p sm mt">${t("send")}</button><div class="msg" id="rm"></div></form>
       ${d.is_owner && g.status === "Resolved" ? `<form id="fbf" class="mt card soft"><h4>${t("rate_resolution")}</h4><div class="rate">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-v="${n}">★</button>`).join("")}</div><label for="fb_c">${t("comment")}</label><textarea id="fb_c"></textarea><label class="check"><input type="checkbox" id="fb_r"> ${t("reopen")}</label><button class="btn p sm mt">${t("submit")}</button><div class="msg" id="fbm"></div></form>` : ""}</div></div>
-    ${d.can_manage ? `<div class="card mt"><h3>${t("take_action")}</h3><div class="tabs inline" id="acts">${["accept", "progress", "funding", "assign", "resolve", "reject", "note"].map((a, i) => `<button data-a="${a}" aria-selected="${i === 0}">${t("act_" + a)}</button>`).join("")}</div><form id="af" class="mt"></form></div>` : ""}`);
+`);
   store.set("sp_selgrv", ref);
   $("#back").addEventListener("click", () => { SELGRV = null; store.set("sp_selgrv", null); render(); });
   const an = $("#another"); if (an) an.addEventListener("click", () => { SELGRV = null; store.set("sp_selgrv", null); render(); });
@@ -736,7 +769,9 @@ async function grievanceDetail(v, ref, alive) {
     };
     const drawA = a => { $$("#acts button").forEach(b => b.setAttribute("aria-selected", b.dataset.a === a)); af.dataset.a = a;
       af.innerHTML = F[a] + `<label for="a_m">${a === "reject" ? t("reason") : a === "resolve" ? t("what_done") : a === "note" ? t("internal_note") : t("message_citizen")}</label><textarea id="a_m" maxlength="2000"></textarea><button class="btn ${a === "reject" ? "o" : "p"} mt">${t("act_" + a)}</button><div class="msg" id="am"></div>`; };
-    $("#acts").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) drawA(b.dataset.a); }); drawA("accept");
+    $("#acts").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) drawA(b.dataset.a); });
+    v.addEventListener("click", e => { const b = e.target.closest(".gst"); if (b) { drawA(b.dataset.a); $("#acts").scrollIntoView({ behavior: "smooth", block: "center" }); } });
+    drawA(g.status === "Submitted" ? "accept" : g.status === "Resolved" ? "note" : "progress");
     af.addEventListener("submit", e => { e.preventDefault(); const a = af.dataset.a, q = id => { const el = $(id); return el ? el.value.trim() : ""; };
       const body = { action: a, message: q("#a_m"), assigned_to: q("#a_as"), expected_date: q("#a_ed"), funding_source: q("#a_fs"), funding_date: q("#a_fd") };
       if ($("#a_pr")) body.progress = parseInt($("#a_pr").value, 10); if ($("#a_fa")) body.funding_amount = parseFloat(q("#a_fa"));
@@ -748,6 +783,7 @@ async function grievanceDetail(v, ref, alive) {
 // ------------------------------------------------------------------ health camps (past, today, upcoming; family registration)
 let CAMPTAB = "upcoming";
 async function pgHealth(v, alive) {
+  await hrLoadText(); if (!alive()) return;
   if (!ME.gp) { v.innerHTML = page(t("n_health"), "", `${healthTabs("camps")}${hrCampPrograms()}<div class="card"><p>${t("need_gp")}</p><a class="btn p" href="#panchayat">${t("choose_gp")}</a></div>`); return; }
   const d = await api("/api/camps"); if (!alive()) return;
   const off = ME.role !== "citizen", list = d.camps.filter(c => c.when === CAMPTAB).sort((a, b) => CAMPTAB === "past" ? b.starts_at - a.starts_at : a.starts_at - b.starts_at);
@@ -793,12 +829,12 @@ async function pgWomen(v, alive) {
   v.innerHTML = page(t("n_women"), t("women_sub"), `<div class="g3"><div class="card center"><small>${t("theme8")} · PAI 2.0</small><div class="ring" style="--v:${pw ? pw.score : 0};--c:${scoreCol(pw && pw.score)}"><div><b>${num(pw && pw.score)}</b><small>/100</small></div></div>${pw ? pill(gradeCls(pw.grade), pw.grade) : ""}<p class="hint">${t("block_avg")}: ${num(d.block_avg)} · ${t("district_avg")}: ${num(d.district_avg)}</p></div>
      ${(() => { const r = kpiRow("one", kpiIf(d.women_share != null && d.attendance ? d.women_share + "%" : null, t("women_share_gs")), kpiIf(d.mahila_held, t("mahila_held")), d.women_grievances ? kpi(d.women_grievances_resolved + " / " + d.women_grievances, t("women_grv_resolved")) : ""); return r ? `<div class="card"><h3>${t("participation")}</h3>${r}</div>` : ""; })()}
      <div class="card help"><h3>${t("helplines")}</h3>${d.helplines.map(h => `<div class="li"><span>${esc(tv(h.name))}</span><a class="btn s sm" href="tel:${esc(h.number)}">${esc(h.number)}</a></div>`).join("")}<p class="hint">${t("private_grievance_hint")}</p><a class="btn o sm" href="#grievance">${t("raise_private")}</a></div></div><div id="offw"></div>
-    <div class="g2 mt"${d.mahila_sabhas.length || d.trainings.length || off ? "" : " hidden"}><div class="card"${d.mahila_sabhas.length || off ? "" : " hidden"}><h3>${t("mahila_sabhas")}</h3>${d.mahila_sabhas.map(m => `<div class="li"><span><b>${esc(m.title)}</b><br><small class="muted">${esc(fDT(m.starts_at))} · ${esc(m.venue)}</small></span>${pill(m.starts_at > now ? "ok" : "w", m.starts_at > now ? t("upcoming") : t("held"))}</div>`).join("")}${off ? `<p><a class="btn o sm" href="#desk">${t("schedule_mahila")}</a></p>` : ""}</div>
+    <div class="g2 mt"${d.mahila_sabhas.length || d.trainings.length || off ? "" : " hidden"}><div class="card"${d.mahila_sabhas.length || off ? "" : " hidden"}><h3>${t("mahila_sabhas")}</h3>${d.mahila_sabhas.map(m => `<div class="li"><span><b>${esc(mT(m))}</b><br><small class="muted">${esc(fDT(m.starts_at))} · ${esc(m.venue)}</small></span>${pill(m.starts_at > now ? "ok" : "w", m.starts_at > now ? t("upcoming") : t("held"))}</div>`).join("")}${off ? `<p><a class="btn o sm" href="#desk">${t("schedule_mahila")}</a></p>` : ""}</div>
      <div class="card"${d.trainings.length ? "" : " hidden"}><h3>${t("trainings")}</h3>${d.trainings.map(c => `<div class="li"><span><b>${esc(c.title)}</b><br><small class="muted">${esc(tv(c.camp_type))} · ${esc(fDT(c.starts_at))} · ${esc(c.venue)}</small></span><a class="btn p sm" href="#health">${t("register")}</a></div>`).join("")}</div></div>
     <div class="card mt"${d.shgs.length || off ? "" : " hidden"}><h3>${t("shg_directory")}</h3>${kpiRow("", kpiIf(d.shgs.length, t("shgs")), kpiIf(d.shg_members, t("shg_members")), kpiIf(d.shgs.filter(s => s.bank_linked).length, t("bank_linked")))}
       <div class="scroll"${d.shgs.length ? "" : " hidden"}><table class="stack"><thead><tr><th>${t("shg")}</th><th>${t("activity")}</th><th class="n">${t("members")}</th><th>${t("leader")}</th><th>${t("products")}</th>${off ? "<th></th>" : ""}</tr></thead><tbody>${d.shgs.map(s => `<tr><td><b>${esc(s.name)}</b>${s.formed_year ? `<br><small class="muted">${t("since")} ${s.formed_year}</small>` : ""}${s.bank_linked ? " " + pill("ok", t("bank_linked")) : ""}</td><td>${esc(s.activity)}</td><td class="n">${s.members}</td><td>${esc(s.leader)}${s.contact ? `<br>${tel(s.contact)}` : ""}</td><td>${esc(s.products)}</td>${off ? `<td><button class="rowbtn sd" data-id="${s.id}" type="button">${t("remove")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
       ${off ? `<details class="mt"><summary><b>${t("add_shg")}</b></summary><form id="shf" class="mt"><div class="g3"><div><label for="s_n">${t("shg")}</label><input id="s_n" maxlength="120"></div><div><label for="s_a">${t("activity")}</label><input id="s_a" maxlength="160"></div><div><label for="s_m">${t("members")}</label><input id="s_m" inputmode="numeric"></div></div><div class="g3"><div><label for="s_l">${t("leader")}</label><input id="s_l" maxlength="80"></div><div><label for="s_c">${t("contact_phone")}</label><input id="s_c" maxlength="15"></div><div><label for="s_y">${t("formed_year")}</label><input id="s_y" inputmode="numeric"></div></div><label for="s_p">${t("products")}</label><input id="s_p" maxlength="300"><label class="check"><input type="checkbox" id="s_b"> ${t("bank_linked")}</label><button class="btn p mt">${t("save")}</button><div class="msg" id="sm"></div></form></details>` : ""}</div>
-    <div class="card mt"><h3>${t("schemes")}</h3><div class="g2">${d.schemes.map(s => `<div class="scheme"><b>${esc(s.name)}</b><small class="muted">${esc(tv(s.by))}</small><p>${esc(tv(s.what))}</p><a href="${esc(s.url)}" target="_blank" rel="noopener">${t("official_site")} ↗</a></div>`).join("")}</div><p class="demo">${t("schemes_note")}</p></div>`);
+    <div class="card mt"><h3>${t("schemes")}</h3><div class="g2">${d.schemes.map(s => `<div class="scheme"><b>${esc(tv(s.name))}</b><small class="muted">${esc(tv(s.by))}</small><p>${esc(tv(s.what))}</p><a href="${esc(s.url)}" target="_blank" rel="noopener">${t("official_site")} ↗</a></div>`).join("")}</div><p class="demo">${t("schemes_note")}</p></div>`);
   fillOff("#offw", offWomen, alive);
   const shf = $("#shf"); if (shf) shf.addEventListener("submit", e => { e.preventDefault(); const y = $("#s_y").value.trim();
     busy(e.target, async () => { try { await api("/api/shgs", { method: "POST", body: { name: $("#s_n").value.trim(), activity: $("#s_a").value.trim(), members: parseInt($("#s_m").value || "0", 10), leader: $("#s_l").value.trim(), contact: $("#s_c").value.trim(), formed_year: y ? parseInt(y, 10) : null, bank_linked: $("#s_b").checked, products: $("#s_p").value.trim() } }); toast(t("saved")); render(); } catch (err) { say($("#sm"), false, esc(err.message)); } }); });
@@ -813,7 +849,7 @@ async function pgDesk(v, alive) {
   const d = await api("/api/meetings"); if (!alive()) return;
   const ms = d.meetings.filter(m => m.status !== "completed" || m.ends_at > Date.now() / 1000 - 86400 * 30).sort((a, b) => a.starts_at - b.starts_at);
   if (!DESKMEET || !ms.some(m => m.id === DESKMEET)) { const live = ms.find(m => m.status === "live"); DESKMEET = live ? live.id : (ms[0] || {}).id || null; }
-  v.innerHTML = page(t("n_desk"), t("desk_sub"), `<div class="g2"><div class="card"><h3>${t("run_meeting")}</h3><div class="mini"><select id="dm" aria-label="${t("meeting")}">${ms.map(m => `<option value="${m.id}"${m.id === DESKMEET ? " selected" : ""}>${esc(fDT(m.starts_at))} · ${esc(m.title)} (${t(m.status)})</option>`).join("") || `<option value="">${t("no_meetings")}</option>`}</select></div><div id="live" class="mt"></div></div>
+  v.innerHTML = page(t("n_desk"), t("desk_sub"), `<div class="g2"><div class="card"><h3>${t("run_meeting")}</h3><div class="mini"><select id="dm" aria-label="${t("meeting")}">${ms.map(m => `<option value="${m.id}"${m.id === DESKMEET ? " selected" : ""}>${esc(fDT(m.starts_at))} · ${esc(mT(m))} (${t(m.status)})</option>`).join("") || `<option value="">${t("no_meetings")}</option>`}</select></div><div id="live" class="mt"></div></div>
     <form class="card" id="mf"><h3>${t("schedule_meeting")}</h3><div class="g2"><div><label for="m_k">${t("type")}</label><select id="m_k"><option value="gram">${t("k_gram")}</option><option value="special">${t("k_special")}</option><option value="mahila">${t("k_mahila")}</option></select></div><div><label for="m_o">${t("occasion")}</label><input id="m_o" maxlength="80" placeholder="${esc(t("occasion_ph"))}"></div></div>
       <div class="g2"><div><label for="m_v">${t("venue")}</label><input id="m_v" maxlength="160"></div><div><label for="m_w">${t("ward")}</label><input id="m_w" maxlength="20"></div></div>
       <div class="g2"><div><label for="m_c">${t("chairperson")}</label><input id="m_c" maxlength="80"></div><div><label for="m_dp">${t("departments")}</label><input id="m_dp" maxlength="300"></div></div>
@@ -844,11 +880,12 @@ async function pgDesk(v, alive) {
 async function liveBox(box, id, alive) {
   const m = await api("/api/meetings/" + id); if (!alive()) return;
   const live = m.status === "live", started = m.status !== "upcoming";
-  box.innerHTML = `${live ? `<div class="disp"><small>${t("show_code")}</small><div class="c" id="code">--- ---</div><div class="bar"><i id="cbar"></i></div><small id="cleft"></small></div>` : `<p class="empty">${m.status === "upcoming" ? t("code_after_start", { d: esc(fDT(m.starts_at)) }) : t("meeting_ended")}</p>`}
+  box.innerHTML = `${m.created_by ? `<p class="hint">${t("created_by")}: <b>${esc(m.created_by)}</b></p>` : ""}${live ? `<div class="disp"><small>${t("show_code")}</small><div class="c" id="code">--- ---</div><div class="bar"><i id="cbar"></i></div><small id="cleft"></small></div>` : `<p class="empty">${m.status === "upcoming" ? t("code_after_start", { d: esc(fDT(m.starts_at)) }) : t("meeting_ended")}</p>`}
     <div class="kpis mt">${kpi(m.checkins, t("checkins"))}${kpi(m.women, t("women"))}${kpiIf(m.photo_estimate, t("photo_count"))}${kpiIf(m.quorum, t("quorum"))}</div>
     ${live ? `<details class="mt" open><summary><b>${t("assisted_desk")}</b></summary><form id="dk" class="mt"><div class="g3"><div><label for="d_n">${t("name_aadhaar")}</label><input id="d_n" maxlength="80"></div><div><label for="d_l">${t("voter_last4")}</label><input id="d_l" inputmode="numeric" maxlength="4"></div><div><label for="d_w">${t("ward")}</label><input id="d_w" maxlength="20" value="${esc(m.ward || "")}"${m.ward ? " readonly" : ""}></div></div><div class="g2"><div><label for="d_m">${t("phone_number")}</label><input id="d_m" inputmode="numeric" maxlength="10"></div><div><label for="d_g">${t("gender")}</label><select id="d_g"><option value="">${t("choose")}</option><option value="female">${t("g_female")}</option><option value="male">${t("g_male")}</option><option value="other">${t("g_other")}</option></select></div></div><button class="btn p mt">${t("record_attendance")}</button><div class="msg" id="dkm"></div></form></details>` : ""}
     ${started ? `<details class="mt" open><summary><b>${t("photos_auto")}</b></summary><p class="hint">${t("photos_auto_hint")}</p><form id="ph"><input id="p_f" type="file" accept="image/jpeg,image/png" capture="environment"><button class="btn p mt">${t("upload_count")}</button><div class="msg" id="phm"></div></form><canvas id="pc" class="pcanvas" hidden></canvas>
       <div class="thumbs">${m.photos.map(p => `<figure><img data-pid="${p.id}" alt=""><figcaption><b>${p.person_count} ${t("people")}</b>${p.lat != null ? " · " + mapLink(p.lat, p.lng) : ""}<br>${p.flags.length ? p.flags.map(f => pill("w", f)).join(" ") : pill("ok", t("checks_passed"))}</figcaption></figure>`).join("")}</div></details>
+     <details class="mt" open><summary><b>${t("rec_title")}</b></summary><p class="hint">${t("rec_hint")}</p><form id="rcf"><div class="g2"><div><label for="rc_a">${t("attended_count")}</label><input id="rc_a" inputmode="numeric" value="${m.attended_count ?? ""}"></div><div><label for="rc_o">${t("officials_count")}</label><input id="rc_o" inputmode="numeric" value="${m.officials_count ?? ""}"></div></div><label for="rc_n">${t("officials_present")}</label><input id="rc_n" maxlength="600" value="${esc(m.officials_present || "")}"><button class="btn p mt">${t("save")}</button><div class="msg" id="rcm"></div></form></details>
      <details class="mt"><summary><b>${t("mom_upload")}</b></summary><form id="mo" class="mt"><label for="mo_f">${t("mom_file")}</label><input id="mo_f" type="file" accept=".pdf,.doc,.docx"><label for="mo_t">${t("mom_paste")}</label><textarea id="mo_t" rows="6">${esc(m.mom_text || "")}</textarea>${m.mom_name ? `<p class="hint">${t("current_file")}: <a href="/api/meetings/${m.id}/mom/file">${esc(m.mom_name)}</a></p>` : ""}<button class="btn p">${t("save")}</button><div class="msg" id="mom"></div></form></details>` : ""}
     <div class="card soft mt" id="sgm2"></div>`;
   if (live) { const tick = async () => { try { const c = await api(`/api/meetings/${id}/code`); $("#code").textContent = c.code.slice(0, 3) + " " + c.code.slice(3); let left = c.expires_in; const upd = () => { $("#cleft").textContent = t("changes_in", { t: Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") }); $("#cbar").style.width = (100 * left / 900) + "%"; }; upd(); clearInterval(codeT); codeT = setInterval(() => { if (!document.body.contains($("#code"))) { clearInterval(codeT); return; } left--; if (left <= 0) { clearInterval(codeT); tick(); } else upd(); }, 1000); } catch (e) { $("#cleft").textContent = e.message; } }; tick();
@@ -859,6 +896,8 @@ async function liveBox(box, id, alive) {
   const ph = $("#ph"); if (ph) ph.addEventListener("submit", e => { e.preventDefault(); const f = $("#p_f").files[0], mm = $("#phm"); if (!f) return say(mm, false, t("v_file"));
     busy(e.target, async () => { try { say(mm, true, t("counting")); const small = await shrink(f); const fd = new FormData(); fd.append("file", small, "photo.jpg"); if (f.lastModified) fd.append("taken_hint", String(f.lastModified / 1000));
       const r = await api(`/api/meetings/${id}/photos`, { method: "POST", form: fd }); say(mm, !r.flags.length, `<b>${t("headcount")}: ${r.person_count}</b> · ${esc(r.model)}${r.flags.length ? "<br>" + r.flags.map(esc).join(", ") : ""}`); drawBoxes(f, r); } catch (err) { say(mm, false, esc(err.message)); } }); });
+  const rcf = $("#rcf"); if (rcf) rcf.addEventListener("submit", e => { e.preventDefault(); const n = x => { const v = $(x).value.trim(); return v === "" ? null : parseInt(v, 10); };
+    busy(e.target, async () => { try { await api(`/api/meetings/${id}/record`, { method: "PATCH", body: { attended_count: n("#rc_a"), officials_count: n("#rc_o"), officials_present: $("#rc_n").value.trim() } }); say($("#rcm"), true, t("saved")); } catch (err) { say($("#rcm"), false, esc(err.message)); } }); });
   const mo = $("#mo"); if (mo) mo.addEventListener("submit", e => { e.preventDefault(); const fd = new FormData(), f = $("#mo_f").files[0], tx = $("#mo_t").value.trim(); if (!f && !tx) return say($("#mom"), false, t("v_mom")); if (f) fd.append("file", f); fd.append("text", tx);
     busy(e.target, async () => { try { await api(`/api/meetings/${id}/mom`, { method: "POST", form: fd }); say($("#mom"), true, t("saved")); } catch (err) { say($("#mom"), false, esc(err.message)); } }); });
   if (m.status === "upcoming") suggestionsBox($("#sgm2"), m); else $("#sgm2").remove();
@@ -872,7 +911,7 @@ async function pgCalls(v, alive) {
   const f = store.get("sp_cf", { meeting: "", status: "pending" });
   const d = await api(`/api/calls?status=${encodeURIComponent(f.status)}${f.meeting ? "&meeting_id=" + f.meeting : ""}`); if (!alive()) return;
   const ST = ["pending", "verified", "not_attended", "unreachable", "wrong_number"];
-  v.innerHTML = page(t("n_calls"), t("calls_sub"), `<div class="mini mb"><select id="cm" aria-label="${t("meeting")}"><option value="">${t("all_meetings")}</option>${d.meetings.map(m => `<option value="${m.id}"${String(m.id) === String(f.meeting) ? " selected" : ""}>${esc(fDate(m.starts_at))} · ${esc(m.title)}</option>`).join("")}</select><select id="cs" aria-label="${t("status")}"><option value="">${t("all_status")}</option>${ST.map(s => `<option value="${s}"${s === f.status ? " selected" : ""}>${t("vs_" + s)}</option>`).join("")}</select></div>
+  v.innerHTML = page(t("n_calls"), t("calls_sub"), `<div class="mini mb"><select id="cm" aria-label="${t("meeting")}"><option value="">${t("all_meetings")}</option>${d.meetings.map(m => `<option value="${m.id}"${String(m.id) === String(f.meeting) ? " selected" : ""}>${esc(fDate(m.starts_at))} · ${esc(mT(m))}</option>`).join("")}</select><select id="cs" aria-label="${t("status")}"><option value="">${t("all_status")}</option>${ST.map(s => `<option value="${s}"${s === f.status ? " selected" : ""}>${t("vs_" + s)}</option>`).join("")}</select></div>
     <div class="card" style="padding:0;overflow:hidden"><div class="scroll"><table class="stack"><thead><tr><th>${t("name")}</th><th>${t("phone_number")}</th><th>${t("meeting")}</th><th>${t("status")}</th><th>${t("outcome")}</th></tr></thead><tbody>${d.calls.map(c => `<tr><td><b>${esc(c.name)}</b><br><small class="muted">${esc(c.id_masked)}${c.ward ? " · " + t("ward") + " " + esc(c.ward) : ""} · ${t("g_" + c.gender)} · ${t("phone_" + c.phone_owner)}</small></td><td><a class="btn s sm" href="tel:${esc(c.mobile)}">${ic("phone")}${esc(c.mobile)}</a></td><td>${esc(c.title)}<br><small class="muted">${esc(fDate(c.ends_at))}</small></td><td>${pill(c.verify_status === "verified" ? "ok" : c.verify_status === "pending" ? "w" : "b", t("vs_" + c.verify_status))}${c.verify_note ? `<br><small>${esc(c.verify_note)}</small>` : ""}</td>
       <td><div class="mini">${["verified", "not_attended", "unreachable", "wrong_number"].map(s => `<button class="btn ${s === "verified" ? "p" : "o"} sm vb" data-id="${c.id}" data-s="${s}" type="button">${t("vs_" + s)}</button>`).join("")}</div></td></tr>`).join("") || `<tr><td colspan="5">${empty(t("no_calls"))}</td></tr>`}</tbody></table></div></div><p class="demo">${t("calls_note")}</p>`);
   $("#cm").addEventListener("change", e => { store.set("sp_cf", { ...f, meeting: e.target.value }); render(); });
@@ -890,7 +929,7 @@ async function adminOverview(alive) {
   const T = d.totals, gpc = x => `<td>${esc(x.gp || "")}</td>`;
   const tbl = (head, rows, n) => `<div class="scroll" style="max-height:480px;overflow-y:auto"><table class="stack"><thead><tr><th>${t("village_panchayat")}</th>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${n + 1}">${empty(t("nothing_yet"))}</td></tr>`}</tbody></table></div>`;
   const tabs = {
-    meet: () => tbl([t("date"), t("meeting"), t("ward"), t("checkins"), t("women"), t("quorum")], d.meetings.map(m => `<tr>${gpc(m)}<td class="nw">${esc(fDT(m.starts_at))}</td><td>${esc(m.title)}</td><td>${esc(m.ward || "")}</td><td class="n">${m.checkins}</td><td class="n">${m.women}</td><td>${m.quorum ? (m.checkins >= m.quorum ? pill("ok", t("met")) : pill("b", t("not_met"))) : ""}</td></tr>`).join(""), 6),
+    meet: () => tbl([t("date"), t("meeting"), t("ward"), t("checkins"), t("women"), t("quorum")], d.meetings.map(m => `<tr>${gpc(m)}<td class="nw">${esc(fDT(m.starts_at))}</td><td>${esc(mT(m))}</td><td>${esc(m.ward || "")}</td><td class="n">${m.checkins}</td><td class="n">${m.women}</td><td>${m.quorum ? (m.checkins >= m.quorum ? pill("ok", t("met")) : pill("b", t("not_met"))) : ""}</td></tr>`).join(""), 6),
     att: () => tbl([t("time"), t("name"), t("meeting"), t("ward"), t("voter_id"), t("phone_number"), t("status")], d.checkins.map(c => `<tr>${gpc(c)}<td class="nw">${esc(fDT(c.created_at))}</td><td><b>${esc(c.name)}</b><br><small>${t("g_" + c.gender)}</small></td><td>${esc(c.meeting)}</td><td>${esc(c.ward || "")}</td><td>${esc(c.id_masked)}${c.roll_match ? " " + pill("ok", t("on_voter_list")) : ""}</td><td>${tel(c.mobile)}</td><td>${pill(c.verify_status === "verified" ? "ok" : c.verify_status === "pending" ? "w" : "b", t("vs_" + c.verify_status))}</td></tr>`).join(""), 7),
     grv: () => tbl([t("ref"), t("grievance"), t("citizen"), t("status"), t("progress")], d.grievances.map(g => `<tr class="click agr" data-ref="${esc(g.ref)}">${gpc(g)}<td><b>${esc(g.ref)}</b><br><small class="muted">${esc(fDate(g.created_at))}</small></td><td><b>${esc(g.subject)}</b> ${g.private ? "🔒" : ""}<br><small>${esc(catTxt(g))}</small></td><td>${esc(g.owner)}</td><td>${pill(gstCls(g.status), t("gs_" + g.status))}</td><td style="min-width:90px">${bar(g.progress, "var(--ok)")}<small>${g.progress}%</small></td></tr>`).join(""), 5),
     res: () => tbl([t("date"), t("number"), t("subject"), t("decision"), t("status")], d.resolutions.map(r => `<tr>${gpc(r)}<td class="nw">${esc(fDate(r.starts_at))}</td><td>${esc(r.number)}</td><td><b>${esc(r.subject)}</b><br><small class="muted">${esc(r.meeting)} · v${r.version}</small>${r.doc_name ? `<br><a href="/api/resolutions/${r.id}/document">${ic("doc")}${esc(r.doc_name)}</a>` : ""}</td><td>${esc(tv(r.decision))}</td><td>${esc(tv(r.impl_status))}</td></tr>`).join(""), 5),
@@ -953,7 +992,7 @@ let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; });
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 function bindInstall() { $$(".installBtn").forEach(b => { if (b.dataset.bound) return; b.dataset.bound = 1; b.addEventListener("click", async () => {
-  if (standalone) return openDlg("Sabha Pramaan", `<p>${t("already_installed")}</p>`);
+  if (standalone) return openDlg(t("brand_name"), `<p>${t("already_installed")}</p>`);
   if (deferred) { deferred.prompt(); const r = await deferred.userChoice; deferred = null; if (r.outcome === "accepted") return; }
   let qr = ""; try { qr = qrSvg(location.origin + "/", 5); } catch (e) {}
   openDlg(t("download_app"), `<div class="center"><div class="qr">${qr}</div><p><b>${t("scan_install")}</b></p></div><ol class="steps">${isIOS ? `<li>${t("ios1")}</li><li>${t("ios2")}</li><li>${t("ios3")}</li>` : `<li>${t("and1")}</li><li>${t("and2")}</li><li>${t("and3")}</li>`}</ol>`); }); }); }

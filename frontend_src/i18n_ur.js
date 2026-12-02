@@ -112,8 +112,8 @@ admin_sub: "افسران کے اکاؤنٹ بنائیں، صارفین کا ان
 temp_password: "عارضی پاس ورڈ", temp_pw_hint: "پہلی بار سائن اِن پر اسے تبدیل کرنا ہوگا۔", create: "بنائیں", my_working_gp: "میری کام کی گرام پنچایت", users: "صارفین",
 search_users: "نام یا موبائل", all_roles: "تمام کردار", search: "تلاش کریں", account: "اکاؤنٹ", disable: "غیر فعال کریں", enable: "فعال کریں", reset_password: "پاس ورڈ ری سیٹ کریں", locked: "مقفل",
 audit_log: "آڈٹ لاگ", user: "صارف", action: "کارروائی", detail: "تفصیل", temp_pw_given: "یہ عارضی پاس ورڈ متعلقہ شخص کو دیں:",
-app_sub: "ایک ٹیپ میں سبھا پرمان اپنے فون پر انسٹال کریں۔ ایپ اسٹور کی ضرورت نہیں۔", install_steps: "انسٹال کیسے کریں", inst1: "اپنے فون کے کیمرے سے QR کوڈ اسکین کریں۔",
+app_sub: "ایک ٹیپ میں میکورل سبھا اپنے فون پر انسٹال کریں۔ ایپ اسٹور کی ضرورت نہیں۔", install_steps: "انسٹال کیسے کریں", inst1: "اپنے فون کے کیمرے سے QR کوڈ اسکین کریں۔",
 inst2: "لنک کو Chrome (Android) یا Safari (iPhone) میں کھولیں۔", inst3: "Install app پر ٹیپ کریں، یا iPhone پر Share → Add to Home Screen۔", copy_link: "لنک کاپی کریں", copied: "کاپی ہو گیا", scan_install: "انسٹال کرنے کے لیے اسکین کریں",
-already_installed: "سبھا پرمان اس آلے پر پہلے سے انسٹال ہے۔", ios1: "یہ صفحہ Safari میں کھولیں", ios2: "Share بٹن پر ٹیپ کریں", ios3: "Add to Home Screen منتخب کریں",
+already_installed: "میکورل سبھا اس آلے پر پہلے سے انسٹال ہے۔", ios1: "یہ صفحہ Safari میں کھولیں", ios2: "Share بٹن پر ٹیپ کریں", ios3: "Add to Home Screen منتخب کریں",
 and1: "یہ صفحہ Chrome میں کھولیں", and2: "⋮ مینو پر ٹیپ کریں", and3: "Install app منتخب کریں"
 };

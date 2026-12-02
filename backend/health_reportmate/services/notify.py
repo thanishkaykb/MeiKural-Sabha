@@ -189,7 +189,7 @@ def clean_code(code):
 
 
 def configure(*_a, **_k):
-    """Sabha Pramaan: Twilio is configured by the server operator through environment variables
+    """MeiKural Sabha: Twilio is configured by the server operator through environment variables
     (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_SANDBOX_CODE, TWILIO_SMS_FROM), never by a citizen in the app."""
     raise NotifyError("WhatsApp/SMS is set up by the portal administrator through server settings.")
 

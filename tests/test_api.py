@@ -53,7 +53,7 @@ def login(c, mobile, pw, portal="citizen"):
 
 def admin():
     c = C()
-    assert login(c, "9000000001", "AdminPass123", "official").status_code == 200
+    assert login(c, "9000000001", "AdminPass123", "admin").status_code == 200
     return c
 
 
@@ -98,6 +98,7 @@ def test_citizen_and_official_portals_are_separate():
     assert login(C(), "9876500001", "Secret123", "official").status_code == 403  # citizen on officials' login
     assert login(C(), "9876500001", "Secret123", "citizen").status_code == 200
     assert login(C(), "9000000001", "AdminPass123", "citizen").status_code == 403  # admin on citizens' login
+    assert login(C(), "9000000001", "AdminPass123", "official").status_code == 403  # admin has its own Administrator login
     assert register(C(), "9876500002", 99999999).status_code == 422  # unknown village
 
 
@@ -342,7 +343,7 @@ def test_women_works_suggestions_admin():
 
 def test_frontend_and_headers():
     r = C().get("/")
-    assert r.status_code == 200 and "Sabha Pramaan" in r.text and "LANG_FILES" in r.text
+    assert r.status_code == 200 and "MeiKural Sabha" in r.text and "LANG_FILES" in r.text
     import re as _re
     ta = _re.search(r'"ta":"(/i18n-ta\.js\?v=[0-9a-f]{10})"', r.text).group(1)  # other languages load on demand
     f = C().get(ta)

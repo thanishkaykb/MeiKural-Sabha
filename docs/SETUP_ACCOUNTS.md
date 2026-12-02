@@ -27,7 +27,7 @@ Pick one provider.
 | Variable | Example |
 |---|---|
 | `SP_RESEND_API_KEY` | `re_...` |
-| `SP_MAIL_FROM` | `Sabha Pramaan <no-reply@yourdomain.in>` (must be on the verified domain) |
+| `SP_MAIL_FROM` | `MeiKural Sabha <no-reply@yourdomain.in>` (must be on the verified domain) |
 
 ### Option B: any SMTP server (Gmail/Workspace app password, Zoho, Brevo, Amazon SES SMTP...)
 
@@ -37,7 +37,7 @@ Pick one provider.
 | `SP_SMTP_PORT` | `587` (STARTTLS) or `465` (SSL) |
 | `SP_SMTP_USER` | your SMTP login |
 | `SP_SMTP_PASSWORD` | your SMTP password / app password |
-| `SP_MAIL_FROM` | `Sabha Pramaan <no-reply@yourdomain.in>` |
+| `SP_MAIL_FROM` | `MeiKural Sabha <no-reply@yourdomain.in>` |
 
 Check: open `https://<site>/api/auth/config`; it should show `"email": true`.
 

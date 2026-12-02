@@ -1,6 +1,6 @@
-// Sabha Pramaan service worker: caches the app shell so it opens offline.
+// MeiKural Sabha service worker: caches the app shell so it opens offline.
 // API calls (/api/...) always go to the server and are never cached.
-const CACHE = "sabha-pramaan-v4";
+const CACHE = "meikural-sabha-v5";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

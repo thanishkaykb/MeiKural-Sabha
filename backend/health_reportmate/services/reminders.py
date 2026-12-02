@@ -101,7 +101,7 @@ def create(con, uid, member_id, kind, channel, due_at, data, repeat="none", appo
 
 
 def recipient_phone(con, rem, data):
-    """Member's own number, else (for the citizen themself) the saved health phone, else their Sabha Pramaan mobile."""
+    """Member's own number, else (for the citizen themself) the saved health phone, else their MeiKural Sabha mobile."""
     if data.get("phone"):
         return data["phone"]
     m = con.execute("SELECT enc_phone, is_self FROM hr_members WHERE id=? AND user_id=?", (rem["member_id"], rem["user_id"])).fetchone()

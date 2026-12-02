@@ -395,6 +395,11 @@ def _init_schema(con):
     if _has_table(con, "audit") and "gp_id" not in _cols(con, "audit"):
         con.execute("ALTER TABLE audit ADD COLUMN gp_id " + ("BIGINT" if IS_PG else "INTEGER"))
     con.executescript(pg_schema() if IS_PG else SCHEMA)
+    # Meeting record kept by officials (people / officials who attended), additive.
+    for table, c, typ in [("meetings", "attended_count", "INTEGER"), ("meetings", "officials_count", "INTEGER"),
+                          ("meetings", "officials_present", "TEXT NOT NULL DEFAULT ''")]:
+        if c not in _cols(con, table):
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT') if IS_PG else typ}")
     con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
     con.execute("UPDATE settings SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
     load_pai(con, in_tx=IS_PG)

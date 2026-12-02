@@ -65,7 +65,7 @@ tell me about give show list please my our your this that there here district di
 panchayat panchayats gram grama sabha ward wards taluk union state tamil nadu people officials official score pai
 rank grade best top worst many much number count details info information near""".split())
 
-SITE_GUIDE = """ABOUT THIS WEBSITE (Sabha Pramaan, an independent citizen platform; not a government website):
+SITE_GUIDE = """ABOUT THIS WEBSITE (MeiKural Sabha, an independent citizen platform; not a government website):
 - Purpose: citizen-verified Gram Sabha meetings and Panchayat governance for Tamil Nadu village panchayats (PAI Theme 8, Good Governance).
 - Sign in: with a mobile number or email address and a password ("Sign in" page). There is no Google sign-in. Citizens register themselves and choose their village panchayat; Panchayat officials get their account from the site administrator only (Administration → Add official) and must change the temporary password at first sign-in.
 - Pages: Home; Panchayat & PAI (search any district, block or village panchayat, PAI 2.0 2023-24 and PAI 1.0 2022-23 scores, theme scores, rankings, village contacts, downloadable CSV reports); Gram Sabha (meetings of your panchayat, agenda, minutes, live room code while a meeting runs); Attendance check-in; Resolutions & budget; Works & social audit; Grievances; Health camps (with Health ReportMate, private medical reports explained in simple words); Women empowerment (schemes, helplines, Self-Help Groups); Mobile app (installable); Account; officials also have Meeting desk and Verification calls; the administrator has Administration.
@@ -440,7 +440,7 @@ def suggest_pages(text):
 
 
 # ---------------------------------------------------------------- AI answer
-SYSTEM = """You are the help assistant of the Sabha Pramaan website. Answer the visitor's question using ONLY the FACTS below.
+SYSTEM = """You are the help assistant of the MeiKural Sabha website. Answer the visitor's question using ONLY the FACTS below.
 Rules:
 - Never invent names, numbers, dates, phone numbers or places. If the FACTS do not contain the answer, say plainly that this website does not have that information yet, and, if useful, which page or official source could have it.
 - Answer exactly what was asked and nothing else: if the question asks for one fact (a secretary, a score, a count), give that fact in one or two sentences. Do not describe other facts unless asked. No preamble, no closing offer.
