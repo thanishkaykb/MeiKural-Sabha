@@ -643,6 +643,19 @@ class WorkPatch(BaseModel):
     status: Optional[str] = None
     spent: Optional[float] = Field(default=None, ge=0, le=1e10)
     end_date: Optional[str] = Field(default=None, max_length=10)
+    name: Optional[str] = Field(default=None, min_length=3, max_length=160)
+    scheme: Optional[str] = Field(default=None, max_length=100)
+    ward: Optional[str] = Field(default=None, max_length=20)
+    agency: Optional[str] = Field(default=None, max_length=120)
+    sanctioned: Optional[float] = Field(default=None, ge=0, le=1e10)
+    start_date: Optional[str] = Field(default=None, max_length=10)
+
+
+class BudgetLinePatch(BaseModel):
+    head: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    amount: Optional[float] = Field(default=None, ge=0, le=1e10)
+    notes: Optional[str] = Field(default=None, max_length=300)
+    kind: Optional[Literal["receipt", "expenditure"]] = None
 
 
 class FeedbackIn(BaseModel):
@@ -698,6 +711,39 @@ class Person(BaseModel):
 
 class CampRegIn(BaseModel):
     people: list[Person] = Field(min_length=1, max_length=10)
+
+
+class WomenActivityIn(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    kind: str = Field(default="", max_length=60)
+    held_on: str = Field(default="", max_length=10)
+    description: str = Field(default="", max_length=1000)
+    participants: int = Field(default=0, ge=0, le=100000)
+
+
+class WomenSchemeIn(BaseModel):
+    name: str = Field(min_length=3, max_length=160)
+    kind: str = Field(default="", max_length=60)
+    description: str = Field(default="", max_length=1000)
+    eligibility: str = Field(default="", max_length=500)
+    benefit: str = Field(default="", max_length=500)
+    how_to_apply: str = Field(default="", max_length=500)
+    url: str = Field(default="", max_length=300)
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v):
+        v = v.strip()
+        if v and not re.match(r"^https?://", v):
+            raise ValueError("The link must start with http:// or https://")
+        return v
+
+
+class AnnouncementIn(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    body: str = Field(default="", max_length=1500)
+    meeting_id: Optional[int] = None
+    email: bool = False
 
 
 class ShgIn(BaseModel):
@@ -2030,6 +2076,52 @@ def delete_budget_line(lid: int, request: Request, user=Depends(official), con=D
     return {"ok": True}
 
 
+@app.patch("/api/budget/lines/{lid}")
+def edit_budget_line(lid: int, body: BudgetLinePatch, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = con.execute("SELECT * FROM budget_lines WHERE id=?", (lid,)).fetchone()
+    if not r or (user["role"] != "admin" and r["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Not found.")
+    con.execute("UPDATE budget_lines SET head=?, amount=?, notes=?, kind=? WHERE id=?",
+                (_clean(body.head) if body.head is not None else r["head"], body.amount if body.amount is not None else r["amount"],
+                 _clean(body.notes) if body.notes is not None else r["notes"], body.kind or r["kind"], lid))
+    audit(con, request, user, "budget_line_edited", f"#{lid} {r['year']} {r['head']}", r["gp_id"])
+    return {"ok": True}
+
+
+@app.delete("/api/budget/funds/{fid}")
+def delete_fund(fid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = con.execute("SELECT * FROM scheme_funds WHERE id=?", (fid,)).fetchone()
+    if not r or (user["role"] != "admin" and r["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Not found.")
+    con.execute("DELETE FROM scheme_funds WHERE id=?", (fid,))
+    audit(con, request, user, "fund_deleted", f"{r['year']} {r['scheme']}", r["gp_id"])
+    return {"ok": True}
+
+
+@app.delete("/api/documents/{did}")
+def delete_document(did: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    d = con.execute("SELECT id, gp_id, title, category FROM documents WHERE id=?", (did,)).fetchone()
+    if not d or (user["role"] != "admin" and d["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Document not found.")
+    con.execute("DELETE FROM documents WHERE id=?", (did,))
+    audit(con, request, user, "document_deleted", f"#{did} {d['category']}: {d['title']}", d["gp_id"])
+    return {"ok": True}
+
+
+@app.delete("/api/resolutions/{rid}")
+def delete_resolution(rid: int, request: Request, reason: str = "", user=Depends(official), con=Depends(get_db)):
+    """Remove a resolution recorded by mistake. The removal and its reason stay in the audit log."""
+    r = con.execute("SELECT r.id, r.number, r.subject, m.gp_id FROM resolutions r JOIN meetings m ON m.id=r.meeting_id WHERE r.id=?", (rid,)).fetchone()
+    if not r or (user["role"] != "admin" and r["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Resolution not found.")
+    if len(reason.strip()) < 5:
+        raise HTTPException(422, "Give the reason for the change (at least 5 characters).")
+    con.execute("DELETE FROM resolution_versions WHERE resolution_id=?", (rid,))
+    con.execute("DELETE FROM resolutions WHERE id=?", (rid,))
+    audit(con, request, user, "resolution_deleted", f"{r['number']} {r['subject']} – reason: {_clean(reason)[:200]}", r["gp_id"])
+    return {"ok": True}
+
+
 @app.post("/api/budget/funds")
 def save_fund(body: FundIn, request: Request, user=Depends(official), con=Depends(get_db)):
     gp = my_gp(user)
@@ -2102,7 +2194,24 @@ def update_work(wid: int, body: WorkPatch, request: Request, user=Depends(offici
     spent = w["spent"] if body.spent is None else body.spent
     con.execute("UPDATE works SET progress=?, status=?, spent=?, end_date=?, updated_at=? WHERE id=?",
                 (progress, status, spent, body.end_date if body.end_date is not None else w["end_date"], time.time(), wid))
+    for col in ("name", "scheme", "ward", "agency", "start_date"):
+        val = getattr(body, col)
+        if val is not None:
+            con.execute(f"UPDATE works SET {col}=? WHERE id=?", (_clean(val), wid))
+    if body.sanctioned is not None:
+        con.execute("UPDATE works SET sanctioned=? WHERE id=?", (body.sanctioned, wid))
     audit(con, request, user, "work_updated", f"#{wid} {progress}% {status} spent ₹{spent}")
+    return {"ok": True}
+
+
+@app.delete("/api/works/{wid}")
+def delete_work(wid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    w = con.execute("SELECT * FROM works WHERE id=?", (wid,)).fetchone()
+    if not w or (user["role"] != "admin" and w["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Work not found.")
+    con.execute("DELETE FROM work_feedback WHERE work_id=?", (wid,))
+    con.execute("DELETE FROM works WHERE id=?", (wid,))
+    audit(con, request, user, "work_deleted", f"#{wid} {w['name']}", w["gp_id"])
     return {"ok": True}
 
 
@@ -2379,6 +2488,42 @@ def camps(user=Depends(current_user), con=Depends(get_db)):
     return {"camps": [dict(_camp_view(r, now, d0, d1), mine=mine.get(r["id"], [])) for r in rows], "types": CAMP_TYPES}
 
 
+HV_MIN_PEOPLE = 5  # report results are shown only from this many people up, so no one can be singled out
+
+
+@app.get("/api/health/village")
+def village_health(user=Depends(current_user), con=Depends(get_db)):
+    """Counts only (no names, ages of individuals or report contents) for the village health dashboard."""
+    gp = my_gp(user)
+    now = time.time()
+    camps = con.execute("SELECT COUNT(*) n FROM camps WHERE gp_id=? AND cancelled=0 AND starts_at<=?", (gp, now)).fetchone()["n"]
+    regs = con.execute("SELECT r.gender, r.age, r.attended FROM camp_regs r JOIN camps c ON c.id=r.camp_id WHERE c.gp_id=? AND c.cancelled=0",
+                       (gp,)).fetchall()
+    bands = [("0–17", 0, 17), ("18–44", 18, 44), ("45–59", 45, 59), ("60+", 60, 200)]
+    out = {"camps_held": camps, "registered": len(regs), "attended": sum(1 for r in regs if r["attended"]),
+           "gender": {g: sum(1 for r in regs if r["gender"] == g) for g in ("female", "male", "other")},
+           "ages": [[b, sum(1 for r in regs if r["age"] is not None and lo <= r["age"] <= hi)] for b, lo, hi in bands],
+           "people_with_reports": 0, "levels": None, "min_people": HV_MIN_PEOPLE}
+    try:  # latest report level per person (family member) among citizens of this panchayat
+        rows = con.execute(
+            "SELECT r.member_id, r.level, r.report_date, r.id FROM hr_reports r JOIN users u ON u.id=r.user_id "
+            "WHERE u.gp_id=? AND u.deleted_at IS NULL", (gp,)).fetchall()
+    except Exception:
+        rows = []
+    latest = {}
+    for r in rows:
+        k = r["member_id"]
+        if k not in latest or (r["report_date"], r["id"]) > (latest[k]["report_date"], latest[k]["id"]):
+            latest[k] = r
+    out["people_with_reports"] = len(latest)
+    if len(latest) >= HV_MIN_PEOPLE:
+        lv = [0, 0, 0, 0]
+        for r in latest.values():
+            lv[max(0, min(3, int(r["level"] or 0)))] += 1
+        out["levels"] = lv
+    return out
+
+
 @app.post("/api/camps", status_code=201)
 def add_camp(body: CampIn, request: Request, user=Depends(official), con=Depends(get_db)):
     gp = my_gp(user)
@@ -2486,7 +2631,109 @@ def women(user=Depends(current_user), con=Depends(get_db)):
             "pai_women": {"score": t9[0], "grade": t9[1]} if t9 else None,
             "block_avg": (_avg_themes(con, "block_id=?", (g["block_id"],)) or [None] * 9)[8] if g else None,
             "district_avg": (_avg_themes(con, "district_id=?", (g["district_id"],)) or [None] * 9)[8] if g else None,
-            "trainings": trainings, "schemes": WOMEN_SCHEMES, "helplines": HELPLINES}
+            "trainings": trainings, "schemes": WOMEN_SCHEMES, "helplines": HELPLINES,
+            "trend": _women_trend(con, gp),
+            "activities": [dict(r) for r in con.execute("SELECT id, title, kind, held_on, description, participants FROM women_activities WHERE gp_id=? ORDER BY held_on DESC, id DESC LIMIT 100", (gp,))],
+            "local_schemes": [dict(r) for r in con.execute("SELECT id, name, kind, description, eligibility, benefit, how_to_apply, url FROM women_schemes WHERE gp_id=? ORDER BY id DESC", (gp,))]}
+
+
+def _women_trend(con, gp):
+    """Women and total check-ins at the last 8 held gram / special / mahila sabhas, oldest first (only meetings with check-ins)."""
+    rows = con.execute(
+        "SELECT m.id, m.kind, m.occasion, m.title, m.starts_at, COUNT(c.id) n, SUM(CASE WHEN c.gender='female' THEN 1 ELSE 0 END) w "
+        "FROM meetings m JOIN checkins c ON c.meeting_id=m.id WHERE m.gp_id=? AND m.starts_at<=? "
+        "GROUP BY m.id, m.kind, m.occasion, m.title, m.starts_at ORDER BY m.starts_at DESC LIMIT 8", (gp, time.time())).fetchall()
+    return [{"id": r["id"], "kind": r["kind"], "occasion": r["occasion"], "title": r["title"], "starts_at": r["starts_at"],
+             "total": int(r["n"] or 0), "women": int(r["w"] or 0)} for r in reversed(rows)]
+
+
+def _gp_owned(con, user, table, rid):
+    r = con.execute(f"SELECT * FROM {table} WHERE id=?", (rid,)).fetchone()
+    if not r or (user["role"] != "admin" and r["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Not found.")
+    return r
+
+
+@app.post("/api/women/activities", status_code=201)
+def add_women_activity(body: WomenActivityIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    gp = my_gp(user)
+    if body.held_on and not re.match(r"^\d{4}-\d{2}-\d{2}$", body.held_on):
+        raise HTTPException(422, "Enter a valid date.")
+    aid = con.execute("INSERT INTO women_activities(gp_id,title,kind,held_on,description,participants,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                      (gp, _clean(body.title), _clean(body.kind), body.held_on, body.description.strip(), body.participants, user["id"], time.time())).lastrowid
+    audit(con, request, user, "women_activity_added", body.title, gp)
+    return {"id": aid}
+
+
+@app.delete("/api/women/activities/{aid}")
+def delete_women_activity(aid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = _gp_owned(con, user, "women_activities", aid)
+    con.execute("DELETE FROM women_activities WHERE id=?", (aid,))
+    audit(con, request, user, "women_activity_removed", r["title"], r["gp_id"])
+    return {"ok": True}
+
+
+@app.post("/api/women/schemes", status_code=201)
+def add_women_scheme(body: WomenSchemeIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    gp = my_gp(user)
+    sid = con.execute("INSERT INTO women_schemes(gp_id,name,kind,description,eligibility,benefit,how_to_apply,url,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (gp, _clean(body.name), _clean(body.kind), body.description.strip(), body.eligibility.strip(), body.benefit.strip(),
+                       body.how_to_apply.strip(), body.url, user["id"], time.time())).lastrowid
+    audit(con, request, user, "women_scheme_added", body.name, gp)
+    return {"id": sid}
+
+
+@app.delete("/api/women/schemes/{sid}")
+def delete_women_scheme(sid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = _gp_owned(con, user, "women_schemes", sid)
+    con.execute("DELETE FROM women_schemes WHERE id=?", (sid,))
+    audit(con, request, user, "women_scheme_removed", r["name"], r["gp_id"])
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- notices to villagers
+ANNOUNCE_EMAIL_CAP = 300
+
+
+@app.get("/api/announcements")
+def list_announcements(user=Depends(current_user), con=Depends(get_db)):
+    gp = my_gp(user)
+    rows = con.execute("SELECT a.id, a.title, a.body, a.meeting_id, a.emailed, a.created_at, u.name by_name, u.designation by_designation "
+                       "FROM announcements a LEFT JOIN users u ON u.id=a.created_by WHERE a.gp_id=? ORDER BY a.created_at DESC LIMIT 50", (gp,)).fetchall()
+    return {"announcements": [dict(r) for r in rows]}
+
+
+@app.post("/api/announcements", status_code=201)
+def add_announcement(body: AnnouncementIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    gp = my_gp(user)
+    if body.meeting_id is not None:
+        m = con.execute("SELECT gp_id FROM meetings WHERE id=?", (body.meeting_id,)).fetchone()
+        if not m or m["gp_id"] != gp:
+            raise HTTPException(404, "Meeting not found.")
+    emailed = 0
+    if body.email and mailer.configured():
+        g = con.execute("SELECT name FROM gps WHERE id=?", (gp,)).fetchone()
+        rcpts = con.execute("SELECT name, email FROM users WHERE gp_id=? AND role='citizen' AND deleted_at IS NULL AND active=1 "
+                            "AND email IS NOT NULL AND email_verified_at IS NOT NULL LIMIT ?", (gp, ANNOUNCE_EMAIL_CAP)).fetchall()
+        for r in rcpts:
+            try:
+                mailer.send(r["email"], f"{g['name'] if g else 'Panchayat'}: {_clean(body.title)}",
+                            f"Hello {r['name']},\n\n{body.body.strip()}\n\nOpen MeiKural Sabha to see more.\n\n– {user['designation'] or 'Panchayat office'}")
+                emailed += 1
+            except Exception as e:
+                print(f"announce mail failed: {type(e).__name__}", flush=True)
+    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
+                      (gp, _clean(body.title), body.body.strip(), body.meeting_id, emailed, user["id"], time.time())).lastrowid
+    audit(con, request, user, "announcement_sent", f"{body.title} (emailed {emailed})", gp)
+    return {"id": aid, "emailed": emailed, "email_available": mailer.configured()}
+
+
+@app.delete("/api/announcements/{aid}")
+def delete_announcement(aid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = _gp_owned(con, user, "announcements", aid)
+    con.execute("DELETE FROM announcements WHERE id=?", (aid,))
+    audit(con, request, user, "announcement_removed", r["title"], r["gp_id"])
+    return {"ok": True}
 
 
 @app.post("/api/shgs", status_code=201)
@@ -2584,6 +2831,9 @@ def home(user=Depends(current_user), con=Depends(get_db)):
            "my_open_grievances": con.execute("SELECT COUNT(*) FROM grievances WHERE user_id=? AND status NOT IN ('Resolved','Rejected')", (user["id"],)).fetchone()[0]}
     if nxt:
         s = meeting_stats(con, nxt); s.pop("_photos"); out["next_meeting"] = s
+    out["notices"] = [dict(r) for r in con.execute(
+        "SELECT id, title, body, meeting_id, created_at FROM announcements WHERE gp_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 5",
+        (gp, now - 60 * 86400))]
     if user["role"] != "citizen":
         out["open_grievances"] = con.execute("SELECT COUNT(*) FROM grievances WHERE gp_id=? AND status NOT IN ('Resolved','Rejected')", (gp,)).fetchone()[0]
         out["pending_calls"] = con.execute("SELECT COUNT(*) FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.gp_id=? AND m.ends_at<? AND c.verify_status='pending'", (gp, now)).fetchone()[0]

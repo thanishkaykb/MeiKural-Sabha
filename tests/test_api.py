@@ -416,3 +416,53 @@ def test_grievance_assigned_private_and_undo_window():
     # someone else cannot delete it
     o = C(); register(o, "9876500141", gp)
     assert o.delete("/api/grievances/" + j["ref"], headers=H).status_code == 404
+
+
+def test_edit_delete_women_notices_and_village_health():
+    gp = a_gp(C(), 12)
+    o = official(gp, "9876500160")
+    cit = C(); register(cit, "9876500161", gp)
+    # budget line edit and delete, fund and document delete
+    assert o.post("/api/budget/lines", json={"year": "2026-27", "kind": "receipt", "head": "SFC", "amount": 1000}, headers=H).status_code == 201
+    lid = cit.get("/api/budget").json()["lines"][0]["id"]
+    assert o.patch(f"/api/budget/lines/{lid}", json={"amount": 2500, "head": "SFC grant"}, headers=H).status_code == 200
+    assert cit.patch(f"/api/budget/lines/{lid}", json={"amount": 1}, headers=H).status_code == 403
+    b = cit.get("/api/budget").json()
+    assert b["lines"][0]["amount"] == 2500 and b["lines"][0]["head"] == "SFC grant"
+    o.post("/api/budget/funds", json={"year": "2026-27", "scheme": "15th FC", "opening": 1, "received": 2, "spent": 0}, headers=H)
+    fid = cit.get("/api/budget").json()["funds"][0]["id"]
+    assert o.delete(f"/api/budget/funds/{fid}", headers=H).status_code == 200
+    did = o.post("/api/documents", data={"category": "Budget", "title": "Budget doc"}, files={"file": ("b.pdf", b"%PDF-1.4 x", "application/pdf")}, headers=H).json()["id"]
+    assert o.delete(f"/api/documents/{did}", headers=H).status_code == 200
+    assert o.delete(f"/api/budget/lines/{lid}", headers=H).status_code == 200
+    b = cit.get("/api/budget").json()
+    assert not b["lines"] and not b["funds"] and not b["documents"]
+    # works: full edit and delete
+    wid = o.post("/api/works", json={"name": "Drain", "scheme": "MGNREGA", "sanctioned": 1000}, headers=H).json()["id"]
+    assert o.patch(f"/api/works/{wid}", json={"name": "Storm drain", "sanctioned": 5000, "ward": "4"}, headers=H).status_code == 200
+    wk = cit.get("/api/works").json()["works"][0]
+    assert wk["name"] == "Storm drain" and wk["sanctioned"] == 5000 and wk["ward"] == "4"
+    assert o.delete(f"/api/works/{wid}", headers=H).status_code == 200 and not cit.get("/api/works").json()["works"]
+    # resolution delete needs a reason
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Res", "venue": "Hall", "starts_at": time.time() - 30, "quorum": 50}, headers=H).json()["id"]
+    rid = o.post("/api/resolutions", data={"meeting_id": mid, "subject": "Wrong entry", "text": "Entered by mistake here.", "decision": "Passed"}, headers=H).json()["id"]
+    assert o.delete(f"/api/resolutions/{rid}", headers=H).status_code == 422
+    assert o.delete(f"/api/resolutions/{rid}", params={"reason": "Entered twice"}, headers=H).status_code == 200
+    # women: activities, panchayat schemes, trend
+    assert o.post("/api/women/activities", json={"title": "Tailoring training", "kind": "Skill", "held_on": "2026-11-20", "participants": 25}, headers=H).status_code == 201
+    assert o.post("/api/women/schemes", json={"name": "Village sewing grant", "kind": "Panchayat", "url": "ftp://x"}, headers=H).status_code == 422
+    assert o.post("/api/women/schemes", json={"name": "Village sewing grant", "kind": "Panchayat", "benefit": "Rs 5,000"}, headers=H).status_code == 201
+    assert cit.post("/api/women/activities", json={"title": "Nope nope"}, headers=H).status_code == 403
+    w = cit.get("/api/women").json()
+    assert w["activities"][0]["participants"] == 25 and w["local_schemes"][0]["benefit"] == "Rs 5,000" and isinstance(w["trend"], list)
+    assert o.delete(f"/api/women/activities/{w['activities'][0]['id']}", headers=H).status_code == 200
+    # notices reach the citizen home page
+    r = o.post("/api/announcements", json={"title": "Gram Sabha on Sunday", "body": "Please attend.", "meeting_id": mid, "email": True}, headers=H)
+    assert r.status_code == 201, r.text
+    assert cit.get("/api/home").json()["notices"][0]["title"] == "Gram Sabha on Sunday"
+    assert cit.post("/api/announcements", json={"title": "Fake notice"}, headers=H).status_code == 403
+    assert o.delete(f"/api/announcements/{r.json()['id']}", headers=H).status_code == 200
+    assert not cit.get("/api/home").json()["notices"]
+    # village health: counts only, report levels hidden below the minimum
+    h = cit.get("/api/health/village").json()
+    assert h["levels"] is None and h["min_people"] == 5 and "names" not in h
