@@ -1600,7 +1600,7 @@ def checkin_start(body: CheckinStartIn, request: Request, con=Depends(get_db)):
     for m in con.execute("SELECT m.*, g.name gp_name, g.block, g.district FROM meetings m JOIN gps g ON g.id=m.gp_id WHERE m.starts_at<=? AND m.ends_at>=?", (now, now)):
         if code in (meeting_code(app.state.secret, m["id"], w), meeting_code(app.state.secret, m["id"], w - 1)):
             exp = int(now + 20 * 60)
-            return {"token": _checkin_token(m["id"], exp), "meeting": m["title"], "venue": m["venue"],
+            return {"token": _checkin_token(m["id"], exp), "meeting": m["title"], "kind": m["kind"], "occasion": m["occasion"], "venue": m["venue"],
                     "panchayat": f"{m['gp_name']}, {m['block']}, {m['district']}",
                     "meeting_ward": m["ward"] or "", "wards": _wards_of(con, m["gp_id"]), "voter_list": _has_roll(con, m["gp_id"])}
     raise HTTPException(422, "This room code is not valid right now. Check the code shown at the meeting.")
@@ -1663,13 +1663,13 @@ def checkin(body: CheckinIn, request: Request, user=Depends(optional_user), con=
     cid = _add_checkin(con, request, m, body.name, body.voter_last4, body.ward, body.gender, body.mobile, body.phone_owner,
                        user["id"] if user else None, None)
     audit(con, request, user, "checkin", f"meeting #{mid} check-in #{cid} ward {body.ward}", m["gp_id"])
-    return {"ok": True, "receipt": f"SP-{mid}-{cid:05d}", "meeting": m["title"], "at": time.time(),
+    return {"ok": True, "receipt": f"SP-{mid}-{cid:05d}", "meeting": m["title"], "kind": m["kind"], "occasion": m["occasion"], "at": time.time(),
             "name": body.name, "ward": body.ward, "masked_voter_id": "XXXXXX" + body.voter_last4}
 
 
 @app.get("/api/checkin/mine")
 def my_checkins(user=Depends(current_user), con=Depends(get_db)):
-    rows = con.execute("SELECT c.id, c.created_at, c.name, c.verify_status, m.title, m.starts_at FROM checkins c JOIN meetings m ON m.id=c.meeting_id "
+    rows = con.execute("SELECT c.id, c.created_at, c.name, c.verify_status, m.title, m.kind, m.occasion, m.starts_at FROM checkins c JOIN meetings m ON m.id=c.meeting_id "
                        "WHERE c.user_id=? OR c.mobile=? ORDER BY c.created_at DESC LIMIT 50", (user["id"], user["mobile"])).fetchall()
     return {"checkins": [dict(r) for r in rows]}
 
