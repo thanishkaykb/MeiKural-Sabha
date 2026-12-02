@@ -1,7 +1,7 @@
 """Health ReportMate HTTP API, mounted by backend/main.py at /api/hrm.
 
 Every medical endpoint:
-  * requires the existing Sabha Pramaan session cookie (no second login) and a *citizen* account,
+  * requires the existing MeiKural Sabha session cookie (no second login) and a *citizen* account,
   * filters every query by the signed-in user's id (no record can be reached by guessing an id: 404),
   * never returns or logs another person's data; officials and administrators have no access path,
   * sends nothing to external services (AI, online translation, online voice) without the citizen's consent.
@@ -64,7 +64,7 @@ def create_router(get_db, current_user, client_ip):
             raise HTTPException(503, err)
 
     def citizen(request: Request, user=Depends(current_user), con=Depends(get_db)):
-        """The signed-in Sabha Pramaan citizen. Officials and administrators are refused on purpose."""
+        """The signed-in MeiKural Sabha citizen. Officials and administrators are refused on purpose."""
         if user["role"] != "citizen":
             raise HTTPException(403, "Health ReportMate holds personal medical records and is available only to citizen accounts. "
                                      "Panchayat officials and administrators have no access to anyone's medical reports.")
@@ -188,7 +188,7 @@ def create_router(get_db, current_user, client_ip):
 
     @r.post("/pin")
     def set_pin(body: PinIn, request: Request, response: Response, user=Depends(citizen), con=Depends(get_db)):
-        """Optional extra lock: even someone who gets into the Sabha Pramaan account cannot open health records."""
+        """Optional extra lock: even someone who gets into the MeiKural Sabha account cannot open health records."""
         prof = store.profile(con, user)
         _pin_ok(body.pin)
         if prof.get("pin_hash") and not verify_password(body.current or "", prof["pin_hash"]):
@@ -614,7 +614,7 @@ def create_router(get_db, current_user, client_ip):
         name = "you" if m["is_self"] else m["name"]
         try:
             notify.send(body.channel if body.channel in ("whatsapp", "sms") else "whatsapp", _phone_of(c["con"], c["user"]["id"], m),
-                        f"Sabha Pramaan Health ReportMate: reminders are working. Appointment and medicine reminders for {name} will arrive here.")
+                        f"MeiKural Sabha Health ReportMate: reminders are working. Appointment and medicine reminders for {name} will arrive here.")
         except notify.NotifyError as e:
             raise HTTPException(422, str(e))
         store.audit(c["con"], c["user"]["id"], "test_message", body.channel, c["ip"])
@@ -733,7 +733,7 @@ def create_router(get_db, current_user, client_ip):
         title = f"Doctor visit{who}: {a['doctor'] or a['specialty']}"
         desc = "Carry your reports and the Health ReportMate doctor visit summary." + (f"\n{a['notes']}" if a["notes"] else "")
         ics = "\r\n".join([
-            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sabha Pramaan//Health ReportMate//EN", "CALSCALE:GREGORIAN",
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MeiKural Sabha//Health ReportMate//EN", "CALSCALE:GREGORIAN",
             "BEGIN:VTIMEZONE", "TZID:Asia/Kolkata", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0530",
             "TZOFFSETTO:+0530", "TZNAME:IST", "END:STANDARD", "END:VTIMEZONE", "BEGIN:VEVENT",
             f"UID:hrm-{aid}-{c['user']['id']}@sabhapramaan", "DTSTAMP:" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
@@ -876,7 +876,7 @@ def create_router(get_db, current_user, client_ip):
             rrule = ["RRULE:FREQ=" + rule + (";UNTIL=" + data["until"].replace("-", "") + "T235959" if data.get("until") else "")]
         desc = reminders.build_message(x["kind"], data, who, now=start, lang="en") + (f"\n{data['note']}" if data.get("note") else "")
         ics = "\r\n".join([
-            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sabha Pramaan//Health ReportMate//EN", "CALSCALE:GREGORIAN",
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MeiKural Sabha//Health ReportMate//EN", "CALSCALE:GREGORIAN",
             "BEGIN:VTIMEZONE", "TZID:Asia/Kolkata", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0530",
             "TZOFFSETTO:+0530", "TZNAME:IST", "END:STANDARD", "END:VTIMEZONE", "BEGIN:VEVENT",
             f"UID:hrm-rem-{rid}-{uid}@sabhapramaan", "DTSTAMP:" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),

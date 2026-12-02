@@ -2,7 +2,7 @@
 
 Configure ONE of these (Vercel → Settings → Environment Variables):
 
-* Resend (HTTPS API):  SP_RESEND_API_KEY, SP_MAIL_FROM  (e.g. "Sabha Pramaan <no-reply@yourdomain.in>")
+* Resend (HTTPS API):  SP_RESEND_API_KEY, SP_MAIL_FROM  (e.g. "MeiKural Sabha <no-reply@yourdomain.in>")
 * Any SMTP server:     SP_SMTP_HOST, SP_SMTP_PORT (587 STARTTLS or 465 SSL), SP_SMTP_USER, SP_SMTP_PASSWORD, SP_MAIL_FROM
 
 If neither is set, `configured()` is False and every send raises MailNotConfigured, so the API can say
@@ -49,7 +49,7 @@ def send(to: str, subject: str, text: str):
     kind = _backend()
     if not kind:
         raise MailNotConfigured("Email sending is not configured on this server.")
-    sender = os.environ.get("SP_MAIL_FROM", "Sabha Pramaan <no-reply@localhost>")
+    sender = os.environ.get("SP_MAIL_FROM", "MeiKural Sabha <no-reply@localhost>")
     if kind == "memory":
         OUTBOX.append({"to": to, "subject": subject, "text": text})
         return

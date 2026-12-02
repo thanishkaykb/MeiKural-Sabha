@@ -1,6 +1,6 @@
 """Database layer for Health ReportMate.
 
-Isolated hr_* tables inside the existing Sabha Pramaan database (SQLite locally, PostgreSQL in production),
+Isolated hr_* tables inside the existing MeiKural Sabha database (SQLite locally, PostgreSQL in production),
 linked to the existing `users` table. Nothing in the existing schema is changed or deleted.
 
 Migrations are numbered and tracked in settings('hrm_schema_version'), independently of the main app's
@@ -260,7 +260,7 @@ def member_trends(con, user_id, member_id, date_from="", date_to=""):
 
 
 def delete_all(con, user_id):
-    """User-requested deletion of every Health ReportMate record (the Sabha Pramaan account itself stays)."""
+    """User-requested deletion of every Health ReportMate record (the MeiKural Sabha account itself stays)."""
     with tx(con):
         for t in ("hr_share_views WHERE share_id IN (SELECT id FROM hr_shares WHERE user_id=?)", "hr_shares WHERE user_id=?",
                   "hr_reminders WHERE user_id=?", "hr_appointments WHERE user_id=?", "hr_report_files WHERE user_id=?",

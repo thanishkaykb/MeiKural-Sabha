@@ -1,8 +1,8 @@
 @echo off
-title Sabha Pramaan server
+title MeiKural Sabha server
 cd /d "%~dp0"
 echo.
-echo ===== Sabha Pramaan =====
+echo ===== MeiKural Sabha =====
 echo.
 
 REM ---- find Python (the "py" launcher or "python")

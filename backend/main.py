@@ -1,4 +1,4 @@
-"""Sabha Pramaan – API and web server.
+"""MeiKural Sabha – API and web server.
 
 Run locally (from the project folder):   uvicorn app:app --reload
 """
@@ -218,7 +218,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Sabha Pramaan API", version="3.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None,
+app = FastAPI(title="MeiKural Sabha API", version="3.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json")
 app.add_middleware(GZipMiddleware, minimum_size=1024)  # page and lists travel compressed (about a quarter of the size)
 
@@ -465,7 +465,7 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     mobile: str = Field(max_length=254)  # mobile number or email address
     password: str = Field(max_length=128)
-    portal: Literal["citizen", "official"] = "citizen"
+    portal: Literal["citizen", "official", "admin"] = "citizen"
 
 
 class PasswordIn(BaseModel):
@@ -793,8 +793,12 @@ def login(body: LoginIn, request: Request, response: Response, con=Depends(get_d
         raise HTTPException(401, "Mobile number / email or password is incorrect.")
     if not u["active"]:
         raise HTTPException(403, "This account has been disabled. Contact the Panchayat office.")
-    if body.portal == "official" and u["role"] == "citizen":
+    if body.portal in ("official", "admin") and u["role"] == "citizen":
         raise HTTPException(403, "This is the login for Panchayat officials. Please use the Citizen login.")
+    if body.portal == "official" and u["role"] == "admin":
+        raise HTTPException(403, "This is the login for Panchayat officials. The administrator signs in on the Administrator tab.")
+    if body.portal == "admin" and u["role"] == "official":
+        raise HTTPException(403, "This is the Administrator login. Panchayat officials sign in on the Panchayat officials tab.")
     if body.portal == "citizen" and u["role"] != "citizen":
         raise HTTPException(403, "This account belongs to a Panchayat official. Please use the Officials login.")
     con.execute("UPDATE users SET failed_logins=0, locked_until=0, last_login=? WHERE id=?", (now, u["id"]))
@@ -854,8 +858,8 @@ def change_password(body: PasswordIn, request: Request, response: Response, user
     con.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
     start_session(con, request, response, user["id"])
     audit(con, request, user, "password_changed")
-    notify(user, "Your Sabha Pramaan password was changed",
-           "The password for your Sabha Pramaan account was just changed and other devices were signed out.\n\n"
+    notify(user, "Your MeiKural Sabha password was changed",
+           "The password for your MeiKural Sabha account was just changed and other devices were signed out.\n\n"
            "If you did not do this, reset your password at once using 'Forgot password' on the sign-in page.")
     return {"ok": True}
 
@@ -900,7 +904,7 @@ def notify(user, subject: str, text: str, to: Optional[str] = None):
     if not addr or not mailer.configured():
         return
     try:
-        mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– Sabha Pramaan")
+        mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– MeiKural Sabha")
     except Exception as e:
         print(f"notify failed: {type(e).__name__}", flush=True)
 
@@ -912,10 +916,10 @@ def send_verification(con, request: Request, user, email: str) -> str:
     tok = new_token(con, user["id"], "verify_email", VERIFY_HOURS * 60, email)
     link = f"{public_url(request)}/#verify?token={tok}"
     try:
-        mailer.send(email, "Confirm your email for Sabha Pramaan",
-                    f"Hello {user['name']},\n\nYour Sabha Pramaan account was created for the email address {email}.\n\n"
+        mailer.send(email, "Confirm your email for MeiKural Sabha",
+                    f"Hello {user['name']},\n\nYour MeiKural Sabha account was created for the email address {email}.\n\n"
                     f"Confirm this address by opening the link below (valid for {VERIFY_HOURS} hours):\n{link}\n\n"
-                    "If you did not create this account, ignore this email.\n\n– Sabha Pramaan")
+                    "If you did not create this account, ignore this email.\n\n– MeiKural Sabha")
         return "sent"
     except Exception as e:
         print(f"verification mail failed: {e}", flush=True)
@@ -970,7 +974,7 @@ def verify_email(body: TokenIn, request: Request, con=Depends(get_db)):
     con.execute("UPDATE users SET email=?, email_verified_at=? WHERE id=?", (email, time.time(), row["user_id"]))
     audit(con, request, u, "email_verified", email)
     if old and old != email:
-        notify(u, "Your Sabha Pramaan email was changed", f"The email for your account was changed from {old} to {email}. "
+        notify(u, "Your MeiKural Sabha email was changed", f"The email for your account was changed from {old} to {email}. "
                "If you did not do this, contact the Panchayat office.", to=old)
     return {"ok": True, "email": email}
 
@@ -1027,10 +1031,10 @@ def forgot_password(body: ForgotIn, request: Request, con=Depends(get_db)):
     if u:
         tok = new_token(con, u["id"], "reset_password", RESET_MINUTES)
         try:
-            mailer.send(email, "Reset your Sabha Pramaan password",
-                        f"Hello {u['name']},\n\nSomeone asked to reset the password for the Sabha Pramaan account using {email}.\n\n"
+            mailer.send(email, "Reset your MeiKural Sabha password",
+                        f"Hello {u['name']},\n\nSomeone asked to reset the password for the MeiKural Sabha account using {email}.\n\n"
                         f"Open this link within {RESET_MINUTES} minutes to choose a new password (it works once):\n"
-                        f"{public_url(request)}/#reset?token={tok}\n\nIf this was not you, ignore this email; your password is unchanged.\n\n– Sabha Pramaan")
+                        f"{public_url(request)}/#reset?token={tok}\n\nIf this was not you, ignore this email; your password is unchanged.\n\n– MeiKural Sabha")
             audit(con, request, u, "password_reset_requested")
         except Exception as e:
             print(f"reset mail failed: {e}", flush=True)
@@ -1053,7 +1057,7 @@ def reset_password(body: ResetIn, request: Request, con=Depends(get_db)):
                 "email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?", (hash_password(body.password), time.time(), u["id"]))
     con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
     audit(con, request, u, "password_reset")
-    notify(u, "Your Sabha Pramaan password was reset", "Your password was reset and all devices were signed out. "
+    notify(u, "Your MeiKural Sabha password was reset", "Your password was reset and all devices were signed out. "
            "If you did not do this, contact the Panchayat office.")
     return {"ok": True}
 
@@ -1109,7 +1113,7 @@ def delete_account(body: DeleteIn, request: Request, response: Response, user=De
     audit(con, request, user, "account_deleted")
     response.delete_cookie(COOKIE, path="/")
     if email:
-        notify(user, "Your Sabha Pramaan account was deleted", "Your account and personal details were deleted as you asked.", to=email)
+        notify(user, "Your MeiKural Sabha account was deleted", "Your account and personal details were deleted as you asked.", to=email)
     return {"ok": True}
 
 
@@ -1255,20 +1259,21 @@ def pai_gp(gp_id: int, con=Depends(get_db)):
 
 
 @app.get("/api/reports/pai.csv")
-def report_pai_csv(scope: Literal["state", "district", "block"] = "district", id: Optional[int] = None, con=Depends(get_db)):
+def report_pai_csv(scope: Literal["state", "district", "block", "gp"] = "district", id: Optional[int] = None, con=Depends(get_db)):
     """Downloadable PAI report straight from the stored official data, with source and reporting year on every row."""
     import csv
     where, args, label = "1=1", (), "tamil-nadu"
-    if scope in ("district", "block"):
+    if scope in ("district", "block", "gp"):
         if id is None:
             raise HTTPException(422, "Choose a district or block.")
-        col = "district_id" if scope == "district" else "block_id"
+        col = {"district": "district_id", "block": "block_id", "gp": "id"}[scope]
         where, args = f"{col}=?", (id,)
     rows = con.execute(f"SELECT * FROM gps WHERE {where} ORDER BY district, block, name", args).fetchall()
     if not rows:
         raise HTTPException(404, "No records for this selection.")
     if scope != "state":
-        label = re.sub(r"[^a-z0-9]+", "-", (rows[0]["district"] if scope == "district" else rows[0]["district"] + "-" + rows[0]["block"]).lower()).strip("-")
+        label = re.sub(r"[^a-z0-9]+", "-", (rows[0]["district"] if scope == "district" else rows[0]["district"] + "-" + rows[0]["block"]
+                                            + ("-" + rows[0]["name"] if scope == "gp" else "")).lower()).strip("-")
     meta = pai_meta(con) or {}
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -1372,6 +1377,8 @@ def meeting_stats(con, m) -> dict:
             "starts_at": m["starts_at"], "ends_at": m["ends_at"], "quorum": m["quorum"], "status": status,
             "notice_days": round((m["starts_at"] - m["created_at"]) / 86400, 1),
             "venue_lat": m["venue_lat"], "venue_lng": m["venue_lng"],
+            "attended_count": m.get("attended_count"), "officials_count": m.get("officials_count"),
+            "officials_present": m.get("officials_present") or "",
             "checkins": n, "women": w, "assisted": int(agg["a"] or 0), "photo_estimate": est, "photo_count": len(photos),
             "verified": int(agg["v"] or 0), "not_attended": int(agg["na"] or 0), "unreachable": int(agg["un"] or 0),
             "quorum_met": (n >= m["quorum"]) if m["quorum"] else None,
@@ -1492,6 +1499,8 @@ def meeting_detail(mid: int, user=Depends(current_user), con=Depends(get_db)):
     prev = con.execute("SELECT id, title, starts_at FROM meetings WHERE gp_id=? AND kind=? AND starts_at<? ORDER BY starts_at DESC LIMIT 1",
                        (m["gp_id"], m["kind"], m["starts_at"])).fetchone()
     s["previous"] = dict(prev) if prev else None
+    cb = con.execute("SELECT name, designation FROM users WHERE id=?", (m["created_by"],)).fetchone() if m["created_by"] else None
+    s["created_by"] = (cb["name"] + (f" ({cb['designation']})" if cb["designation"] else "")) if cb else ""
     s["action_taken"] = [dict(r) for r in con.execute("SELECT number, subject, decision, impl_status FROM resolutions WHERE meeting_id=? ORDER BY id", (prev["id"],))] if prev else []
     s["resolutions"] = [dict(r) for r in con.execute("SELECT id, number, subject, decision, impl_status, version FROM resolutions WHERE meeting_id=? ORDER BY id", (mid,))]
     return s
@@ -1562,8 +1571,26 @@ async def upload_photo(mid: int, request: Request, file: UploadFile = File(...),
             "flags": rep["flags"], "model": rep["model"], "lat": rep["lat"], "lng": rep["lng"], "distance_m": rep["distance_m"]}
 
 
+class MeetingRecordIn(BaseModel):
+    attended_count: Optional[int] = Field(default=None, ge=0, le=100000)
+    officials_count: Optional[int] = Field(default=None, ge=0, le=1000)
+    officials_present: str = Field(default="", max_length=600)
+
+
+@app.patch("/api/meetings/{mid}/record")
+def meeting_record(mid: int, body: MeetingRecordIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    """Officials record how many people and officials attended; citizens see it on the meeting page."""
+    m = own_meeting(con, user, mid)
+    if time.time() < m["starts_at"]:
+        raise HTTPException(409, "Minutes can be added once the meeting has started.")
+    con.execute("UPDATE meetings SET attended_count=?, officials_count=?, officials_present=? WHERE id=?",
+                (body.attended_count, body.officials_count, _clean(body.officials_present), mid))
+    audit(con, request, user, "meeting_record", f"#{mid} people {body.attended_count} officials {body.officials_count}", m["gp_id"])
+    return {"ok": True}
+
+
 @app.get("/api/photos/{pid}")
-def get_photo(pid: int, user=Depends(official), con=Depends(get_db)):
+def get_photo(pid: int, user=Depends(current_user), con=Depends(get_db)):  # proof photos: officials and citizens of the panchayat
     p = con.execute("SELECT p.data, m.gp_id FROM photos p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=?", (pid,)).fetchone()
     if not p or (user["role"] != "admin" and p["gp_id"] != user["gp_id"]):
         raise HTTPException(404, "Photo not found.")

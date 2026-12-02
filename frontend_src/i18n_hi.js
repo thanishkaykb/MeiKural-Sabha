@@ -112,8 +112,8 @@ admin_sub: "अधिकारी खाते बनाएँ, उपयोग�
 temp_password: "अस्थायी पासवर्ड", temp_pw_hint: "व्यक्ति को पहली बार साइन इन करने पर इसे बदलना होगा।", create: "बनाएँ", my_working_gp: "मेरी कार्यरत ग्राम पंचायत", users: "उपयोगकर्ता",
 search_users: "नाम या मोबाइल", all_roles: "सभी भूमिकाएँ", search: "खोजें", account: "खाता", disable: "निष्क्रिय करें", enable: "सक्रिय करें", reset_password: "पासवर्ड रीसेट करें", locked: "लॉक",
 audit_log: "ऑडिट लॉग", user: "उपयोगकर्ता", action: "कार्रवाई", detail: "विवरण", temp_pw_given: "यह अस्थायी पासवर्ड व्यक्ति को दें:",
-app_sub: "एक टैप में सभा प्रमाण अपने फ़ोन पर इंस्टॉल करें। ऐप स्टोर की ज़रूरत नहीं।", install_steps: "इंस्टॉल कैसे करें", inst1: "अपने फ़ोन के कैमरे से QR कोड स्कैन करें।",
+app_sub: "एक टैप में मेयकुरल सभा अपने फ़ोन पर इंस्टॉल करें। ऐप स्टोर की ज़रूरत नहीं।", install_steps: "इंस्टॉल कैसे करें", inst1: "अपने फ़ोन के कैमरे से QR कोड स्कैन करें।",
 inst2: "लिंक को Chrome (Android) या Safari (iPhone) में खोलें।", inst3: "Install app पर टैप करें, या iPhone पर Share → Add to Home Screen।", copy_link: "लिंक कॉपी करें", copied: "कॉपी हो गया", scan_install: "इंस्टॉल करने के लिए स्कैन करें",
-already_installed: "सभा प्रमाण इस डिवाइस पर पहले से इंस्टॉल है।", ios1: "यह पेज Safari में खोलें", ios2: "Share बटन पर टैप करें", ios3: "Add to Home Screen चुनें",
+already_installed: "मेयकुरल सभा इस डिवाइस पर पहले से इंस्टॉल है।", ios1: "यह पेज Safari में खोलें", ios2: "Share बटन पर टैप करें", ios3: "Add to Home Screen चुनें",
 and1: "यह पेज Chrome में खोलें", and2: "⋮ मेनू पर टैप करें", and3: "Install app चुनें"
 };

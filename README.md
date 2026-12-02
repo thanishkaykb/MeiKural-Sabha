@@ -1,4 +1,4 @@
-# Sabha Pramaan – Citizen-Verified Gram Sabha & Panchayat Portal
+# MeiKural Sabha – Citizen-Verified Gram Sabha & Panchayat Portal
 
 Web portal and installable phone app (PWA) for **PAI Theme 8 – Panchayat with Good Governance**, Tamil Nadu.
 Team: Thanishka Yogesh, Nithish Kumar S, Kartikeyan.

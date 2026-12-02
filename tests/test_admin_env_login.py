@@ -33,7 +33,7 @@ def test_env_password_beats_old_hash_and_lockout(monkeypatch):
     monkeypatch.setenv("SP_ADMIN_PASSWORD", f"  {new_pw} ")  # pasted with spaces
     bad = client.post("/api/auth/login", json={"mobile": mob, "password": "nope-" + secrets.token_hex(3), "portal": "official"}, headers=H)
     assert bad.status_code == 423  # wrong password still sees the lock
-    r = client.post("/api/auth/login", json={"mobile": "+91 " + mob, "password": new_pw, "portal": "official"}, headers=H)
+    r = client.post("/api/auth/login", json={"mobile": "+91 " + mob, "password": new_pw, "portal": "admin"}, headers=H)
     assert r.status_code == 200, r.text
     u = r.json()["user"]
     assert u["role"] == "admin" and not u.get("must_change_pw")

@@ -66,7 +66,7 @@ def citizen(name="Selvi Raman", gender="female", gp=None):
 
 def official(gp, mobile):
     a = C()
-    assert a.post("/api/auth/login", json={"mobile": "9000000001", "password": "AdminPass123", "portal": "official"}, headers=H).status_code == 200
+    assert a.post("/api/auth/login", json={"mobile": "9000000001", "password": "AdminPass123", "portal": "admin"}, headers=H).status_code == 200
     r = a.post("/api/admin/officials", json={"name": "Health Officer", "mobile": mobile, "gp_id": gp, "designation": "VHN",
                                              "password": "Temp1234x"}, headers=H)
     assert r.status_code == 201, r.text
@@ -372,7 +372,7 @@ def test_health_pin_export_and_delete():
                for t in ("hr_reports", "hr_members", "hr_profiles", "hr_reminders", "hr_appointments", "hr_audit"))
     con.close()
     assert left == 0
-    assert c2.get("/api/auth/me").status_code == 200                                         # Sabha Pramaan account untouched
+    assert c2.get("/api/auth/me").status_code == 200                                         # MeiKural Sabha account untouched
 
 
 def test_deleting_the_sabha_account_also_deletes_health_records():

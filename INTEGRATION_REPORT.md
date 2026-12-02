@@ -8,7 +8,7 @@
 > (settings `hrm_db_key`), so the module works right after deploy. Setting `HEALTH_ENCRYPTION_KEY` later is still
 > recommended; records written with the stored key stay readable.
 
-**Health ReportMate – Your Health, Your Understanding** is the ReportMate medical-report application, rebuilt as a module of Sabha Pramaan. It runs on Sabha Pramaan's FastAPI backend and database, and citizens use their existing Sabha Pramaan sign-in.
+**Health ReportMate – Your Health, Your Understanding** is the ReportMate medical-report application, rebuilt as a module of MeiKural Sabha. It runs on MeiKural Sabha's FastAPI backend and database, and citizens use their existing MeiKural Sabha sign-in.
 
 ## 1. What was integrated
 
@@ -30,7 +30,7 @@ The source was the ReportMate Flask app from `ReportMate.zip`. Its `.env`, `secr
 | Encrypted storage | Fernet/AES for every medical field (see §3) |
 | PWA | `/health` is in the service-worker shell. Reminder notifications open the right page. There is a manifest shortcut. |
 
-**New for Sabha Pramaan**
+**New for MeiKural Sabha**
 
 - Health Dashboard.
 - Health PIN.
@@ -40,17 +40,17 @@ The source was the ReportMate Flask app from `ReportMate.zip`. Its `.env`, `secr
 
 **Removed from ReportMate on purpose**
 
-- Its own login and registration. Sabha Pramaan's login is used instead.
+- Its own login and registration. MeiKural Sabha's login is used instead.
 - The in-app screens for typing Gemini and Twilio keys. Keys now come only from environment variables set by the administrator.
 - The "load demo family" button. It would show fake data.
-- The "open on phone" QR code. The PWA and Sabha Pramaan's own app page cover this.
+- The "open on phone" QR code. The PWA and MeiKural Sabha's own app page cover this.
 
 ## 2. Authentication
 
 - There is no second login. `/health` is a page on the same origin. It uses the existing `sp_session` cookie (HttpOnly, SameSite=Strict) and the existing `X-SP-Request: 1` CSRF header.
-- Every `/api/hrm/*` endpoint resolves the user through Sabha Pramaan's `current_user` and then requires `role == "citizen"`. Officials and administrators get **403** on every medical endpoint. Their dashboards never query `hr_*` tables.
+- Every `/api/hrm/*` endpoint resolves the user through MeiKural Sabha's `current_user` and then requires `role == "citizen"`. Officials and administrators get **403** on every medical endpoint. Their dashboards never query `hr_*` tables.
 - Every query is scoped to `user_id = <signed-in citizen>`, and every id in a request is checked against it (IDOR protection). Another citizen's record id returns **404**, so ids cannot be probed.
-- **Optional Health PIN.** The PIN is stored as a scrypt hash. Unlocking sets an HMAC-signed cookie `sp_hrm_unlock` (path `/api/hrm`, 12 hours) that is bound to the current session. Without it the API answers **423**. This protects records even if someone else gets into the Sabha Pramaan account, for example after an administrator resets the password. Five wrong PINs in 15 minutes block further tries.
+- **Optional Health PIN.** The PIN is stored as a scrypt hash. Unlocking sets an HMAC-signed cookie `sp_hrm_unlock` (path `/api/hrm`, 12 hours) that is bound to the current session. Without it the API answers **423**. This protects records even if someone else gets into the MeiKural Sabha account, for example after an administrator resets the password. Five wrong PINs in 15 minutes block further tries.
 - The existing auth code was not changed. Another branch is working on login, so this was kept minimal.
 
 ## 3. How medical data is protected
@@ -70,15 +70,15 @@ The source was the ReportMate Flask app from `ReportMate.zip`. Its `.env`, `secr
   - Download all data as JSON, including the original files.
   - Delete all health data (type `DELETE` to confirm). This is one transaction with `ON DELETE CASCADE`. There is no silent deletion.
   - Remove a family member, report, reminder or share link.
-  - Deleting the Sabha Pramaan account also deletes all of the citizen's health records.
+  - Deleting the MeiKural Sabha account also deletes all of the citizen's health records.
 - **Rate limits** apply to uploads, chat (40 per 10 minutes), sharing, send-now, export, unlock and public share opening.
 - **Not in public data.** Medical tables are not used by any public dashboard, PAI statistic, Gram Sabha report or admin page.
 - **No caching of records.** The service worker never caches `/api/*`. All API responses are sent with `Cache-Control: no-store`.
 
 ## 4. Health camps
 
-- Citizens see upcoming Panchayat health camps on the Health Dashboard. **Register** opens the existing Sabha Pramaan camp registration. Registration stays separate and does not need any medical report.
-- On the Sabha Pramaan Health camps page, citizens see a Health ReportMate card.
+- Citizens see upcoming Panchayat health camps on the Health Dashboard. **Register** opens the existing MeiKural Sabha camp registration. Registration stays separate and does not need any medical report.
+- On the MeiKural Sabha Health camps page, citizens see a Health ReportMate card.
 - Under **Health Privacy Settings → Share reports**, a citizen can choose:
   - reports, and/or the doctor visit summary
   - an optional camp in their panchayat
@@ -91,9 +91,9 @@ The source was the ReportMate Flask app from `ReportMate.zip`. Its `.env`, `secr
 
 ## 5. Database design
 
-The tables are created by `backend/health_reportmate/store.py`. They work on SQLite and PostgreSQL through Sabha Pramaan's `db.Conn`.
+The tables are created by `backend/health_reportmate/store.py`. They work on SQLite and PostgreSQL through MeiKural Sabha's `db.Conn`.
 
-The module has its own migration version (`settings.hrm_schema_version`). It never bumps Sabha Pramaan's `SCHEMA_VERSION`, because that would reset existing data. On Postgres, migrations run in a transaction under an advisory lock, so parallel serverless starts are safe.
+The module has its own migration version (`settings.hrm_schema_version`). It never bumps MeiKural Sabha's `SCHEMA_VERSION`, because that would reset existing data. On Postgres, migrations run in a transaction under an advisory lock, so parallel serverless starts are safe.
 
 | Table | Purpose | Key columns |
 |---|---|---|
@@ -158,7 +158,7 @@ Non-GET requests need the header `X-SP-Request: 1`.
 |---|---|---|
 | `HEALTH_ENCRYPTION_KEY` | **Recommended in production** (required on Vercel/Postgres if `SP_SECRET` is not set) | Fernet key for medical data. Create one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep it safe: without it, records cannot be read. |
 | `HEALTH_ENCRYPTION_OLD_KEYS` | optional | Comma-separated previous keys, used while rotating |
-| `SP_SECRET` | already used by Sabha Pramaan | Also used for the Health PIN unlock cookie, and to derive the encryption key if `HEALTH_ENCRYPTION_KEY` is not set |
+| `SP_SECRET` | already used by MeiKural Sabha | Also used for the Health PIN unlock cookie, and to derive the encryption key if `HEALTH_ENCRYPTION_KEY` is not set |
 | `CRON_SECRET` | needed for WhatsApp/SMS reminders on Vercel | Bearer token for `/api/hrm/cron/reminders` |
 | `HRM_SCHEDULER` | optional | `1`/`0` forces the background reminder thread on or off (default: on, except on Vercel and under tests) |
 | `HRM_MAX_UPLOAD_MB` | optional | Upload limit, default 10 |
@@ -205,7 +205,7 @@ cd backend && uvicorn main:app --reload  # http://localhost:8000
 - The same run on **PostgreSQL 16**: 42 passed, 1 skipped.
 - The 14 new tests are in `tests/test_health_reportmate.py`.
 - A headless Chromium walkthrough (Playwright) covered:
-  - Opening `/health` with a Sabha Pramaan citizen session.
+  - Opening `/health` with a MeiKural Sabha citizen session.
   - The privacy introduction.
   - Uploading 3 reports.
   - The report explanation, family member creation, trends, assistant answers and doctor summary.
@@ -231,7 +231,7 @@ cd backend && uvicorn main:app --reload  # http://localhost:8000
 | 15 Encryption | `test_text_report_analysis_and_encryption_at_rest`, `test_pdf_upload_…` (raw database rows checked) |
 | 16–18 Other citizen / official / admin blocked | `test_no_access_for_other_citizens_officials_or_admin` |
 | 19 Health camp integration | `test_health_camp_consent_share` |
-| 20 Existing Sabha Pramaan functionality | `tests/test_api.py` (unchanged, passing), `test_existing_pages_and_health_pages_are_served` |
+| 20 Existing MeiKural Sabha functionality | `tests/test_api.py` (unchanged, passing), `test_existing_pages_and_health_pages_are_served` |
 | Security extras | `test_csrf_header_and_cron_protection`, `test_health_pin_export_and_delete`, `test_deleting_the_sabha_account_also_deletes_health_records` |
 
 ## 11. Known limitations and remaining tasks
