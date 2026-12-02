@@ -107,7 +107,7 @@ def test_password_hashing_lockout_csrf_and_forced_change():
     con = main.db.connect(); h = con.execute("SELECT pw_hash FROM users WHERE mobile='9876500003'").fetchone()["pw_hash"]; con.close()
     assert h.startswith("scrypt$") and "Secret123" not in h
     d = C()
-    for _ in range(4):
+    for _ in range(main.MAX_FAILED - 1):
         assert login(d, "9876500003", "Wrong1234").status_code == 401
     assert login(d, "9876500003", "Wrong1234").status_code == 423
     assert C().post("/api/auth/login", json={"mobile": "9000000001", "password": "x", "portal": "official"}).status_code == 403
