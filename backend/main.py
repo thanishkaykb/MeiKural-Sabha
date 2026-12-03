@@ -2809,7 +2809,9 @@ def official_figures(gp_id: Optional[int] = None, district: str = "", con=Depend
             "gram_sabha": {"per_year": len(sched), "year": year, "schedule": sched, "next": nxt,
                            "due_so_far": sum(1 for x in sched if x["passed"]), "note": gs["statutory_note"], "note_src": gs["statutory_src"],
                            "monitoring_app": gs["monitoring_app"], "sabhasaar_state": gs["sabhasaar_state"],
-                           "sabhasaar_india": gs["sabhasaar_india"], "sabhasaar_district": dist, "events": gs["events"]},
+                           "sabhasaar_india": gs["sabhasaar_india"], "sabhasaar_district": dist, "events": gs["events"],
+                           "lpgs_national": gs.get("lpgs_national"), "lpgs_tn": gs.get("lpgs_tn")},
+            "state_stats": data.get("state_stats"),
             "participation": data["participation"], "works": data["works"], "finance": data["finance"],
             "pai_governance": {"score": themes[7][0], "grade": themes[7][1]} if themes else None,
             "pai_women": {"score": themes[8][0], "grade": themes[8][1]} if themes else None}

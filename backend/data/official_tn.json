@@ -1,6 +1,6 @@
 {
  "state": "Tamil Nadu",
- "compiled_on": "2026-12-01",
+ "compiled_on": "2026-12-02",
  "sources": {
   "sabhasaar": {
    "title": "SabhaSaar – Gram Sabha minutes generated (MoPR)",
@@ -31,6 +31,16 @@
    "title": "Panchayat Advancement Index, MoPR",
    "url": "https://pai.gov.in",
    "as_on": "2023-24"
+  },
+  "lpgs_report": {
+   "title": "NIRDPR for MoPR – National Study Report on Low Participation in Gram Sabha, Volume I",
+   "url": "",
+   "as_on": "2026-06"
+  },
+  "bspri": {
+   "title": "Basic Statistics of Panchayati Raj Institutions 2025, Ministry of Panchayati Raj",
+   "url": "https://www.panchayat.gov.in/download-reports",
+   "as_on": "2025-03-31"
   }
  },
  "gram_sabha": {
@@ -233,7 +243,247 @@
     "text": "World Water Day 2023: a Grama Sabha was held in every village panchayat with a water-conservation pledge.",
     "src": "policy"
    }
-  ]
+  ],
+  "lpgs_national": {
+   "src": "lpgs_report",
+   "coverage": {
+    "responses": 7790,
+    "gps": 400,
+    "districts": 213,
+    "states": 26
+   },
+   "kpis": [
+    [
+     "Aware of Gram Sabha meetings",
+     93.79
+    ],
+    [
+     "Know they have rights in the Gram Sabha",
+     82.93
+    ],
+    [
+     "Say grievances are recorded and followed up",
+     63.29
+    ],
+    [
+     "Say quorum is reached",
+     36.46
+    ],
+    [
+     "Do not know whether quorum is reached",
+     45.04
+    ],
+    [
+     "Say SabhaSaar is used to prepare minutes",
+     48.9
+    ],
+    [
+     "Say minutes are always uploaded to the NIRNAY app",
+     28.7
+    ]
+   ],
+   "notice": [
+    [
+     "On the day",
+     8.0
+    ],
+    [
+     "1–2 days",
+     30.0
+    ],
+    [
+     "3–5 days",
+     35.5
+    ],
+    [
+     "More than a week",
+     22.4
+    ],
+    [
+     "No fixed pattern",
+     4.1
+    ]
+   ],
+   "best_channels": [
+    [
+     "Public announcements (miking / drum beating)",
+     42.85
+    ],
+    [
+     "House-to-house campaigns",
+     17.09
+    ],
+    [
+     "WhatsApp groups / social media",
+     15.8
+    ],
+    [
+     "Ward members",
+     8.55
+    ],
+    [
+     "SHGs",
+     7.77
+    ],
+    [
+     "Notice boards",
+     2.2
+    ]
+   ],
+   "grievances": [
+    [
+     "Recorded and followed up",
+     63.29
+    ],
+    [
+     "Rarely addressed",
+     17.63
+    ],
+    [
+     "Immediately resolved",
+     13.96
+    ],
+    [
+     "Not addressed",
+     5.11
+    ]
+   ],
+   "least_discussed": [
+    "Own Source Revenue generation",
+    "Long-term economic planning",
+    "Participatory monitoring",
+    "Social audit",
+    "Annual budget discussions"
+   ],
+   "cost_note": "Most meetings cost ₹1,000–₹5,000. The study estimates about ₹7,500 for a well-run meeting."
+  },
+  "lpgs_tn": {
+   "src": "lpgs_report",
+   "barriers": [
+    [
+     "Livelihood & time constraints",
+     52.89,
+     55.5
+    ],
+    [
+     "Governance & trust issues",
+     18.6,
+     3.97
+    ],
+    [
+     "Service delivery issues",
+     11.98,
+     4.92
+    ],
+    [
+     "Interest & relevance issues",
+     9.09,
+     9.93
+    ],
+    [
+     "Participation & inclusiveness barriers",
+     2.89,
+     5.54
+    ],
+    [
+     "Logistics & access issues",
+     2.48,
+     2.92
+    ],
+    [
+     "Awareness & communication issues",
+     2.07,
+     16.22
+    ]
+   ],
+   "measures": [
+    [
+     "Better awareness campaigns",
+     71.07
+    ],
+    [
+     "Improve grievance redressal",
+     62.4
+    ],
+    [
+     "Door-to-door mobilisation",
+     59.5
+    ],
+    [
+     "Provide incentives / recognition",
+     45.04
+    ],
+    [
+     "Ensure participation of officials",
+     29.75
+    ],
+    [
+     "Ensure transparency in decisions",
+     19.01
+    ],
+    [
+     "Ensure visible outcomes",
+     16.12
+    ],
+    [
+     "Fix convenient timing",
+     14.88
+    ],
+    [
+     "Avoid agricultural / work hours",
+     14.46
+    ],
+    [
+     "Conduct Ward Sabha / Mahila Sabha",
+     7.02
+    ]
+   ],
+   "infra": [
+    [
+     "Drinking water available",
+     100
+    ],
+    [
+     "Social media / WhatsApp used",
+     100
+    ],
+    [
+     "Accessible / central location",
+     92.6
+    ],
+    [
+     "Separate toilets available",
+     92
+    ],
+    [
+     "Seating arrangements adequate",
+     91.7
+    ],
+    [
+     "Sound system available",
+     91.7
+    ],
+    [
+     "Internet connectivity satisfactory",
+     90
+    ],
+    [
+     "Video conferencing facility",
+     58.3
+    ],
+    [
+     "Digitized records available",
+     50
+    ],
+    [
+     "Gram Sabha hall available",
+     41.7
+    ]
+   ],
+   "women_pct": 95.0,
+   "scst_pct": 82.2,
+   "cost": "₹5,001–₹10,000 per meeting, paid from village panchayat funds / own revenue"
+  }
  },
  "participation": {
   "women_reps": {
@@ -242,7 +492,9 @@
    "dp_chairpersons": 20,
    "ward_members": 67756,
    "share_pct": 56,
-   "src": "policy"
+   "src": "policy",
+   "term_note": "These are the representatives elected in December 2019. Their term ended on 5 January 2025; new elections will follow the reorganisation of panchayats.",
+   "term_src": "bspri"
   },
   "lpgs": {
    "src": "lpgs",
@@ -274,6 +526,36 @@
      13.4
     ]
    ]
+  },
+  "lpgs_discomfort": {
+   "src": "lpgs_report",
+   "items": [
+    [
+     "Lack of confidence",
+     35.78
+    ],
+    [
+     "Fear of authority",
+     17.39
+    ],
+    [
+     "Dominance of influential individuals",
+     17.16
+    ],
+    [
+     "Gender discrimination",
+     9.05
+    ],
+    [
+     "Caste discrimination",
+     6.63
+    ]
+   ]
+  },
+  "india_reps": {
+   "src": "bspri",
+   "elected": 2414943,
+   "women": 1169896
   }
  },
  "works": {
@@ -375,6 +657,126 @@
    [
     "Capital Grant Fund 2024-25",
     "₹1,233 crore"
+   ]
+  ],
+  "fc15_state": {
+   "src": "bspri",
+   "years": [
+    [
+     "2020-21",
+     3607.0
+    ],
+    [
+     "2021-22",
+     2666.0
+    ],
+    [
+     "2022-23",
+     2761.0
+    ],
+    [
+     "2023-24",
+     2791.0
+    ],
+    [
+     "2024-25",
+     2957.0
+    ],
+    [
+     "2025-26",
+     2884.0
+    ]
+   ],
+   "total": 17666.0,
+   "share_pct": 5.94,
+   "untied_total": 7427.1,
+   "alloc_2024_25": 2957.0,
+   "release_2024_25": 1813.23,
+   "fc14_total": 8777.43,
+   "fc14_share_pct": 4.38
+  }
+ },
+ "state_stats": {
+  "src": "bspri",
+  "tn": [
+   [
+    "Districts",
+    "38"
+   ],
+   [
+    "Revenue villages",
+    "18,651"
+   ],
+   [
+    "District panchayats",
+    "36"
+   ],
+   [
+    "Panchayat unions (blocks)",
+    "388"
+   ],
+   [
+    "Village panchayats (31 March 2025)",
+    "12,482"
+   ],
+   [
+    "Population 2011 → projected 2031 (crore)",
+    "7.21 → 7.81"
+   ],
+   [
+    "Rural population 2011 → projected 2031 (crore)",
+    "3.72 → 3.33"
+   ],
+   [
+    "Village panchayats with a Panchayat Bhawan",
+    "11,694 / 12,525"
+   ],
+   [
+    "Village panchayats with a computer",
+    "10,941 / 12,525"
+   ],
+   [
+    "Village panchayats that sent PAI data to MoPR",
+    "12,525 / 12,525 (100%)"
+   ],
+   [
+    "Development plans uploaded, People's Plan Campaign 2024-25",
+    "12,386 / 12,525"
+   ],
+   [
+    "People trained under RGSA, 2024-25",
+    "78,490"
+   ],
+   [
+    "RGSA funds released, 2024-25 (₹ crore)",
+    "45.00"
+   ],
+   [
+    "District-level Panchayati Raj training institutes",
+    "41"
+   ],
+   [
+    "Latest State Finance Commission (number · date constituted)",
+    "6 · 06.03.2020"
+   ]
+  ],
+  "election": "Rural local body elections were last held in December 2019 and the term ended on 5 January 2025. Elections will be held after some village panchayats are merged with towns and wards are redrawn.",
+  "india": [
+   [
+    "Panchayati Raj institutions",
+    "2,62,523"
+   ],
+   [
+    "Village panchayats",
+    "2,55,122"
+   ],
+   [
+    "Elected members",
+    "24,14,943"
+   ],
+   [
+    "Elected women representatives",
+    "11,69,896 (48.4%)"
    ]
   ]
  }

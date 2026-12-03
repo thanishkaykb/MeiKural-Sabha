@@ -408,7 +408,28 @@ async function pgHome(v) {
 
 // ------------------------------------------------------------------ official figures (government publications bundled with the app; each names its source)
 async function offData() { const id = ME && ME.gp ? ME.gp.id : ""; return api("/api/official" + (id ? "?gp_id=" + id : "")); }
-const srcTag = (d, k) => { const x = d.sources[k]; return x ? `<p class="src">${t("source")}: <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(tv(x.title))}</a> · ${esc(x.as_on)}</p>` : ""; };
+const srcTag = (d, k) => { const x = d.sources[k]; return x ? `<p class="src">${t("source")}: ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(tv(x.title))}</a>` : esc(tv(x.title))} · ${esc(x.as_on)}</p>` : ""; };
+const pbars = (rows, col, mx) => `<div class="rows">${rows.map(([n, v]) => `<div class="r"><span>${esc(tv(n))}</span>${bar(mx ? 100 * v / mx : v, col)}<b>${num(v, 1)}%</b></div>`).join("")}</div>`;
+// National study on low Gram Sabha participation (NIRDPR for MoPR, 2026): Tamil Nadu next to India, then the national findings.
+function offLpgs(d) {
+  const n = d.gram_sabha.lpgs_national, s = d.gram_sabha.lpgs_tn; if (!n || !s) return "";
+  const mxb = Math.max(...s.barriers.flatMap(x => [x[1], x[2]]));
+  return `<div class="card mt offc"><h3>${t("lpgs_title")}</h3><p class="hint">${t("lpgs_sub", { n: num(n.coverage.responses, 0), g: n.coverage.gps, s: n.coverage.states })}</p>
+    <div class="g2"><div><h4>${t("lpgs_tn_barriers")}</h4><p class="hint"><span class="lg" style="background:var(--sf)"></span> ${esc(tv(d.state))} &nbsp; <span class="lg" style="background:var(--gr)"></span> ${t("india")}</p>
+      <div class="rows">${s.barriers.map(([k, a, b]) => `<div class="r"><span>${esc(tv(k))}</span><div>${bar(100 * a / mxb, "var(--sf)")}${bar(100 * b / mxb, "var(--gr)")}</div><b>${num(a, 1)}% · ${num(b, 1)}%</b></div>`).join("")}</div></div>
+      <div><h4>${t("lpgs_measures")}</h4>${pbars(s.measures, "var(--ok)")}</div></div>
+    <div class="kpis mt">${kpi(num(s.women_pct, 1) + "%", t("lpgs_women_tn"))}${kpi(num(s.scst_pct, 1) + "%", t("lpgs_scst_tn"))}</div><p class="hint">${t("lpgs_cost")}: <b>${esc(tv(s.cost))}</b></p>
+    <h4 class="mt">${t("lpgs_national")}</h4><div class="kpis">${n.kpis.map(([k, v]) => kpi(num(v, 1) + "%", tv(k))).join("")}</div>
+    <div class="g2 mt"><div><h4>${t("lpgs_notice")}</h4>${pbars(n.notice, "var(--sf)", 50)}<h4 class="mt">${t("lpgs_grv")}</h4>${pbars(n.grievances, "var(--gr)")}</div>
+      <div><h4>${t("lpgs_channels")}</h4>${pbars(n.best_channels, "var(--ok)", 50)}<h4 class="mt">${t("lpgs_least")}</h4><p>${n.least_discussed.map(x => esc(tv(x))).join(" · ")}</p><p class="hint">${esc(tv(n.cost_note))}</p></div></div>
+    <h4 class="mt">${t("lpgs_infra")}</h4><p class="hint">${t("lpgs_infra_hint")}</p>${pbars(s.infra, "var(--gr)")}${srcTag(d, n.src)}</div>`;
+}
+// Basic Statistics of Panchayati Raj Institutions 2025 (MoPR): the state's panchayat system in figures, beside India.
+function offState(d) {
+  const st = d.state_stats; if (!st) return "";
+  return `<div class="card mt offc"><h3>${t("state_stats_title")}</h3><div class="g2"><div><ul class="facts">${st.tn.map(([k, v]) => `<li><span>${esc(tv(k))}</span><b>${esc(v)}</b></li>`).join("")}</ul></div>
+    <div><h4>${t("india")}</h4><ul class="facts">${st.india.map(([k, v]) => `<li><span>${esc(tv(k))}</span><b>${esc(v)}</b></li>`).join("")}</ul><p class="notice-tn mt">${esc(tv(st.election))}</p></div></div>${srcTag(d, st.src)}</div>`;
+}
 const pct = (a, b) => b ? Math.round(1000 * a / b) / 10 : null;
 function offGS(d, compact) {
   const g = d.gram_sabha, rec = g.schedule.filter(x => x.recorded).length, dist = g.sabhasaar_district;
@@ -420,11 +441,13 @@ function offGS(d, compact) {
     <div class="kpis">${kpi(g.per_year, t("gs_per_year"))}${kpi(g.due_so_far + " / " + g.per_year, t("gs_due_label", { y: g.year }))}${kpiIf(rec, t("recorded_here"))}${dist ? kpi(num(pct(dist.with_minutes, dist.gps), 1) + "%", t("sabhasaar_short", { d: d.district })) : ""}${d.pai_governance ? kpi(num(d.pai_governance.score), t("theme7") + " (PAI)") : ""}</div>
     <h4>${t("gs_statutory", { y: g.year })}</h4>${sched}<p class="hint">${esc(tv(g.note))} ${esc(tv(g.monitoring_app))}</p>${srcTag(d, g.note_src)}
     <div class="g2"><div>${sabhasaar}</div><div><h4>${t("off_events")}</h4>${g.events.map(e => `<div class="li"><span><b>${esc(fDate(new Date(e.date + "T10:00:00+05:30").getTime() / 1000))}</b> – ${esc(tv(e.text))}${srcTag(d, e.src)}</span></div>`).join("")}</div></div>
-    <p class="demo">${t("local_records_note")}</p></div>`;
+    <p class="demo">${t("local_records_note")}</p></div>${offLpgs(d)}`;
 }
 function offWomen(d) {
   const w = d.participation.women_reps, l = d.participation.lpgs;
-  return `<div class="card mt offc"><h3>${t("off_title")} · ${t("women_reps")}</h3><div class="kpis">${kpi(w.share_pct + "%", t("women_reps_share"))}${kpi(num(w.vp_presidents, 0), t("vp_presidents"))}${kpi(num(w.ward_members, 0), t("ward_members"))}${kpi(num(w.pu_chairpersons, 0), t("pu_chairs"))}${kpi(num(w.dp_chairpersons, 0), t("dp_chairs"))}</div>${srcTag(d, w.src)}
+  return `<div class="card mt offc"><h3>${t("off_title")} · ${t("women_reps")}</h3><div class="kpis">${kpi(w.share_pct + "%", t("women_reps_share"))}${kpi(num(w.vp_presidents, 0), t("vp_presidents"))}${kpi(num(w.ward_members, 0), t("ward_members"))}${kpi(num(w.pu_chairpersons, 0), t("pu_chairs"))}${kpi(num(w.dp_chairpersons, 0), t("dp_chairs"))}${d.participation.india_reps ? kpi(num(pct(d.participation.india_reps.women, d.participation.india_reps.elected), 1) + "%", t("women_reps_india")) : ""}</div>${srcTag(d, w.src)}${w.term_note ? `<p class="notice-tn">${esc(tv(w.term_note))}</p>${srcTag(d, w.term_src)}` : ""}
+    ${d.gram_sabha.lpgs_tn ? `<div class="kpis mt">${kpi(num(d.gram_sabha.lpgs_tn.women_pct, 1) + "%", t("lpgs_women_tn"))}${kpi(num(d.gram_sabha.lpgs_tn.scst_pct, 1) + "%", t("lpgs_scst_tn"))}</div>` : ""}
+    ${d.participation.lpgs_discomfort ? `<h4 class="mt">${t("lpgs_discomfort")}</h4>${pbars(d.participation.lpgs_discomfort.items, "var(--sf)", 50)}${srcTag(d, d.participation.lpgs_discomfort.src)}` : ""}
     <div class="g2"><div><h4>${t("lpgs_least")}</h4>${l.least_represented.map(([n, v]) => `<div class="rows"><div class="r"><span>${esc(tv(n))}</span>${bar(v * 3, "var(--sf)")}<b>${num(v, 1)}%</b></div></div>`).join("")}</div>
       <div><h4>${t("lpgs_barriers")}</h4>${l.barriers.map(([n, v]) => `<div class="rows"><div class="r"><span>${esc(tv(n))}</span>${bar(v, "var(--sf)")}<b>${num(v, 1)}%</b></div></div>`).join("")}</div></div>${srcTag(d, l.src)}
     ${d.gram_sabha.sabhasaar_district ? `<p class="hint">${t("sabhasaar_title")} – ${esc(d.district)}: <b>${num(d.gram_sabha.sabhasaar_district.with_minutes, 0)} / ${num(d.gram_sabha.sabhasaar_district.gps, 0)}</b></p>${srcTag(d, "sabhasaar")}` : ""}</div>`;
@@ -437,7 +460,9 @@ function offWorks(d) {
 function offFin(d) {
   const f = d.finance, mx = Math.max(...f.fc15_vp_crore.map(x => x[1]));
   return `<div class="card mt offc"><h3>${t("off_title")} · ${t("fin_state", { s: tv(d.state) })}</h3><h4>${t("fc15_vp")}</h4>${f.fc15_vp_crore.map(([y, v]) => `<div class="rows"><div class="r"><span>${esc(y)}</span>${bar(100 * v / mx, "var(--gr)")}<b>₹${num(v, 2)} cr</b></div></div>`).join("")}
-    <ul class="facts mt">${f.items.map(([k, v]) => `<li><span>${esc(tv(k))}</span><b>${esc(tv(v))}</b></li>`).join("")}</ul>${srcTag(d, f.src)}</div>`;
+    <ul class="facts mt">${f.items.map(([k, v]) => `<li><span>${esc(tv(k))}</span><b>${esc(tv(v))}</b></li>`).join("")}</ul>${srcTag(d, f.src)}
+    ${f.fc15_state ? (() => { const x = f.fc15_state, m2 = Math.max(...x.years.map(y => y[1])); return `<h4 class="mt">${t("fc15_state")}</h4><div class="kpis">${kpi("₹" + num(x.total, 0) + " cr", t("fc15_total"))}${kpi(num(x.share_pct, 2) + "%", t("fc15_share"))}${kpi("₹" + num(x.release_2024_25, 2) + " / " + num(x.alloc_2024_25, 0) + " cr", t("fc15_release"))}${kpi("₹" + num(x.fc14_total, 2) + " cr", t("fc14_total"))}</div>
+      ${x.years.map(([y, v]) => `<div class="rows"><div class="r"><span>${esc(y)}</span>${bar(100 * v / m2, "var(--sf)")}<b>₹${num(v, 0)} cr</b></div></div>`).join("")}${srcTag(d, x.src)}`; })() : ""}</div>`;
 }
 // Resolutions tab: the statutory Grama Sabha calendar, how many panchayats published minutes (SabhaSaar), and where
 // the minutes and resolutions of this village are published. Only sourced, published facts.
@@ -449,7 +474,7 @@ function offRes(d) {
 }
 // Fund documents tab: the published state documents behind the figures on the Budget tab.
 function offDocs(d) {
-  const rows = [["policy", "doc_policy"], ["sabhasaar", "doc_sabhasaar"], ["lpgs", "doc_lpgs"]].filter(([k]) => d.sources[k]);
+  const rows = [["policy", "doc_policy"], ["bspri", "doc_bspri"], ["sabhasaar", "doc_sabhasaar"], ["lpgs", "doc_lpgs"]].filter(([k]) => d.sources[k] && d.sources[k].url);
   return `<div class="card mt offc"><h3>${t("doc_official")}</h3><p class="hint">${t("doc_official_hint")}</p><ul class="facts links">${rows.map(([k, l]) => `<li><span><b>${t(l)}</b><br><small class="muted">${t(l + "_d")} · ${esc(d.sources[k].as_on)}</small></span><a class="btn o sm" href="${esc(d.sources[k].url)}" target="_blank" rel="noopener">PDF ↗</a></li>`).join("")}</ul></div>`;
 }
 // Each panchayat's own official records live on government portals that cannot be read automatically; link them,
@@ -499,7 +524,7 @@ function drawGp(box, d) {
         <li><span>${t("cm_helpline")}</span><a class="btn s sm" href="tel:1100">1100</a></li></ul><p class="src">${t("source")}: <a href="https://tnrd.tn.gov.in/sitemap1.html" target="_blank" rel="noopener">${t("oc_src")}</a></p>
       ${canEdit ? `<button class="btn o sm" id="editInfo" type="button">${t("edit_details")}</button>` : ""}</div>
     <div class="card"><h3>${t("villages_in_block", { b: esc(g.block) })}</h3><div id="blk" class="scroll" style="max-height:420px;overflow-y:auto"></div></div></div>
-   <div class="card mt"><h3>${t("district_summary", { d: esc(g.district) })}</h3><div id="dsum"></div></div>
+   <div class="card mt"><h3>${t("district_summary", { d: esc(g.district) })}</h3><div id="dsum"></div></div><div id="offp"></div>
    <div class="card mt"><h3>${t("download_reports")}</h3><p class="hint">${t("download_reports_sub")}</p><div class="cta">
      <a class="btn p sm" href="/api/reports/pai.csv?scope=gp&id=${g.id}" download>${ic("doc")}${esc(g.name)} · CSV</a><button class="btn o sm noprint" type="button" onclick="window.print()">${ic("doc")}${t("print")} · PDF</button>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=block&id=${g.block_id}" download>${ic("doc")}${t("report_block", { b: esc(g.block) })}</a>
@@ -513,6 +538,7 @@ function drawGp(box, d) {
     $("#dsum").innerHTML = `<div class="kpis">${kpi(num(tp.count, 0), t("villages_scored"))}${gr.map(x => tp.grades[x] ? kpi(num(tp.grades[x], 0), x + " · " + t("grade_" + x)) : "").join("")}</div><div class="g2"><div><h4>${t("top_villages")}</h4><ol>${tp.top.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div><div><h4>${t("needs_support")}</h4><ol>${tp.bottom.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div></div>`; });
   const sm = $("#setMine"); if (sm) sm.addEventListener("click", async () => { try { ME = (await api("/api/auth/me", { method: "PATCH", body: { gp_id: g.id } })).user; toast(t("saved")); buildNav(); sm.remove(); } catch (e) { toast(e.message, true); } });
   const ed = $("#editInfo"); if (ed) ed.addEventListener("click", () => editInfo(g, info || {}));
+  fillOff("#offp", offState);
 }
 function editInfo(g, i) {
   const F = [["head_title", "head_title"], ["head_name", "head_name"], ["head_phone", "head_phone"], ["secretary_name", "secretary"], ["secretary_phone", "secretary_phone"], ["office_address", "office"], ["office_hours", "office_hours"], ["email", "email"], ["lgd_code", "lgd_code"], ["population", "population", 1], ["households", "households", 1], ["wards", "wards", 1]];
