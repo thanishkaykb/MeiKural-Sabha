@@ -91,7 +91,8 @@ def test_ai_answer_uses_only_facts_and_language(c, monkeypatch):
     monkeypatch.setattr(llm, "gemini_generate", fake)
     d = ask(c, "Madurai district blocks?", lang="ta")
     assert d["ai"] is True and d["answer"].startswith("மதுரை")
-    assert "Reply in Tamil" in seen["system"] and "ONLY the FACTS" in seen["system"]
+    assert "reply in Tamil" in seen["system"] and "use ONLY the FACTS" in seen["system"]
+    assert "from your own knowledge" in seen["system"]  # any other question is answered, not refused
     assert '"name":"Madurai"' in seen["prompt"] and "Madurai East" in seen["prompt"]
     # Only what the question needs goes to the AI: no site guide or state figures for a district question (faster).
     assert "site_guide" not in seen["prompt"] and "official_tamil_nadu_figures" not in seen["prompt"]
@@ -163,3 +164,56 @@ def test_howto_is_not_mixed_with_figures(c):
     d = ask(c, "How do I check in at a Gram Sabha?")
     assert d["cards"] == [] and d["pages"][0]["page"] == "checkin"
     assert ask(c, "How many blocks in Salem district?")["pages"] == []
+
+
+def test_scheme_questions_get_scheme_cards(c):
+    d = ask(c, "Which schemes can a farmer get?")
+    names = [x["name"] for x in d["cards"] if x["type"] == "scheme"]
+    assert names and any("KISAN" in n.upper() for n in names)
+    card = next(x for x in d["cards"] if x["type"] == "scheme")
+    assert card["id"] and card["benefit"]
+    assert any(p.get("page") == "schemes" for p in d.get("pages", [])) or "schemes" in str(d)
+
+
+def test_general_question_goes_to_ai_in_its_language(c, monkeypatch):
+    seen = {}
+
+    def fake(contents, system=None, **kw):
+        seen["system"], seen["prompt"] = system, contents[-1]["parts"][0]["text"]
+        return "भारत की राजधानी नई दिल्ली है।"
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm, "gemini_generate", fake)
+    d = ask(c, "भारत की राजधानी क्या है?", lang="en")
+    assert d["ai"] is True and d["answer"].startswith("भारत")
+
+
+def test_voice_needs_ai_key_and_checks_audio(c):
+    r = c.post("/api/chat/voice", files={"audio": ("q.webm", b"x" * 100, "audio/webm")}, data={"lang": "ta"}, headers=H)
+    assert r.status_code == 422  # too short
+    r = c.post("/api/chat/voice", files={"audio": ("q.txt", b"x" * 5000, "text/plain")}, headers=H)
+    assert r.status_code == 422  # not audio
+    r = c.post("/api/chat/voice", files={"audio": ("q.webm", b"x" * 5000, "audio/webm")}, data={"lang": "ta"}, headers=H)
+    assert r.status_code == 503  # no AI key: the page falls back to the browser's own speech recognition
+    assert c.post("/api/chat/speak", json={"text": "வணக்கம்", "lang": "ta"}, headers=H).status_code == 503
+
+
+def test_voice_question_answered_in_spoken_language(c, monkeypatch):
+    seen = {}
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(chatbot, "transcribe_audio", lambda data, mime, hint: ("பிஎம் கிசான் திட்டம் என்ன?", "ta"))
+
+    def fake(contents, system=None, **kw):
+        seen["system"] = system
+        return "பிஎம் கிசான் திட்டத்தில் ஆண்டுக்கு ₹6,000 கிடைக்கும்."
+    monkeypatch.setattr(llm, "gemini_generate", fake)
+    r = c.post("/api/chat/voice", files={"audio": ("q.webm", b"x" * 5000, "audio/webm")}, data={"lang": "en"}, headers=H)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["transcript"].startswith("பிஎம்") and d["lang"] == "ta" and d["answer"].startswith("பிஎம்")
+    assert "reply in Tamil" in seen["system"]
+
+
+def test_speak_returns_wav(c, monkeypatch):
+    monkeypatch.setattr(chatbot, "speak", lambda text, lang: b"RIFF0000WAVEfmt ")
+    r = c.post("/api/chat/speak", json={"text": "Hello", "lang": "en"}, headers=H)
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"

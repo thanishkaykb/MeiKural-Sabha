@@ -15,7 +15,17 @@
    "how_to_apply": "Register yourself under 'New Farmer Registration' on the PM-KISAN portal, or at a Common Service Centre (CSC) or the village administrative officer. Complete e-KYC with Aadhaar OTP or at a CSC.",
    "apply_url": "https://pmkisan.gov.in/",
    "source_url": "https://pmkisan.gov.in/",
-   "tags": "farmer kisan money dbt 6000"
+   "tags": "farmer kisan money dbt 6000",
+   "benefit": "₹6,000 a year to farmer families",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ],
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmfby",
@@ -30,7 +40,16 @@
    "how_to_apply": "Enrol before the season's cut-off date through your bank, a Common Service Centre, an insurance company agent, or online on the PMFBY portal.",
    "apply_url": "https://pmfby.gov.in/",
    "source_url": "https://pmfby.gov.in/",
-   "tags": "crop insurance farmer bima"
+   "tags": "crop insurance farmer bima",
+   "benefit": "Crop insurance at 1.5–5% premium",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "kcc",
@@ -45,7 +64,18 @@
    "how_to_apply": "Download the KCC application form from the PM-KISAN portal and submit it at your bank branch (PM-KISAN beneficiaries get simplified processing).",
    "apply_url": "https://pmkisan.gov.in/",
    "source_url": "https://pmkisan.gov.in/",
-   "tags": "loan credit farmer kcc"
+   "tags": "loan credit farmer kcc",
+   "benefit": "Farm loan up to ₹5 lakh at low interest",
+   "audience": "farmer fisher",
+   "rules": {
+    "occupations": [
+     "farmer",
+     "fisher"
+    ],
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": "2025-02"
   },
   {
    "slug": "soil-health-card",
@@ -60,7 +90,16 @@
    "how_to_apply": "Contact the agriculture officer of your block, or check your card on the Soil Health Card portal.",
    "apply_url": "https://soilhealth.dac.gov.in/",
    "source_url": "https://soilhealth.dac.gov.in/",
-   "tags": "soil test fertiliser"
+   "tags": "soil test fertiliser",
+   "benefit": "Free soil test and fertiliser advice",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pm-kusum",
@@ -75,7 +114,16 @@
    "how_to_apply": "Apply through the state implementing agency listed on the PM-KUSUM portal (in Tamil Nadu, the agriculture engineering department / TEDA).",
    "apply_url": "https://pmkusum.mnre.gov.in/",
    "source_url": "https://pmkusum.mnre.gov.in/",
-   "tags": "solar pump farmer subsidy"
+   "tags": "solar pump farmer subsidy",
+   "benefit": "Solar pump with up to 60% subsidy",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pm-kmy",
@@ -90,7 +138,18 @@
    "how_to_apply": "Enrol at a Common Service Centre or on the Maandhan portal. The monthly contribution (₹55 to ₹200, depending on age) is auto-debited.",
    "apply_url": "https://maandhan.in/",
    "source_url": "https://maandhan.in/",
-   "tags": "pension farmer 3000"
+   "tags": "pension farmer 3000",
+   "benefit": "₹3,000 a month pension after 60",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ],
+    "age_min": 18,
+    "age_max": 40
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "enam",
@@ -105,7 +164,16 @@
    "how_to_apply": "Register on the e-NAM portal or the e-NAM mobile app, or at your nearest e-NAM regulated market.",
    "apply_url": "https://enam.gov.in/",
    "source_url": "https://enam.gov.in/",
-   "tags": "market mandi sell produce"
+   "tags": "market mandi sell produce",
+   "benefit": "Sell your crop online across mandis",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmay-g",
@@ -120,22 +188,39 @@
    "how_to_apply": "Your name must be in the PMAY-G list. Ask the Panchayat secretary or Block Development Office; the list is placed before the Gram Sabha. Check status on the PMAY-G portal.",
    "apply_url": "https://pmayg.nic.in/",
    "source_url": "https://pmayg.nic.in/",
-   "tags": "house housing awaas home"
+   "tags": "house housing awaas home",
+   "benefit": "₹1.20 lakh to build a pucca house",
+   "audience": "poor",
+   "rules": {
+    "area": "rural",
+    "bpl": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "kalaignar-kanavu-illam",
-   "name": "Kalaignar Kanavu Illam (Tamil Nadu housing)",
+   "name": "Concrete houses for families in huts (Kalaignar Kanavu Illam / Vetri Veedu)",
    "category": "Housing, water & sanitation",
    "level": "Tamil Nadu",
    "department": "Rural Development & Panchayat Raj Department, Tamil Nadu",
-   "summary": "Concrete houses for rural families in Tamil Nadu who now live in huts.",
+   "summary": "Tamil Nadu scheme to replace huts in villages with concrete houses; the 2026-27 budget announced Vetri Veedu Vazhangum Thittam for this.",
    "benefits": "State assistance to replace a hut with a concrete house in rural areas.",
    "eligibility": "Rural families in Tamil Nadu living in huts, identified through the hut survey and verified at the village level.",
    "documents": "Aadhaar; ration card; land / house-site document; bank account.",
-   "how_to_apply": "Contact your Village Panchayat President, Panchayat secretary or the Block Development Office.",
+   "how_to_apply": "Selection is made from the hut survey through the Village Panchayat and Block Development Office. Ask your Panchayat office which scheme is taking names now; new guidelines were awaited when this list was checked.",
    "apply_url": "https://tnrd.tn.gov.in/",
    "source_url": "https://tnrd.tn.gov.in/",
-   "tags": "house hut tamil nadu"
+   "tags": "house hut tamil nadu",
+   "benefit": "Concrete house for families living in huts",
+   "audience": "poor",
+   "rules": {
+    "area": "rural",
+    "bpl": true,
+    "tn_only": true
+   },
+   "status": "announced",
+   "updated_on": "2026-08"
   },
   {
    "slug": "sbm-g",
@@ -150,7 +235,14 @@
    "how_to_apply": "Apply at the Village Panchayat or online on the SBM-G portal (citizen corner).",
    "apply_url": "https://swachhbharatmission.ddws.gov.in/",
    "source_url": "https://swachhbharatmission.ddws.gov.in/",
-   "tags": "toilet sanitation clean"
+   "tags": "toilet sanitation clean",
+   "benefit": "₹12,000 to build a household toilet",
+   "audience": "poor",
+   "rules": {
+    "area": "rural"
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "jjm",
@@ -165,7 +257,14 @@
    "how_to_apply": "Ask the Village Panchayat / Village Water and Sanitation Committee (VWSC). Check your village's status on the JJM dashboard.",
    "apply_url": "https://jaljeevanmission.gov.in/",
    "source_url": "https://jaljeevanmission.gov.in/",
-   "tags": "water tap drinking"
+   "tags": "water tap drinking",
+   "benefit": "Tap water connection for every rural home",
+   "audience": "everyone",
+   "rules": {
+    "area": "rural"
+   },
+   "status": "automatic",
+   "updated_on": ""
   },
   {
    "slug": "pm-surya-ghar",
@@ -180,7 +279,12 @@
    "how_to_apply": "Register on the PM Surya Ghar portal with your electricity consumer number, choose a registered vendor, and get the subsidy after installation and inspection.",
    "apply_url": "https://pmsuryaghar.gov.in/",
    "source_url": "https://pmsuryaghar.gov.in/",
-   "tags": "solar electricity free bijli"
+   "tags": "solar electricity free bijli",
+   "benefit": "Rooftop solar subsidy up to ₹78,000",
+   "audience": "everyone",
+   "rules": {},
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmuy",
@@ -195,7 +299,16 @@
    "how_to_apply": "Apply online on the PMUY portal or at the nearest LPG distributor.",
    "apply_url": "https://pmuy.gov.in/",
    "source_url": "https://pmuy.gov.in/",
-   "tags": "lpg gas cylinder women"
+   "tags": "lpg gas cylinder women",
+   "benefit": "Free LPG connection for poor women",
+   "audience": "women poor",
+   "rules": {
+    "gender": "female",
+    "age_min": 18,
+    "bpl": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pm-jay",
@@ -210,7 +323,14 @@
    "how_to_apply": "Check your name and make your Ayushman card on the beneficiary portal or the Ayushman app, or at a CSC or empanelled hospital (Arogya Mitra).",
    "apply_url": "https://beneficiary.nha.gov.in/",
    "source_url": "https://pmjay.gov.in/",
-   "tags": "health insurance hospital ayushman"
+   "tags": "health insurance hospital ayushman",
+   "benefit": "₹5 lakh free hospital care per family",
+   "audience": "poor",
+   "rules": {
+    "bpl": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "cmchis",
@@ -225,7 +345,15 @@
    "how_to_apply": "Go to the CMCHIS kiosk at the district headquarters hospital with your documents to get the card enrolled.",
    "apply_url": "https://www.cmchistn.com/",
    "source_url": "https://www.cmchistn.com/",
-   "tags": "health insurance tamil nadu cm"
+   "tags": "health insurance tamil nadu cm",
+   "benefit": "₹5 lakh free treatment a year (Tamil Nadu)",
+   "audience": "poor",
+   "rules": {
+    "income_max": 120000,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "abha",
@@ -240,7 +368,12 @@
    "how_to_apply": "Create your ABHA number online on the ABHA portal or the ABHA app.",
    "apply_url": "https://abha.abdm.gov.in/",
    "source_url": "https://abha.abdm.gov.in/",
-   "tags": "health id records"
+   "tags": "health id records",
+   "benefit": "Free digital health ID and records",
+   "audience": "everyone",
+   "rules": {},
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "jsy",
@@ -255,7 +388,15 @@
    "how_to_apply": "Register the pregnancy with your ASHA worker, village health nurse or the Primary Health Centre.",
    "apply_url": "https://nhm.gov.in/",
    "source_url": "https://nhm.gov.in/",
-   "tags": "pregnancy delivery mother"
+   "tags": "pregnancy delivery mother",
+   "benefit": "Cash help for delivery in hospital",
+   "audience": "women poor",
+   "rules": {
+    "gender": "female",
+    "age_min": 19
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "muthulakshmi-reddy",
@@ -270,7 +411,16 @@
    "how_to_apply": "Register the pregnancy at the Village Health Nurse / Primary Health Centre to get a PICME number, or self-register on the PICME portal.",
    "apply_url": "https://picme.tn.gov.in/",
    "source_url": "https://picme.tn.gov.in/",
-   "tags": "pregnancy maternity tamil nadu picme"
+   "tags": "pregnancy maternity tamil nadu picme",
+   "benefit": "₹18,000 maternity help (Tamil Nadu)",
+   "audience": "women poor",
+   "rules": {
+    "gender": "female",
+    "age_min": 19,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmmvy",
@@ -285,7 +435,15 @@
    "how_to_apply": "Register at the Anganwadi centre or health facility, or online on the PMMVY portal.",
    "apply_url": "https://pmmvy.wcd.gov.in/",
    "source_url": "https://pmmvy.wcd.gov.in/",
-   "tags": "pregnancy mother child wages"
+   "tags": "pregnancy mother child wages",
+   "benefit": "₹5,000 for first child, ₹6,000 if second is a girl",
+   "audience": "women",
+   "rules": {
+    "gender": "female",
+    "age_min": 19
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "ssy",
@@ -300,22 +458,37 @@
    "how_to_apply": "Open the account at any post office or authorised bank with a minimum deposit of ₹250. Deposit up to ₹1.5 lakh a year for 15 years.",
    "apply_url": "https://www.indiapost.gov.in/",
    "source_url": "https://www.indiapost.gov.in/",
-   "tags": "girl savings account sukanya"
+   "tags": "girl savings account sukanya",
+   "benefit": "High-interest savings for a girl child",
+   "audience": "women children",
+   "rules": {},
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "kmut",
-   "name": "Kalaignar Magalir Urimai Thogai (₹1,000 a month for women)",
+   "name": "Magalir Urimai Thittam (Kalaignar Magalir Urimai Thogai)",
    "category": "Women & children",
    "level": "Tamil Nadu",
    "department": "Government of Tamil Nadu",
-   "summary": "₹1,000 every month to women heads of families in Tamil Nadu.",
-   "benefits": "₹1,000 per month credited directly to the woman's bank account.",
+   "summary": "₹1,000 a month paid to women heads of families in Tamil Nadu; the 2026-27 budget calls it Magalir Urimai Thittam.",
+   "benefits": "₹1,000 a month by direct transfer to the woman's bank account. An increase to ₹2,500 has been promised but was not in force when this list was checked.",
    "eligibility": "Women heads of family (as per the ration card) in Tamil Nadu who meet the income, land and electricity-use limits set by the government.",
    "documents": "Ration card; Aadhaar; bank account; electricity bill.",
-   "how_to_apply": "Apply at the special camps / ration shop as announced, or check your status on the KMUT portal. Appeals go to the Revenue Divisional Officer.",
+   "how_to_apply": "No new applications were open when this list was checked. Existing beneficiaries can check their status on kmut.tn.gov.in with Aadhaar and OTP. Appeals go through e-Sevai to the Revenue Divisional Officer within 30 days of the rejection SMS. Helpline 044-25619208.",
    "apply_url": "https://kmut.tn.gov.in/",
    "source_url": "https://kmut.tn.gov.in/",
-   "tags": "women 1000 monthly tamil nadu urimai"
+   "tags": "women 1000 monthly tamil nadu urimai",
+   "benefit": "₹1,000 a month for women heads of families",
+   "audience": "women",
+   "rules": {
+    "gender": "female",
+    "age_min": 21,
+    "income_max": 250000,
+    "tn_only": true
+   },
+   "status": "closed",
+   "updated_on": "2026-08"
   },
   {
    "slug": "pudhumai-penn",
@@ -330,7 +503,18 @@
    "how_to_apply": "Apply through your college on the Pudhumai Penn portal.",
    "apply_url": "https://www.pudhumaipenn.tn.gov.in/",
    "source_url": "https://www.pudhumaipenn.tn.gov.in/",
-   "tags": "girls students 1000 college tamil nadu"
+   "tags": "girls students 1000 college tamil nadu",
+   "benefit": "₹1,000 a month for girls in higher studies",
+   "audience": "women student",
+   "rules": {
+    "gender": "female",
+    "occupations": [
+     "student"
+    ],
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "nrlm",
@@ -345,7 +529,15 @@
    "how_to_apply": "Contact the community resource person or the block mission management unit (Mahalir Thittam) through the Village Panchayat.",
    "apply_url": "https://aajeevika.gov.in/",
    "source_url": "https://aajeevika.gov.in/",
-   "tags": "shg women self help group loan"
+   "tags": "shg women self help group loan",
+   "benefit": "Self-Help Group loans and training for women",
+   "audience": "women poor",
+   "rules": {
+    "gender": "female",
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "nsp",
@@ -360,7 +552,16 @@
    "how_to_apply": "Register on the National Scholarship Portal (one-time registration) and apply before the closing date; your school or college verifies it.",
    "apply_url": "https://scholarships.gov.in/",
    "source_url": "https://scholarships.gov.in/",
-   "tags": "scholarship students study"
+   "tags": "scholarship students study",
+   "benefit": "Central scholarships, school to PhD",
+   "audience": "student",
+   "rules": {
+    "occupations": [
+     "student"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pm-vidyalaxmi",
@@ -375,37 +576,62 @@
    "how_to_apply": "Apply on the PM Vidyalaxmi portal, which sends your application to banks.",
    "apply_url": "https://pmvidyalaxmi.co.in/",
    "source_url": "https://pmvidyalaxmi.co.in/",
-   "tags": "education loan college"
+   "tags": "education loan college",
+   "benefit": "Collateral-free education loans",
+   "audience": "student",
+   "rules": {
+    "occupations": [
+     "student"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "naan-mudhalvan",
-   "name": "Naan Mudhalvan (skills and careers, Tamil Nadu)",
+   "name": "Naan Mudhalvan / Thiran Tamil Nadu (skill training)",
    "category": "Jobs & skills",
    "level": "Tamil Nadu",
    "department": "Tamil Nadu Skill Development Corporation",
-   "summary": "Free skill courses, career guidance and placement support for students and youth in Tamil Nadu.",
+   "summary": "Free skill courses, internships, placement help and competitive-exam coaching for Tamil Nadu students and youth (renamed Thiran Tamil Nadu in June 2026).",
    "benefits": "Industry-linked training, coding and language courses, competitive-exam coaching and job fairs.",
    "eligibility": "College students and youth in Tamil Nadu.",
    "documents": "Aadhaar; college / student details; mobile number.",
-   "how_to_apply": "Register on the Naan Mudhalvan portal.",
+   "how_to_apply": "Register free on the Tamil Nadu Skill Development portal, or through your college's coordinator. Helpline 99622 20527 / 99622 20528 (10 AM to 6 PM).",
    "apply_url": "https://www.naanmudhalvan.tn.gov.in/",
    "source_url": "https://www.naanmudhalvan.tn.gov.in/",
-   "tags": "skills students jobs tamil nadu"
+   "tags": "skills students jobs tamil nadu",
+   "benefit": "Free skill courses, internships and coaching",
+   "audience": "student youth",
+   "rules": {
+    "age_max": 35,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": "2026-06"
   },
   {
    "slug": "mgnrega",
-   "name": "MGNREGA (100 days of work)",
+   "name": "VB-G RAM G – rural job guarantee (replaced MGNREGA)",
    "category": "Jobs & skills",
    "level": "Central",
    "department": "Ministry of Rural Development",
-   "summary": "Guaranteed wage employment of up to 100 days a year for every rural household.",
-   "benefits": "Unskilled manual work near home at the notified wage rate, paid into the bank account within 15 days; unemployment allowance if work is not given within 15 days of asking.",
+   "summary": "Guaranteed 125 days of paid unskilled work a year for every rural household; replaced MGNREGA from 1 July 2026.",
+   "benefits": "Up to 125 days of paid work per household each financial year (MGNREGA gave 100), at the wage rate notified for your state, paid into your bank account. If work is not given within the set time, an unemployment allowance is payable. Work may pause for up to 60 days in peak sowing and harvest seasons. Worksites with five or more children under five must have a woman to look after them.",
    "eligibility": "Adult members of any rural household who are willing to do unskilled manual work.",
-   "documents": "Aadhaar; photo; bank or post office account; job card.",
-   "how_to_apply": "Apply for a job card at the Village Panchayat. Then ask for work in writing at the Panchayat; you get a dated receipt.",
-   "apply_url": "https://nrega.nic.in/",
-   "source_url": "https://nrega.nic.in/",
-   "tags": "work job card wage 100 days"
+   "documents": "Aadhaar; bank or post office account; job card (ask the Panchayat whether your MGNREGA job card carries over or a new card is needed).",
+   "how_to_apply": "Ask for a job card at your Gram Panchayat office, then apply for work there in writing or orally. Keep the dated receipt: it decides when the unemployment allowance starts.",
+   "apply_url": "https://rural.gov.in/",
+   "source_url": "https://www.newsonair.gov.in/centre-notifies-implementation-of-viksit-bharat-g-ram-g-act-from-1st-of-july/",
+   "tags": "mgnrega nrega 100 days 125 days job card work wage rural employment vb-g ram g",
+   "benefit": "125 days of paid work a year for rural families",
+   "audience": "worker poor",
+   "rules": {
+    "area": "rural",
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": "2026-07"
   },
   {
    "slug": "pmkvy",
@@ -420,7 +646,15 @@
    "how_to_apply": "Find a training centre and register on the Skill India Digital portal.",
    "apply_url": "https://www.skillindiadigital.gov.in/",
    "source_url": "https://www.skillindiadigital.gov.in/",
-   "tags": "skill training job"
+   "tags": "skill training job",
+   "benefit": "Free skill training and certificate",
+   "audience": "youth",
+   "rules": {
+    "age_min": 15,
+    "age_max": 45
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "ddu-gky",
@@ -435,7 +669,16 @@
    "how_to_apply": "Contact the DDU-GKY project training agency through your block or the Tamil Nadu State Rural Livelihood Mission.",
    "apply_url": "https://ddugky.gov.in/",
    "source_url": "https://ddugky.gov.in/",
-   "tags": "skill training rural youth placement"
+   "tags": "skill training rural youth placement",
+   "benefit": "Free residential training with job placement",
+   "audience": "youth poor",
+   "rules": {
+    "area": "rural",
+    "age_min": 15,
+    "age_max": 35
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "e-shram",
@@ -444,13 +687,27 @@
    "level": "Central",
    "department": "Ministry of Labour & Employment",
    "summary": "A free registration card for unorganised workers that links them to social security schemes.",
-   "benefits": "Universal account number (UAN) for unorganised workers; access to schemes through one portal, including accident cover.",
+   "benefits": "Universal account number (UAN) for unorganised workers; access to schemes through one portal, including accident cover. From 2025, platform and gig workers registered on e-Shram also get Ayushman Bharat PM-JAY health cover.",
    "eligibility": "Unorganised workers aged 16 to 59 who are not EPFO / ESIC members and not income-tax payers (farm labourers, construction workers, domestic workers, street vendors and others).",
    "documents": "Aadhaar; mobile linked with Aadhaar; bank account.",
    "how_to_apply": "Self-register on the e-Shram portal, or at a Common Service Centre.",
    "apply_url": "https://eshram.gov.in/",
    "source_url": "https://eshram.gov.in/",
-   "tags": "worker labour card unorganised"
+   "tags": "worker labour card unorganised",
+   "benefit": "ID card and ₹2 lakh accident cover for workers",
+   "audience": "worker",
+   "rules": {
+    "occupations": [
+     "worker",
+     "self_employed",
+     "fisher",
+     "farmer"
+    ],
+    "age_min": 16,
+    "age_max": 59
+   },
+   "status": "open",
+   "updated_on": "2025-02"
   },
   {
    "slug": "pm-sym",
@@ -465,7 +722,21 @@
    "how_to_apply": "Enrol at a Common Service Centre or on the Maandhan portal.",
    "apply_url": "https://maandhan.in/",
    "source_url": "https://maandhan.in/",
-   "tags": "pension worker 3000"
+   "tags": "pension worker 3000",
+   "benefit": "₹3,000 a month pension after 60",
+   "audience": "worker",
+   "rules": {
+    "occupations": [
+     "worker",
+     "self_employed",
+     "fisher"
+    ],
+    "age_min": 18,
+    "age_max": 40,
+    "income_max": 180000
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "mudra",
@@ -474,13 +745,26 @@
    "level": "Central",
    "department": "Department of Financial Services",
    "summary": "Loans without collateral for small businesses that are not in farming.",
-   "benefits": "Loans in categories Shishu (up to ₹50,000), Kishore (up to ₹5 lakh), Tarun (up to ₹10 lakh) and Tarun Plus (up to ₹20 lakh for those who repaid a Tarun loan), from banks, NBFCs and MFIs.",
+   "benefits": "Loans in categories Shishu (up to ₹50,000), Kishore (up to ₹5 lakh), Tarun (up to ₹10 lakh) and Tarun Plus (up to ₹20 lakh for those who repaid a Tarun loan), from banks, NBFCs and MFIs. Since October 2024 there is also Tarun Plus: up to ₹20 lakh for those who repaid a Tarun loan.",
    "eligibility": "Any Indian citizen with a business plan for a non-farm income-generating activity in manufacturing, trading or services (including allied farm activities like dairy, poultry, bee-keeping).",
    "documents": "Aadhaar; PAN; business plan / quotation; address proof; bank statements.",
    "how_to_apply": "Apply at any bank branch, or online on the JanSamarth portal.",
    "apply_url": "https://www.jansamarth.in/",
    "source_url": "https://www.mudra.org.in/",
-   "tags": "loan business mudra small"
+   "tags": "loan business mudra small",
+   "benefit": "Business loan up to ₹20 lakh, no collateral",
+   "audience": "business youth women",
+   "rules": {
+    "age_min": 18,
+    "occupations": [
+     "self_employed",
+     "unemployed",
+     "homemaker",
+     "worker"
+    ]
+   },
+   "status": "open",
+   "updated_on": "2024-10"
   },
   {
    "slug": "pmegp",
@@ -495,7 +779,14 @@
    "how_to_apply": "Apply online on the PMEGP e-portal; KVIC / KVIB / DIC forwards it to the bank.",
    "apply_url": "https://www.kviconline.gov.in/pmegpeportal/",
    "source_url": "https://www.kviconline.gov.in/pmegpeportal/",
-   "tags": "subsidy enterprise loan business"
+   "tags": "subsidy enterprise loan business",
+   "benefit": "15–35% subsidy to start a small business",
+   "audience": "business youth",
+   "rules": {
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pm-vishwakarma",
@@ -510,7 +801,18 @@
    "how_to_apply": "Register at a Common Service Centre; the application is verified by the Gram Panchayat and the district.",
    "apply_url": "https://pmvishwakarma.gov.in/",
    "source_url": "https://pmvishwakarma.gov.in/",
-   "tags": "artisan craft carpenter tailor loan"
+   "tags": "artisan craft carpenter tailor loan",
+   "benefit": "Training, toolkit and loans for artisans",
+   "audience": "worker business",
+   "rules": {
+    "age_min": 18,
+    "occupations": [
+     "self_employed",
+     "worker"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "stand-up-india",
@@ -525,7 +827,14 @@
    "how_to_apply": "Apply on the Stand-Up Mitra portal or at a bank branch.",
    "apply_url": "https://www.standupmitra.in/",
    "source_url": "https://www.standupmitra.in/",
-   "tags": "loan women sc st business"
+   "tags": "loan women sc st business",
+   "benefit": "₹10 lakh – ₹1 crore loan for SC/ST and women",
+   "audience": "business women sc_st",
+   "rules": {
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "nsap",
@@ -540,7 +849,14 @@
    "how_to_apply": "Apply at the taluk office or through e-Sevai centres in Tamil Nadu; the Village Administrative Officer verifies it. Check status on the NSAP portal.",
    "apply_url": "https://nsap.nic.in/",
    "source_url": "https://nsap.nic.in/",
-   "tags": "pension old age widow disability"
+   "tags": "pension old age widow disability",
+   "benefit": "Monthly pension for elderly, widows and disabled",
+   "audience": "elderly poor disability",
+   "rules": {
+    "bpl": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "apy",
@@ -555,7 +871,15 @@
    "how_to_apply": "Enrol at your bank or post office, or through your bank's net banking; contributions are auto-debited.",
    "apply_url": "https://www.jansuraksha.gov.in/",
    "source_url": "https://www.jansuraksha.gov.in/",
-   "tags": "pension apy"
+   "tags": "pension apy",
+   "benefit": "Guaranteed pension ₹1,000–₹5,000 a month",
+   "audience": "worker youth",
+   "rules": {
+    "age_min": 18,
+    "age_max": 40
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmjjby",
@@ -570,7 +894,15 @@
    "how_to_apply": "Enrol at your bank or post office, through net banking, or on the Jan Suraksha portal.",
    "apply_url": "https://www.jansuraksha.gov.in/",
    "source_url": "https://www.jansuraksha.gov.in/",
-   "tags": "life insurance bima"
+   "tags": "life insurance bima",
+   "benefit": "₹2 lakh life cover for ₹436 a year",
+   "audience": "everyone",
+   "rules": {
+    "age_min": 18,
+    "age_max": 50
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmsby",
@@ -585,7 +917,15 @@
    "how_to_apply": "Enrol at your bank or post office, through net banking, or on the Jan Suraksha portal.",
    "apply_url": "https://www.jansuraksha.gov.in/",
    "source_url": "https://www.jansuraksha.gov.in/",
-   "tags": "accident insurance bima"
+   "tags": "accident insurance bima",
+   "benefit": "₹2 lakh accident cover for ₹20 a year",
+   "audience": "everyone",
+   "rules": {
+    "age_min": 18,
+    "age_max": 70
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "pmjdy",
@@ -600,7 +940,14 @@
    "how_to_apply": "Open the account at any bank branch or bank mitra (business correspondent) in the village.",
    "apply_url": "https://pmjdy.gov.in/",
    "source_url": "https://pmjdy.gov.in/",
-   "tags": "bank account jan dhan"
+   "tags": "bank account jan dhan",
+   "benefit": "Zero-balance bank account with RuPay card",
+   "audience": "everyone poor",
+   "rules": {
+    "age_min": 10
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "nfsa",
@@ -615,7 +962,14 @@
    "how_to_apply": "Apply for a new smart ration card on the Tamil Nadu PDS portal or at an e-Sevai centre.",
    "apply_url": "https://www.tnpds.gov.in/",
    "source_url": "https://nfsa.gov.in/",
-   "tags": "ration rice food card pds"
+   "tags": "ration rice food card pds",
+   "benefit": "Free rice and low-cost ration every month",
+   "audience": "poor everyone",
+   "rules": {
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "udid",
@@ -630,7 +984,12 @@
    "how_to_apply": "Apply on the Swavlamban card portal; the district medical board assesses and issues the card.",
    "apply_url": "https://www.swavlambancard.gov.in/",
    "source_url": "https://www.swavlambancard.gov.in/",
-   "tags": "disability card udid"
+   "tags": "disability card udid",
+   "benefit": "Single disability card for all benefits",
+   "audience": "disability",
+   "rules": {},
+   "status": "open",
+   "updated_on": ""
   },
   {
    "slug": "janaushadhi",
@@ -645,7 +1004,562 @@
    "how_to_apply": "Find the nearest Janaushadhi Kendra on the portal or the Janaushadhi Sugam app.",
    "apply_url": "https://janaushadhi.gov.in/",
    "source_url": "https://janaushadhi.gov.in/",
-   "tags": "medicine generic cheap"
+   "tags": "medicine generic cheap",
+   "benefit": "Generic medicines 50–90% cheaper",
+   "audience": "everyone",
+   "rules": {},
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "pm-vbry",
+   "name": "PM Viksit Bharat Rozgar Yojana (first job incentive)",
+   "category": "Jobs & skills",
+   "level": "Central",
+   "department": "Ministry of Labour & Employment",
+   "summary": "₹15,000 for people who get their first job with EPF, plus an incentive to employers for new jobs.",
+   "benefits": "First-time employees get up to ₹15,000 (one month's EPF wage) in two instalments, after 6 and 12 months of service; part is kept in a savings instrument. Employers get up to ₹3,000 a month for each new employee kept for at least 6 months.",
+   "eligibility": "First-time EPFO members with gross pay up to ₹1 lakh a month, joining between 1 August 2025 and 31 July 2027.",
+   "documents": "Aadhaar; UAN (EPF number) activated with face authentication; bank account linked with Aadhaar.",
+   "how_to_apply": "No separate form: your employer registers you with EPFO. Activate your UAN with face authentication on the UMANG app so the money can be paid.",
+   "apply_url": "https://www.epfindia.gov.in/",
+   "source_url": "https://www.epfindia.gov.in/",
+   "tags": "first job epf uan incentive 15000 employment eli vbry youth",
+   "benefit": "₹15,000 when you get your first EPF job",
+   "audience": "youth worker",
+   "rules": {
+    "age_min": 18,
+    "occupations": [
+     "salaried",
+     "unemployed",
+     "student"
+    ]
+   },
+   "status": "open",
+   "updated_on": "2025-08"
+  },
+  {
+   "slug": "pm-internship",
+   "name": "PM Internship Scheme",
+   "category": "Jobs & skills",
+   "level": "Central",
+   "department": "Ministry of Corporate Affairs",
+   "summary": "12-month internships in top companies with ₹5,000 a month and a one-time ₹6,000.",
+   "benefits": "₹5,000 a month for 12 months and a one-time grant of ₹6,000, plus insurance cover during the internship.",
+   "eligibility": "Indian youth aged 21 to 24 who are not in full-time work or full-time study, with family income under ₹8 lakh a year and no family member in a government job. Class 10 pass or above (ITI, diploma or degree welcome).",
+   "documents": "Aadhaar; educational certificates; bank account linked with Aadhaar.",
+   "how_to_apply": "Register on the PM Internship portal, fill your profile, and apply for up to 5 internships in each round.",
+   "apply_url": "https://pminternship.mca.gov.in/",
+   "source_url": "https://pminternship.mca.gov.in/",
+   "tags": "internship youth stipend 5000 company training job",
+   "benefit": "₹5,000 a month internship for 12 months",
+   "audience": "youth student",
+   "rules": {
+    "age_min": 21,
+    "age_max": 24,
+    "income_max": 800000
+   },
+   "status": "open",
+   "updated_on": "2024-10"
+  },
+  {
+   "slug": "ayushman-vay-vandana",
+   "name": "Ayushman Vay Vandana Card (70 years and above)",
+   "category": "Health",
+   "level": "Central",
+   "department": "National Health Authority",
+   "summary": "Free hospital treatment up to ₹5 lakh a year for every person aged 70 or above, whatever their income.",
+   "benefits": "Cashless treatment up to ₹5 lakh a year per family for members aged 70 and above, at empanelled hospitals. Families already in PM-JAY get this as an extra top-up for their elders.",
+   "eligibility": "All Indian citizens aged 70 years or more, regardless of income.",
+   "documents": "Aadhaar (age is taken from Aadhaar).",
+   "how_to_apply": "Enrol on the Ayushman app or the beneficiary portal with Aadhaar and OTP, or at an empanelled hospital or Common Service Centre.",
+   "apply_url": "https://beneficiary.nha.gov.in/",
+   "source_url": "https://pmjay.gov.in/",
+   "tags": "senior citizen elderly 70 health insurance ayushman card hospital",
+   "benefit": "₹5 lakh free treatment for everyone aged 70+",
+   "audience": "elderly",
+   "rules": {
+    "age_min": 70
+   },
+   "status": "open",
+   "updated_on": "2024-10"
+  },
+  {
+   "slug": "pm-dhan-dhaanya",
+   "name": "PM Dhan-Dhaanya Krishi Yojana",
+   "category": "Agriculture & farmers",
+   "level": "Central",
+   "department": "Ministry of Agriculture & Farmers Welfare",
+   "summary": "Extra support for farmers in 100 low-productivity districts by bringing 36 farm schemes together.",
+   "benefits": "Better irrigation, storage at panchayat and block level, crop diversification, easier credit and training, through 36 existing schemes run together in the chosen districts.",
+   "eligibility": "Farmers in the 100 districts chosen for low crop yields, low cropping intensity and low credit use.",
+   "documents": "Depends on the scheme you use through it: usually Aadhaar, land records and bank account.",
+   "how_to_apply": "No separate application. Ask your Agricultural Officer or Block office whether your district is included and which benefits are open.",
+   "apply_url": "https://agriwelfare.gov.in/",
+   "source_url": "https://www.newsonair.gov.in/tag/pm-modi-to-launch-pm-dhan-dhaanya-yojana",
+   "tags": "farmer agriculture district irrigation storage credit dhan dhanya",
+   "benefit": "Combined farm support in 100 districts",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ]
+   },
+   "status": "automatic",
+   "updated_on": "2025-10"
+  },
+  {
+   "slug": "pmksy-pdmc",
+   "name": "Micro irrigation – drip and sprinkler subsidy (PMKSY Per Drop More Crop)",
+   "category": "Agriculture & farmers",
+   "level": "Central + Tamil Nadu",
+   "department": "Ministry of Agriculture / TN Agriculture & Horticulture Departments",
+   "summary": "Subsidy for drip and sprinkler irrigation; in Tamil Nadu small and marginal farmers can get it free.",
+   "benefits": "Central subsidy of 55% for small and marginal farmers and 45% for others; Tamil Nadu adds its own share so small and marginal farmers can get up to 100% and others up to 75%.",
+   "eligibility": "Farmers with land and a water source; also groups, cooperatives and FPOs.",
+   "documents": "Aadhaar; patta/chitta; adangal; small/marginal farmer certificate; photo; bank account.",
+   "how_to_apply": "Register on the TN micro irrigation portal or through the Assistant Director of Agriculture or Horticulture of your block.",
+   "apply_url": "https://tnhorticulture.tn.gov.in/",
+   "source_url": "https://pmksy.gov.in/",
+   "tags": "drip sprinkler irrigation water subsidy farmer micro irrigation",
+   "benefit": "Drip irrigation free for small farmers",
+   "audience": "farmer",
+   "rules": {
+    "occupations": [
+     "farmer"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "nlm",
+   "name": "National Livestock Mission – entrepreneurship",
+   "category": "Agriculture & farmers",
+   "level": "Central",
+   "department": "Ministry of Fisheries, Animal Husbandry & Dairying",
+   "summary": "50% capital subsidy to start poultry, sheep, goat, pig or fodder units.",
+   "benefits": "50% capital subsidy, up to ₹25 lakh for poultry, ₹50 lakh for sheep and goat, ₹30 lakh for piggery and ₹50 lakh for fodder units, paid through the bank loan.",
+   "eligibility": "Individuals, SHGs, FPOs, cooperatives and companies with training or experience and land for the unit.",
+   "documents": "Project report; Aadhaar; land documents; bank sanction; training certificate.",
+   "how_to_apply": "Apply on the NLM portal; the State Animal Husbandry Department and bank check the project.",
+   "apply_url": "https://nlm.udyamimitra.in/",
+   "source_url": "https://nlm.udyamimitra.in/",
+   "tags": "goat sheep poultry chicken pig fodder livestock subsidy",
+   "benefit": "50% subsidy for goat, poultry and pig units",
+   "audience": "farmer business",
+   "rules": {
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "pmmsy",
+   "name": "PM Matsya Sampada Yojana (fisheries)",
+   "category": "Agriculture & farmers",
+   "level": "Central",
+   "department": "Ministry of Fisheries, Animal Husbandry & Dairying",
+   "summary": "40–60% subsidy for fish farming, boats, nets, cold storage and fish selling units.",
+   "benefits": "Subsidy of 40% of project cost for general beneficiaries and 60% for SC, ST and women, for ponds, cages, boats, cold chains and fish kiosks; also insurance and livelihood support in fishing-ban months.",
+   "eligibility": "Fishers, fish farmers, fish workers and vendors, SHGs and fisheries cooperatives.",
+   "documents": "Aadhaar; project report; land or lease documents; caste certificate for higher subsidy; bank account.",
+   "how_to_apply": "Apply through the District Fisheries Office or the PMMSY portal.",
+   "apply_url": "https://pmmsy.dof.gov.in/",
+   "source_url": "https://pmmsy.dof.gov.in/",
+   "tags": "fish fisher fishermen boat pond aquaculture subsidy",
+   "benefit": "Up to 60% subsidy for fish farming",
+   "audience": "fisher business",
+   "rules": {
+    "occupations": [
+     "fisher",
+     "farmer",
+     "self_employed"
+    ]
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "pm-svanidhi",
+   "name": "PM SVANidhi – loans for street vendors",
+   "category": "Business & self-employment",
+   "level": "Central",
+   "department": "Ministry of Housing & Urban Affairs",
+   "summary": "Collateral-free loans of ₹15,000, ₹25,000 and ₹50,000 for street vendors, with a UPI-linked credit card.",
+   "benefits": "Loans in three steps of ₹15,000, ₹25,000 and ₹50,000 with 7% interest subsidy and cashback for digital payments; after repaying, a UPI-linked RuPay credit card. Extended to March 2030.",
+   "eligibility": "Street vendors with a vending certificate or recommendation letter from the urban local body.",
+   "documents": "Aadhaar; vending certificate or letter of recommendation; bank account.",
+   "how_to_apply": "Apply on the PM SVANidhi portal, or through a bank, CSC or the town panchayat or municipality office.",
+   "apply_url": "https://pmsvanidhi.mohua.gov.in/",
+   "source_url": "https://pmsvanidhi.mohua.gov.in/",
+   "tags": "street vendor hawker loan small business urban",
+   "benefit": "Loans up to ₹50,000 for street vendors",
+   "audience": "business worker",
+   "rules": {
+    "area": "urban",
+    "occupations": [
+     "self_employed",
+     "worker"
+    ]
+   },
+   "status": "open",
+   "updated_on": "2025-08"
+  },
+  {
+   "slug": "nfbs",
+   "name": "National Family Benefit Scheme",
+   "category": "Pensions & social security",
+   "level": "Central + Tamil Nadu",
+   "department": "Ministry of Rural Development / TN Revenue Department",
+   "summary": "One-time ₹20,000 to a poor family when its main earner dies between 18 and 59.",
+   "benefits": "One-time payment of ₹20,000 to the family.",
+   "eligibility": "Below-poverty-line families whose primary breadwinner died aged 18 to 59.",
+   "documents": "Death certificate; age proof of the deceased; ration card; Aadhaar and bank account of the applicant.",
+   "how_to_apply": "Apply through e-Sevai or the Taluk office (Social Security Scheme Tahsildar).",
+   "apply_url": "https://tnesevai.tn.gov.in/",
+   "source_url": "https://nsap.nic.in/",
+   "tags": "death breadwinner family 20000 widow nsap",
+   "benefit": "₹20,000 when a family's earner dies",
+   "audience": "poor",
+   "rules": {
+    "bpl": true
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "adip",
+   "name": "ADIP – free aids and appliances for persons with disabilities",
+   "category": "Persons with disabilities",
+   "level": "Central",
+   "department": "Ministry of Social Justice & Empowerment (ALIMCO)",
+   "summary": "Free or subsidised wheelchairs, hearing aids, artificial limbs and other aids.",
+   "benefits": "Aids and appliances free of cost if income is up to ₹22,500 a month, and at 50% cost if income is ₹22,501 to ₹30,000 a month.",
+   "eligibility": "Persons with 40% or more disability (UDID / disability certificate), with monthly income up to ₹30,000.",
+   "documents": "Disability certificate or UDID card; income certificate; Aadhaar; photo.",
+   "how_to_apply": "Attend an ADIP assessment camp (ask the District Differently Abled Welfare Office) or apply through ALIMCO.",
+   "apply_url": "https://www.alimco.in/",
+   "source_url": "https://disabilityaffairs.gov.in/",
+   "tags": "disabled wheelchair hearing aid artificial limb tricycle aids",
+   "benefit": "Free wheelchairs, hearing aids and limbs",
+   "audience": "disability",
+   "rules": {
+    "income_max": 360000
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "anganwadi",
+   "name": "Anganwadi services (ICDS) – nutrition for children and mothers",
+   "category": "Women & children",
+   "level": "Central + Tamil Nadu",
+   "department": "Ministry of Women & Child Development / TN Social Welfare",
+   "summary": "Free nutritious food, growth checks, vaccination support and pre-school for children under 6, pregnant women and new mothers.",
+   "benefits": "Supplementary nutrition (take-home ration or hot meals), health check-ups, immunisation with the health department, growth monitoring and pre-school education.",
+   "eligibility": "Children aged 0 to 6, pregnant women and breastfeeding mothers.",
+   "documents": "Aadhaar of mother/child (if available); mother-child protection card.",
+   "how_to_apply": "Register at your village Anganwadi centre or through the Poshan Tracker with the Anganwadi worker.",
+   "apply_url": "https://poshantracker.in/",
+   "source_url": "https://wcd.gov.in/",
+   "tags": "anganwadi child nutrition pregnant mother food icds poshan",
+   "benefit": "Free nutrition for young children and mothers",
+   "audience": "children women",
+   "rules": {},
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "post-matric-scst",
+   "name": "Post-matric scholarship for SC/ST students",
+   "category": "Education & scholarships",
+   "level": "Central + Tamil Nadu",
+   "department": "Ministry of Social Justice / Tribal Affairs; TN Adi Dravidar & Tribal Welfare Department",
+   "summary": "Full fees and a maintenance allowance for SC and ST students studying after Class 10.",
+   "benefits": "Compulsory fees paid and a monthly maintenance allowance for Class 11 to PhD, including diploma and professional courses.",
+   "eligibility": "SC or ST students studying after Class 10, with family income up to ₹2.5 lakh a year.",
+   "documents": "Community certificate; income certificate; mark sheets; fee receipt; Aadhaar; bank account.",
+   "how_to_apply": "Apply through your college or school on the Tamil Nadu scholarship portal before the yearly deadline.",
+   "apply_url": "https://scholarships.gov.in/",
+   "source_url": "https://scholarships.gov.in/",
+   "tags": "sc st adi dravidar tribal scholarship fees post matric",
+   "benefit": "Full fees and allowance for SC/ST students",
+   "audience": "student sc_st",
+   "rules": {
+    "occupations": [
+     "student"
+    ],
+    "categories": [
+     "sc",
+     "st"
+    ],
+    "income_max": 250000
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "tamil-pudhalvan",
+   "name": "Tamil Pudhalvan",
+   "category": "Education & scholarships",
+   "level": "Tamil Nadu",
+   "department": "TN School Education / Social Welfare",
+   "summary": "₹1,000 a month for boys from Tamil Nadu government schools who go on to higher studies.",
+   "benefits": "₹1,000 a month into the student's bank account until the course is completed.",
+   "eligibility": "Boys who studied Class 6 to 12 in Tamil Nadu government schools and joined a degree, diploma or ITI course.",
+   "documents": "Aadhaar; school certificates; college admission proof; bank account in the student's name.",
+   "how_to_apply": "Apply through your college's nodal officer on the Tamil Nadu scheme portal.",
+   "apply_url": "https://www.tn.gov.in/",
+   "source_url": "https://www.tn.gov.in/",
+   "tags": "boys student 1000 government school higher education tamil pudhalvan",
+   "benefit": "₹1,000 a month for boys in higher studies",
+   "audience": "student youth",
+   "rules": {
+    "occupations": [
+     "student"
+    ],
+    "gender": "male",
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": "2024-08"
+  },
+  {
+   "slug": "thayumanavar",
+   "name": "CM Thayumanavar scheme – ration at your door",
+   "category": "Food & ration",
+   "level": "Tamil Nadu",
+   "department": "TN Co-operation, Food & Consumer Protection Department",
+   "summary": "Ration items delivered free at home for people aged 70 and above and persons with disabilities.",
+   "benefits": "Rice, sugar and other ration items brought to your home on the second Saturday and Sunday of every month, weighed with electronic scales.",
+   "eligibility": "Family ration card holders aged 70 or above, and persons with disabilities.",
+   "documents": "Family ration card; Aadhaar (shown at delivery).",
+   "how_to_apply": "No application: eligible card holders are covered automatically. Ask your ration shop if delivery has not started.",
+   "apply_url": "https://www.tnpds.gov.in/",
+   "source_url": "https://www.govtschemesindia.com/tamil-nadu-chief-minister-thayumanavar-scheme/",
+   "tags": "ration doorstep delivery elderly 70 disabled pds",
+   "benefit": "Ration delivered home for people 70+ and disabled",
+   "audience": "elderly disability",
+   "rules": {
+    "tn_only": true
+   },
+   "status": "automatic",
+   "updated_on": "2025-08"
+  },
+  {
+   "slug": "anbukkarangal",
+   "name": "Anbukkarangal – support for children who lost parents",
+   "category": "Women & children",
+   "level": "Tamil Nadu",
+   "department": "TN Social Welfare & Women Empowerment Department",
+   "summary": "₹2,000 a month for children in Tamil Nadu who lost their parents, until they turn 18.",
+   "benefits": "₹2,000 a month until age 18, with help to continue into higher education.",
+   "eligibility": "Children who have lost both parents, or one parent where the family cannot support them.",
+   "documents": "Death certificate(s) of parent(s); child's birth certificate and Aadhaar; guardian's details; bank account.",
+   "how_to_apply": "Contact the District Child Protection Unit or the District Social Welfare Office.",
+   "apply_url": "https://www.tn.gov.in/",
+   "source_url": "https://thefederal.com/category/states/south/tamil-nadu/mk-stalin-anbukkarangal-orphaned-children-206937",
+   "tags": "orphan child parents died 2000 monthly support",
+   "benefit": "₹2,000 a month for children who lost parents",
+   "audience": "children poor",
+   "rules": {
+    "age_max": 17,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": "2025-09"
+  },
+  {
+   "slug": "magalir-vettri-payanam",
+   "name": "Magalir Vettri Payanam – free bus travel for women",
+   "category": "Women & children",
+   "level": "Tamil Nadu",
+   "department": "TN Transport Department",
+   "summary": "Free travel for women and transgender persons on Tamil Nadu government buses (earlier Vidiyal Payanam).",
+   "benefits": "Zero fare on covered government town and mofussil buses; since October 2026 also many Express, LSS and deluxe city buses. Persons with disabilities and their escorts also travel free.",
+   "eligibility": "Women and transgender persons; persons with disabilities above 40% and one escort.",
+   "documents": "None for women; disability ID for persons with disabilities.",
+   "how_to_apply": "No application: just board a covered government bus and take the free ticket.",
+   "apply_url": "https://www.tnstc.in/",
+   "source_url": "https://www.herworkcircle.com/schemes/tamil-nadu",
+   "tags": "free bus women travel vidiyal payanam transport",
+   "benefit": "Free bus travel for women",
+   "audience": "women disability",
+   "rules": {
+    "gender": "female",
+    "tn_only": true
+   },
+   "status": "automatic",
+   "updated_on": "2026-10"
+  },
+  {
+   "slug": "breakfast-scheme",
+   "name": "School breakfast scheme (Perunthalaivar Kamarajar Breakfast Scheme)",
+   "category": "Women & children",
+   "level": "Tamil Nadu",
+   "department": "TN School Education / Social Welfare",
+   "summary": "Free hot breakfast every school day for children in Classes 1 to 5 of government schools.",
+   "benefits": "A free cooked breakfast on all school days, in addition to the noon meal.",
+   "eligibility": "Children in Classes 1 to 5 of government and government-aided schools in Tamil Nadu.",
+   "documents": "None.",
+   "how_to_apply": "No application: provided at school.",
+   "apply_url": "https://www.tnschools.gov.in/",
+   "source_url": "https://www.tn.gov.in/",
+   "tags": "breakfast school children food meal",
+   "benefit": "Free breakfast for school children",
+   "audience": "children student",
+   "rules": {
+    "age_max": 12,
+    "tn_only": true
+   },
+   "status": "automatic",
+   "updated_on": ""
+  },
+  {
+   "slug": "makkalai-thedi-maruthuvam",
+   "name": "Makkalai Thedi Maruthuvam – health care at home",
+   "category": "Health",
+   "level": "Tamil Nadu",
+   "department": "TN Health & Family Welfare Department",
+   "summary": "Health workers visit homes to check and give medicines for diabetes, blood pressure and other long-term illnesses.",
+   "benefits": "Free screening and medicines at home for diabetes and high blood pressure, plus palliative care, physiotherapy and dialysis support for those who need it.",
+   "eligibility": "Everyone in Tamil Nadu, especially people aged 45+ and bedridden patients.",
+   "documents": "None needed; Aadhaar helps.",
+   "how_to_apply": "Ask your Village Health Nurse or Primary Health Centre to include you in home visits.",
+   "apply_url": "https://tnhealth.tn.gov.in/",
+   "source_url": "https://tnhealth.tn.gov.in/",
+   "tags": "home health diabetes sugar bp blood pressure medicine phc",
+   "benefit": "Free BP and sugar medicines at home",
+   "audience": "elderly everyone",
+   "rules": {
+    "tn_only": true
+   },
+   "status": "automatic",
+   "updated_on": ""
+  },
+  {
+   "slug": "nammai-kaakkum-48",
+   "name": "Innuyir Kappom – Nammai Kaakkum 48 (road accident care)",
+   "category": "Health",
+   "level": "Tamil Nadu",
+   "department": "TN Health & Family Welfare Department",
+   "summary": "Free emergency treatment for anyone hurt in a road accident in Tamil Nadu, for the first 48 hours.",
+   "benefits": "Free treatment in the first 48 hours at listed government and private hospitals, whoever the victim is and wherever they are from.",
+   "eligibility": "Any road accident victim in Tamil Nadu.",
+   "documents": "None needed to get treatment.",
+   "how_to_apply": "No application: take the injured person to the nearest listed hospital or call 108.",
+   "apply_url": "https://tnhealth.tn.gov.in/",
+   "source_url": "https://tnhealth.tn.gov.in/",
+   "tags": "accident road emergency 108 hospital 48 hours",
+   "benefit": "Free treatment after a road accident",
+   "audience": "everyone",
+   "rules": {},
+   "status": "automatic",
+   "updated_on": ""
+  },
+  {
+   "slug": "uyegp",
+   "name": "UYEGP – loans for unemployed youth",
+   "category": "Business & self-employment",
+   "level": "Tamil Nadu",
+   "department": "TN MSME Department (District Industries Centre)",
+   "summary": "Bank loan up to ₹15 lakh with 25% government subsidy for unemployed youth to start a business.",
+   "benefits": "Project loans up to ₹15 lakh for manufacturing or service, ₹5 lakh for business; 25% subsidy up to ₹3.75 lakh.",
+   "eligibility": "Tamil Nadu residents aged 18 to 45 (55 for women, SC/ST, BC, minorities, ex-servicemen, transgender and disabled), passed Class 8, family income up to ₹5 lakh.",
+   "documents": "Aadhaar; education certificate; community certificate; income certificate; project report; ration card.",
+   "how_to_apply": "Apply online on the TN MSME portal; the District Industries Centre interviews you and sends it to the bank.",
+   "apply_url": "https://www.msmeonline.tn.gov.in/uyegp/",
+   "source_url": "https://www.msmeonline.tn.gov.in/",
+   "tags": "loan business subsidy youth unemployed dic self employment",
+   "benefit": "₹15 lakh loan with 25% subsidy",
+   "audience": "youth business",
+   "rules": {
+    "age_min": 18,
+    "age_max": 55,
+    "income_max": 500000,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "needs",
+   "name": "NEEDS – first-generation entrepreneurs",
+   "category": "Business & self-employment",
+   "level": "Tamil Nadu",
+   "department": "TN MSME Department",
+   "summary": "Loans from ₹10 lakh to ₹5 crore with 25% subsidy and interest support for educated first-generation entrepreneurs.",
+   "benefits": "25% capital subsidy up to ₹75 lakh and 3% interest subvention, with entrepreneurship training.",
+   "eligibility": "First-generation entrepreneurs aged 21 to 45 (55 for special categories) with a degree, diploma or ITI.",
+   "documents": "Aadhaar; education certificate; project report; community certificate where relevant.",
+   "how_to_apply": "Apply online on the TN MSME portal; selection through the District Industries Centre.",
+   "apply_url": "https://www.msmeonline.tn.gov.in/needs/",
+   "source_url": "https://www.msmeonline.tn.gov.in/",
+   "tags": "entrepreneur startup loan subsidy manufacturing dic",
+   "benefit": "25% subsidy up to ₹75 lakh for new entrepreneurs",
+   "audience": "youth business",
+   "rules": {
+    "age_min": 21,
+    "age_max": 55,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "aabcs",
+   "name": "Annal Ambedkar Business Champions Scheme (AABCS)",
+   "category": "Business & self-employment",
+   "level": "Tamil Nadu",
+   "department": "TN MSME Department",
+   "summary": "35% capital subsidy up to ₹1.5 crore and interest support for businesses owned by SC/ST entrepreneurs.",
+   "benefits": "35% capital subsidy up to ₹1.5 crore and 6% interest subvention on the term loan.",
+   "eligibility": "Enterprises fully owned by SC or ST entrepreneurs in Tamil Nadu.",
+   "documents": "Community certificate; Aadhaar; project report; bank sanction.",
+   "how_to_apply": "Apply on the TN MSME portal or at the District Industries Centre.",
+   "apply_url": "https://www.msmeonline.tn.gov.in/",
+   "source_url": "https://www.msmeonline.tn.gov.in/",
+   "tags": "sc st adi dravidar business subsidy loan entrepreneur",
+   "benefit": "35% subsidy for SC/ST-owned businesses",
+   "audience": "business sc_st",
+   "rules": {
+    "categories": [
+     "sc",
+     "st"
+    ],
+    "age_min": 18,
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "tn-unemployment-assistance",
+   "name": "Unemployment assistance (Tamil Nadu)",
+   "category": "Jobs & skills",
+   "level": "Tamil Nadu",
+   "department": "TN Employment & Training Department",
+   "summary": "Monthly allowance for educated youth who have waited five years on the employment register.",
+   "benefits": "₹200 to ₹600 a month for 3 years depending on qualification; ₹600 to ₹1,000 a month for 10 years for persons with disabilities.",
+   "eligibility": "Registered at the employment exchange for 5 years (1 year for persons with disabilities) and still unemployed; family income up to ₹72,000 a year.",
+   "documents": "Employment registration card; education certificates; income certificate; bank account.",
+   "how_to_apply": "Apply at the District Employment Office or online on the TN employment portal.",
+   "apply_url": "https://tnvelaivaaippu.gov.in/",
+   "source_url": "https://tnvelaivaaippu.gov.in/",
+   "tags": "unemployed allowance youth employment exchange registration",
+   "benefit": "₹200–₹1,000 a month for registered job seekers",
+   "audience": "youth disability",
+   "rules": {
+    "income_max": 72000,
+    "occupations": [
+     "unemployed"
+    ],
+    "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
   }
- ]
+ ],
+ "version": 2
 }
