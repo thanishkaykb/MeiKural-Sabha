@@ -26,7 +26,7 @@ FACE_PATH = Path(os.environ.get("SP_FACE_MODEL", Path(__file__).resolve().parent
 FACE_CONF = float(os.environ.get("SP_FACE_CONF", "0.6"))
 SURE_FACE = 0.75
 _face = None
-MODEL_NAME = "YOLO11s person + YuNet face detection (tiled)"
+MODEL_NAME = "YOLO11s person (photo + mirror view) + YuNet face detection (tiled)"
 
 
 def available() -> bool:
@@ -75,11 +75,11 @@ def _letterbox(img: Image.Image):
     return x, r, px, py
 
 
-def _infer(img: Image.Image, ox=0, oy=0):
+def _infer(img: Image.Image, ox=0, oy=0, conf=None):
     x, r, px, py = _letterbox(img)
     out = session().run(None, {session().get_inputs()[0].name: x})[0][0]  # (84, 8400)
     scores = out[4]  # person class
-    keep = scores >= CONF
+    keep = scores >= (CONF if conf is None else conf)
     if not keep.any():
         return np.zeros((0, 5), np.float32)
     cx, cy, bw, bh = out[0][keep], out[1][keep], out[2][keep], out[3][keep]
@@ -131,11 +131,65 @@ def _tiles(w, h):
     return out
 
 
+CONF_PAIR = float(os.environ.get("SP_DET_CONF_PAIR", "0.22"))  # a person seen in both the photo and its mirror image
+
+
 def _persons(img: Image.Image):
+    """Test-time augmentation: people are looked for in the photo and in its mirror image. Someone found in both views is
+    accepted at a lower confidence (two independent looks agree), someone found in only one view needs the normal
+    confidence. This finds more of the half-hidden people in a crowd without counting anyone twice."""
     w, h = img.size
-    dets = [_infer(img)]
+    a = _persons_once(img, CONF_PAIR)
+    b = _persons_once(img.transpose(Image.FLIP_LEFT_RIGHT), CONF_PAIR)
+    if len(b):
+        b[:, [0, 2]] = w - b[:, [2, 0]]
+    if not len(a) or not len(b):
+        both = a if len(a) else b
+        return both[both[:, 4] >= CONF] if len(both) else both
+    iou = _iou_matrix(a, b)
+    used_b, out = set(), []
+    for i in np.argsort(-a[:, 4]):
+        j = int(np.argmax(iou[i])) if iou.shape[1] else -1
+        if j >= 0 and iou[i, j] >= 0.5 and j not in used_b:
+            used_b.add(j)
+            box = (a[i, :4] + b[j, :4]) / 2
+            out.append(np.r_[box, max(a[i, 4], b[j, 4])])
+        elif a[i, 4] >= CONF:
+            out.append(a[i])
+    for j in range(len(b)):
+        if j not in used_b and b[j, 4] >= CONF:
+            out.append(b[j])
+    return _nms(np.array(out, np.float32)) if out else np.zeros((0, 5), np.float32)
+
+
+def _iou_matrix(a, b):
+    xx1 = np.maximum(a[:, None, 0], b[None, :, 0]); yy1 = np.maximum(a[:, None, 1], b[None, :, 1])
+    xx2 = np.minimum(a[:, None, 2], b[None, :, 2]); yy2 = np.minimum(a[:, None, 3], b[None, :, 3])
+    inter = (xx2 - xx1).clip(0) * (yy2 - yy1).clip(0)
+    aa = ((a[:, 2] - a[:, 0]) * (a[:, 3] - a[:, 1]))[:, None]; bb = ((b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1]))[None, :]
+    return inter / (aa + bb - inter + 1e-6)
+
+
+UPSCALE_TO = int(os.environ.get("SP_DET_UPSCALE", "1600"))
+
+
+def _persons_once(img: Image.Image, conf):
+    """Small photos are enlarged first, so that the tiles below see the people at the back at a size the model knows."""
+    w, h = img.size
+    if max(w, h) < UPSCALE_TO * 0.8:
+        k = UPSCALE_TO / max(w, h)
+        d = _persons_tiled(img.resize((round(w * k), round(h * k)), Image.BICUBIC), conf)
+        if len(d):
+            d[:, :4] /= k
+        return d
+    return _persons_tiled(img, conf)
+
+
+def _persons_tiled(img: Image.Image, conf):
+    w, h = img.size
+    dets = [_infer(img, conf=conf)]
     for (x0, y0, x1, y1) in _tiles(w, h):
-        d = _infer(img.crop((x0, y0, x1, y1)), x0, y0)
+        d = _infer(img.crop((x0, y0, x1, y1)), x0, y0, conf)
         if len(d):
             # drop partial people cut by an inner tile edge; the neighbouring tile or full frame sees them whole
             m = np.ones(len(d), bool)

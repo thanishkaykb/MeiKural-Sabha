@@ -743,7 +743,8 @@ class AnnouncementIn(BaseModel):
     title: str = Field(min_length=3, max_length=160)
     body: str = Field(default="", max_length=1500)
     meeting_id: Optional[int] = None
-    email: bool = False
+    email: bool = True
+    event_at: Optional[float] = Field(default=None, ge=1.5e9, le=4e9)  # when the event happens (optional)
 
 
 class ShgIn(BaseModel):
@@ -765,11 +766,17 @@ class OfficialIn(BaseModel):
     designation: str = Field(min_length=2, max_length=80)
     role: Literal["official", "admin"] = "official"
     password: str
+    email: str = Field(default="", max_length=254)
 
     @field_validator("mobile")
     @classmethod
     def v_mobile(cls, v):
         return _mobile(v)
+
+    @field_validator("email")
+    @classmethod
+    def v_email(cls, v):
+        return _email(v) if (v or "").strip() else ""
 
 
 class UserPatch(BaseModel):
@@ -777,6 +784,20 @@ class UserPatch(BaseModel):
     active: Optional[bool] = None
     gp_id: Optional[int] = None
     designation: Optional[str] = Field(default=None, max_length=80)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    mobile: Optional[str] = None
+    email: Optional[str] = Field(default=None, max_length=254)
+    ward: Optional[str] = Field(default=None, max_length=20)
+
+    @field_validator("mobile")
+    @classmethod
+    def v_mobile(cls, v):
+        return _mobile(v) if v is not None else v
+
+    @field_validator("email")
+    @classmethod
+    def v_email(cls, v):
+        return None if v is None else (_email(v) if v.strip() else "")
 
 
 # ---------------------------------------------------------------- auth
@@ -1413,7 +1434,8 @@ def meeting_stats(con, m) -> dict:
                       "SUM(CASE WHEN verify_status IN ('unreachable','wrong_number') THEN 1 ELSE 0 END) un "
                       "FROM checkins WHERE meeting_id=?", (m["id"],)).fetchone()
     n, w = int(agg["n"] or 0), int(agg["w"] or 0)
-    photos = con.execute("SELECT id, person_count, flags, lat, lng, distance_m, uploaded_at, model FROM photos WHERE meeting_id=? ORDER BY id", (m["id"],)).fetchall()
+    photos = con.execute("SELECT id, person_count, auto_count, manual_count, manual_note, flags, lat, lng, distance_m, taken_at, uploaded_at, model, "
+                         "loc_source FROM photos WHERE meeting_id=? ORDER BY id", (m["id"],)).fetchall()
     est = max((p["person_count"] for p in photos), default=None)
     now = time.time()
     status = "upcoming" if now < m["starts_at"] else ("live" if now <= m["ends_at"] else "completed")
@@ -1432,6 +1454,13 @@ def meeting_stats(con, m) -> dict:
             "has_mom": bool(m["mom_text"] or m["mom_name"]), "mom_name": m["mom_name"], "_photos": photos}
 
 
+def _photo_view(p) -> dict:
+    return {"id": p["id"], "person_count": p["person_count"], "auto_count": p["auto_count"] if p["auto_count"] is not None else p["person_count"],
+            "manual_count": p["manual_count"], "manual_note": p["manual_note"] or "", "model": p["model"], "lat": p["lat"], "lng": p["lng"],
+            "distance_m": p["distance_m"], "taken_at": p["taken_at"], "uploaded_at": p["uploaded_at"], "loc_source": p["loc_source"] or "",
+            "flags": [f for f in (p["flags"] or "").split("|") if f]}
+
+
 def integrity(con, m) -> dict:
     s = meeting_stats(con, m)
     photos = s.pop("_photos")
@@ -1441,7 +1470,10 @@ def integrity(con, m) -> dict:
     if s["photo_estimate"] is None:
         score -= 25; R.append(("bad", "No meeting photos uploaded, so attendance cannot be cross-checked (−25)."))
     else:
-        R.append(("ok", f"Automatic headcount from photos: {s['photo_estimate']} people (highest across {s['photo_count']} photo(s))."))
+        R.append(("ok", f"Headcount from photos: {s['photo_estimate']} people (highest across {s['photo_count']} photo(s))."))
+        for p in photos:
+            if p["manual_count"] is not None and p["auto_count"] is not None and p["manual_count"] != p["auto_count"]:
+                R.append(("warn", f"Photo #{p['id']}: automatic count {p['auto_count']} was checked by an official and set to {p['manual_count']} ({p['manual_note']})."))
         hi, lo = max(s["photo_estimate"], s["checkins"]), min(s["photo_estimate"], s["checkins"])
         gap = (hi - lo) / hi if hi else 0
         if gap > 0.25:
@@ -1476,8 +1508,6 @@ def integrity(con, m) -> dict:
             score -= 20; R.append(("bad", f"Verification calls: {s['not_attended']} of {called} people said they did not attend (−20)."))
         else:
             R.append(("ok", f"Verification calls: {s['verified']} of {called} confirmed attendance."))
-    elif s["status"] == "completed" and s["checkins"]:
-        R.append(("warn", "No verification calls recorded yet."))
     f = {"dup": 0, "time": 0, "far": 0, "q": 0}
     for p in photos:
         fl = p["flags"]
@@ -1507,8 +1537,13 @@ def list_meetings(user=Depends(current_user), con=Depends(get_db)):
     gp = my_gp(user)
     out = []
     for m in con.execute("SELECT * FROM meetings WHERE gp_id=? ORDER BY starts_at DESC", (gp,)).fetchall():
-        s = meeting_stats(con, m); s.pop("_photos")
+        s = meeting_stats(con, m); photos = s.pop("_photos")
         s["integrity"] = integrity(con, m)["score"]
+        if s["status"] != "upcoming":  # past meetings show their photos and minutes right on the Gram Sabha page
+            s["photos"] = [_photo_view(p) for p in photos]
+            mt = (m["mom_text"] or "").strip()
+            s["mom_excerpt"] = mt[:600] + ("…" if len(mt) > 600 else "")
+            s["mom_long"] = len(mt) > 600
         out.append(s)
     return {"meetings": out, "agenda_subjects": AGENDA_SUBJECTS}
 
@@ -1540,8 +1575,7 @@ def meeting_detail(mid: int, user=Depends(current_user), con=Depends(get_db)):
     photos = s.pop("_photos")
     s["integrity"] = integrity(con, m)
     s["mom_text"] = m["mom_text"]
-    s["photos"] = [{"id": p["id"], "person_count": p["person_count"], "model": p["model"], "lat": p["lat"], "lng": p["lng"],
-                    "distance_m": p["distance_m"], "flags": [f for f in p["flags"].split("|") if f]} for p in photos]
+    s["photos"] = [_photo_view(p) for p in photos]
     prev = con.execute("SELECT id, title, starts_at FROM meetings WHERE gp_id=? AND kind=? AND starts_at<? ORDER BY starts_at DESC LIMIT 1",
                        (m["gp_id"], m["kind"], m["starts_at"])).fetchone()
     s["previous"] = dict(prev) if prev else None
@@ -1612,6 +1646,7 @@ def get_mom(mid: int, user=Depends(current_user), con=Depends(get_db)):
 
 @app.post("/api/meetings/{mid}/photos", status_code=201)
 async def upload_photo(mid: int, request: Request, file: UploadFile = File(...), taken_hint: Optional[float] = Form(None),
+                       lat: Optional[float] = Form(None), lng: Optional[float] = Form(None), accuracy: Optional[float] = Form(None),
                        user=Depends(official), con=Depends(get_db)):
     m = own_meeting(con, user, mid)
     if time.time() < m["starts_at"] - 1800:
@@ -1623,19 +1658,53 @@ async def upload_photo(mid: int, request: Request, file: UploadFile = File(...),
     data = await file.read(imaging.MAX_BYTES + 1)
     existing = [(r["id"], r["sha256"], r["dhash"]) for r in con.execute(
         "SELECT p.id, p.sha256, p.dhash FROM photos p JOIN meetings m ON m.id=p.meeting_id WHERE m.gp_id=?", (m["gp_id"],))]
+    g = con.execute("SELECT name, block, district FROM gps WHERE id=?", (m["gp_id"],)).fetchone()
+    label = f"{g['name']}, {g['block']}, {g['district']}" if g else ""
     try:
-        jpeg, rep = imaging.analyse(data, m["starts_at"], m["ends_at"], existing, taken_hint, (m["venue_lat"], m["venue_lng"]))
+        jpeg, rep = imaging.analyse(data, m["starts_at"], m["ends_at"], existing, taken_hint, (m["venue_lat"], m["venue_lng"]),
+                                    (lat, lng, accuracy), label)
     except imaging.PhotoError as e:
         raise HTTPException(422, str(e))
+    now = time.time()
     pid = con.execute(
-        "INSERT INTO photos(meeting_id,sha256,dhash,width,height,brightness,sharpness,taken_at,lat,lng,distance_m,person_count,model,boxes,flags,data,uploaded_by,uploaded_at)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO photos(meeting_id,sha256,dhash,width,height,brightness,sharpness,taken_at,lat,lng,distance_m,person_count,model,boxes,flags,data,uploaded_by,uploaded_at,"
+        "loc_source,loc_accuracy,auto_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (mid, rep["sha256"], rep["dhash"], rep["width"], rep["height"], rep["brightness"], rep["sharpness"], rep["taken_at"],
          rep["lat"], rep["lng"], rep["distance_m"], rep["count"], rep["model"], json.dumps(rep["boxes"]), "|".join(rep["flags"]),
-         jpeg, user["id"], time.time())).lastrowid
-    audit(con, request, user, "photo_uploaded", f"meeting #{mid} photo #{pid}: {rep['count']} people (automatic)")
-    return {"id": pid, "person_count": rep["count"], "boxes": rep["boxes"], "width": rep["width"], "height": rep["height"],
-            "flags": rep["flags"], "model": rep["model"], "lat": rep["lat"], "lng": rep["lng"], "distance_m": rep["distance_m"]}
+         jpeg, user["id"], now, rep["loc_source"], rep["loc_accuracy"], rep["count"])).lastrowid
+    audit(con, request, user, "photo_uploaded", f"meeting #{mid} photo #{pid}: {rep['count']} people (automatic)", m["gp_id"])
+    return {"id": pid, "person_count": rep["count"], "auto_count": rep["count"], "boxes": rep["boxes"], "width": rep["width"], "height": rep["height"],
+            "flags": rep["flags"], "model": rep["model"], "lat": rep["lat"], "lng": rep["lng"], "distance_m": rep["distance_m"],
+            "taken_at": rep["taken_at"], "uploaded_at": now, "loc_source": rep["loc_source"], "place": label}
+
+
+class PhotoCountIn(BaseModel):
+    count: int = Field(ge=0, le=100000)
+    note: str = Field(min_length=3, max_length=300)
+
+
+@app.patch("/api/photos/{pid}/count")
+def correct_photo_count(pid: int, body: PhotoCountIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    """An official checks the automatic count against the photo and records the right number, with a reason.
+    The automatic number is kept, and both are shown."""
+    p = con.execute("SELECT p.id, p.meeting_id, p.person_count, p.auto_count, m.gp_id FROM photos p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=?", (pid,)).fetchone()
+    if not p or (user["role"] != "admin" and p["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Photo not found.")
+    auto = p["auto_count"] if p["auto_count"] is not None else p["person_count"]
+    con.execute("UPDATE photos SET auto_count=?, manual_count=?, manual_note=?, manual_by=?, manual_at=?, person_count=? WHERE id=?",
+                (auto, body.count, _clean(body.note), user["id"], time.time(), body.count, pid))
+    audit(con, request, user, "photo_count_checked", f"photo #{pid}: automatic {auto} -> checked {body.count} ({body.note.strip()})", p["gp_id"])
+    return {"ok": True, "person_count": body.count, "auto_count": auto}
+
+
+@app.delete("/api/photos/{pid}")
+def delete_photo(pid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    p = con.execute("SELECT p.id, p.meeting_id, m.gp_id FROM photos p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=?", (pid,)).fetchone()
+    if not p or (user["role"] != "admin" and p["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Photo not found.")
+    con.execute("DELETE FROM photos WHERE id=?", (pid,))
+    audit(con, request, user, "photo_removed", f"meeting #{p['meeting_id']} photo #{pid}", p["gp_id"])
+    return {"ok": True}
 
 
 class MeetingRecordIn(BaseModel):
@@ -1657,11 +1726,16 @@ def meeting_record(mid: int, body: MeetingRecordIn, request: Request, user=Depen
 
 
 @app.get("/api/photos/{pid}")
-def get_photo(pid: int, user=Depends(current_user), con=Depends(get_db)):  # proof photos: officials and citizens of the panchayat
+def get_photo(pid: int, thumb: int = 0, user=Depends(current_user), con=Depends(get_db)):  # proof photos: officials and citizens of the panchayat
     p = con.execute("SELECT p.data, m.gp_id FROM photos p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=?", (pid,)).fetchone()
     if not p or (user["role"] != "admin" and p["gp_id"] != user["gp_id"]):
         raise HTTPException(404, "Photo not found.")
-    return RawResponse(bytes(p["data"]), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+    data = bytes(p["data"])
+    if thumb:  # small copy for the past-meetings gallery
+        from PIL import Image as _Im
+        im = _Im.open(io.BytesIO(data)); im.thumbnail((480, 480)); buf = io.BytesIO(); im.convert("RGB").save(buf, "JPEG", quality=78)
+        data = buf.getvalue()
+    return RawResponse(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=600"})
 
 
 # ---------------------------------------------------------------- attendance check-in (public)
@@ -2713,40 +2787,73 @@ def delete_women_scheme(sid: int, request: Request, user=Depends(official), con=
 
 
 # ---------------------------------------------------------------- notices to villagers
-ANNOUNCE_EMAIL_CAP = 300
+ANNOUNCE_EMAIL_CAP = 2000
+
+
+def _fmt_ist(ts) -> str:
+    return datetime.fromtimestamp(ts, IST).strftime("%d %b %Y, %I:%M %p IST")
 
 
 @app.get("/api/announcements")
 def list_announcements(user=Depends(current_user), con=Depends(get_db)):
     gp = my_gp(user)
-    rows = con.execute("SELECT a.id, a.title, a.body, a.meeting_id, a.emailed, a.created_at, u.name by_name, u.designation by_designation "
+    rows = con.execute("SELECT a.id, a.title, a.body, a.meeting_id, a.emailed, a.event_at, a.created_at, u.name by_name, u.designation by_designation "
                        "FROM announcements a LEFT JOIN users u ON u.id=a.created_by WHERE a.gp_id=? ORDER BY a.created_at DESC LIMIT 50", (gp,)).fetchall()
-    return {"announcements": [dict(r) for r in rows]}
+    return {"announcements": [dict(r) for r in rows], "email_available": mailer.configured(),
+            "email_recipients": _notice_recipients(con, gp, count=True)}
+
+
+def _notice_recipients(con, gp, count=False):
+    """Everyone registered in the panchayat with an email address: villagers and its officials."""
+    q = "FROM users WHERE gp_id=? AND deleted_at IS NULL AND active=1 AND email IS NOT NULL AND email<>''"
+    if count:
+        return con.execute("SELECT COUNT(*) " + q, (gp,)).fetchone()[0]
+    return con.execute("SELECT name, email " + q + " ORDER BY id LIMIT ?", (gp, ANNOUNCE_EMAIL_CAP)).fetchall()
+
+
+@app.get("/api/notices/active")
+def active_notices(user=Depends(current_user), con=Depends(get_db)):
+    """Notices to show as a banner when someone opens the site: those of their panchayat sent in the last 30 days,
+    and any whose event has not happened yet."""
+    if not user["gp_id"]:
+        return {"notices": []}
+    now = time.time()
+    rows = con.execute("SELECT a.id, a.title, a.body, a.meeting_id, a.event_at, a.created_at, u.name by_name, u.designation by_designation "
+                       "FROM announcements a LEFT JOIN users u ON u.id=a.created_by WHERE a.gp_id=? AND (a.created_at>=? OR a.event_at>=?) "
+                       "ORDER BY COALESCE(a.event_at, a.created_at) LIMIT 10", (user["gp_id"], now - 30 * 86400, now)).fetchall()
+    return {"notices": [dict(r) for r in rows if not (r["event_at"] and r["event_at"] < now - 86400)]}
 
 
 @app.post("/api/announcements", status_code=201)
 def add_announcement(body: AnnouncementIn, request: Request, user=Depends(official), con=Depends(get_db)):
     gp = my_gp(user)
+    event_at = body.event_at
     if body.meeting_id is not None:
-        m = con.execute("SELECT gp_id FROM meetings WHERE id=?", (body.meeting_id,)).fetchone()
+        m = con.execute("SELECT gp_id, starts_at FROM meetings WHERE id=?", (body.meeting_id,)).fetchone()
         if not m or m["gp_id"] != gp:
             raise HTTPException(404, "Meeting not found.")
-    emailed = 0
-    if body.email and mailer.configured():
-        g = con.execute("SELECT name FROM gps WHERE id=?", (gp,)).fetchone()
-        rcpts = con.execute("SELECT name, email FROM users WHERE gp_id=? AND role='citizen' AND deleted_at IS NULL AND active=1 "
-                            "AND email IS NOT NULL AND email_verified_at IS NOT NULL LIMIT ?", (gp, ANNOUNCE_EMAIL_CAP)).fetchall()
-        for r in rcpts:
-            try:
-                mailer.send(r["email"], f"{g['name'] if g else 'Panchayat'}: {_clean(body.title)}",
-                            f"Hello {r['name']},\n\n{body.body.strip()}\n\nOpen MeiKural Sabha to see more.\n\n– {user['designation'] or 'Panchayat office'}")
-                emailed += 1
-            except Exception as e:
-                print(f"announce mail failed: {type(e).__name__}", flush=True)
-    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
-                      (gp, _clean(body.title), body.body.strip(), body.meeting_id, emailed, user["id"], time.time())).lastrowid
-    audit(con, request, user, "announcement_sent", f"{body.title} (emailed {emailed})", gp)
-    return {"id": aid, "emailed": emailed, "email_available": mailer.configured()}
+        event_at = event_at or m["starts_at"]
+    title, text = _clean(body.title), body.body.strip()
+    emailed = failed = 0
+    rcpts = _notice_recipients(con, gp) if body.email else []
+    if rcpts and mailer.configured():
+        g = con.execute("SELECT name, block FROM gps WHERE id=?", (gp,)).fetchone()
+        place = f"{g['name']} Village Panchayat" if g else "Your Village Panchayat"
+        when = f"When: {_fmt_ist(event_at)}\n\n" if event_at else ""
+        sign = (user["name"] + (f", {user['designation']}" if user["designation"] else "")) if user["role"] != "admin" else "Administrator, MeiKural Sabha"
+        link = public_url(request)
+        msgs = [{"to": r["email"], "subject": f"{place}: {title}",
+                 "text": f"Vanakkam {r['name']},\n\n{title}\n\n{when}{text}\n\nSee all notices: {link}/#home\n\n– {sign}\n{place}\n\n"
+                         f"You get this because you registered with this email on MeiKural Sabha for {place}."} for r in rcpts]
+        try:
+            emailed, failed = mailer.send_many(msgs)
+        except Exception as e:
+            print(f"announce mail failed: {type(e).__name__}", flush=True)
+            failed = len(msgs)
+    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,created_by,created_at,event_at) VALUES(?,?,?,?,?,?,?,?)",
+                      (gp, title, text, body.meeting_id, emailed, user["id"], time.time(), event_at)).lastrowid
+    audit(con, request, user, "announcement_sent", f"{body.title} (emailed {emailed}, failed {failed})", gp)
+    return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured()}
 
 
 @app.delete("/api/announcements/{aid}")
@@ -2774,6 +2881,293 @@ def delete_shg(sid: int, request: Request, user=Depends(official), con=Depends(g
         raise HTTPException(404, "Not found.")
     con.execute("DELETE FROM shgs WHERE id=?", (sid,))
     audit(con, request, user, "shg_removed", s["name"])
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- government schemes (every login)
+SCHEME_CATEGORIES = ["Agriculture & farmers", "Housing, water & sanitation", "Health", "Women & children", "Education & scholarships",
+                     "Jobs & skills", "Business & self-employment", "Pensions & social security", "Banking & insurance",
+                     "Food & ration", "Energy & LPG", "Persons with disabilities", "Other"]
+SCHEME_FIELDS = ("name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url",
+                 "source_url", "tags")
+APP_STATUSES = ["Submitted", "In review", "Documents needed", "Forwarded", "Approved", "Rejected"]
+_schemes_seeded = {"done": False}
+
+
+def seed_schemes(con):
+    """Bundle the government scheme list (backend/data/schemes.json) into the database once per version of the file.
+    A scheme an official or the administrator removed or edited is not brought back or overwritten."""
+    if _schemes_seeded["done"]:
+        return
+    f = db.PAI_DIR / "schemes.json"
+    try:
+        raw = f.read_bytes()
+    except OSError:
+        _schemes_seeded["done"] = True
+        return
+    stamp = hashlib.sha256(raw).hexdigest()[:16]
+    row = con.execute("SELECT value FROM settings WHERE key='schemes_seed'").fetchone()
+    if row and row["value"] == stamp:
+        _schemes_seeded["done"] = True
+        return
+    data = json.loads(raw.decode("utf-8"))
+    have = {r["slug"] for r in con.execute("SELECT slug FROM schemes WHERE slug<>''")}
+    now = time.time()
+    for x in data["schemes"]:
+        if x["slug"] in have:
+            continue
+        con.execute("INSERT INTO schemes(gp_id,slug,name,category,level,department,summary,benefits,eligibility,documents,how_to_apply,apply_url,"
+                    "source_url,tags,active,created_at,updated_at) VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
+                    (x["slug"], x["name"], x["category"], x["level"], x["department"], x["summary"], x["benefits"], x["eligibility"],
+                     x["documents"], x["how_to_apply"], x["apply_url"], x["source_url"], x.get("tags", ""), now, now))
+    con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schemes_seed',?)", (stamp,))
+    con.execute("UPDATE settings SET value=? WHERE key='schemes_seed'", (stamp,))
+    con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schemes_checked_on',?)", (data.get("checked_on", ""),))
+    con.execute("UPDATE settings SET value=? WHERE key='schemes_checked_on'", (data.get("checked_on", ""),))
+    _schemes_seeded["done"] = True
+
+
+def translate_texts(con, texts, lang):
+    """Scheme text in the visitor's language. Translations are made once (online engines of Health ReportMate) and kept
+    in the database; if no engine is reachable the English text is shown."""
+    texts = list(texts)
+    if lang == "en" or not texts:
+        return texts, True
+    key = lambda t: hashlib.sha1(t.encode("utf-8")).hexdigest()  # noqa: E731
+    got = {}
+    uniq = [t for t in dict.fromkeys(texts) if t and t.strip()]
+    for i in range(0, len(uniq), 50):
+        part = uniq[i:i + 50]
+        rows = con.execute(f"SELECT src_hash, text FROM text_tr WHERE lang=? AND src_hash IN ({','.join('?' * len(part))})",
+                           (lang, *[key(t) for t in part])).fetchall()
+        by = {r["src_hash"]: r["text"] for r in rows}
+        for t in part:
+            if key(t) in by:
+                got[t] = by[key(t)]
+    todo = [t for t in uniq if t not in got]
+    complete = True
+    if todo:
+        try:
+            from health_reportmate.services import translate as _tr
+            res, engine = _tr.translate_many(todo, lang)
+            for src, dst in zip(todo, res):
+                if dst and dst != src:
+                    got[src] = dst
+                    con.execute("INSERT OR IGNORE INTO text_tr(lang,src_hash,text) VALUES(?,?,?)", (lang, key(src), dst))
+                else:
+                    complete = False
+        except Exception as e:
+            print(f"scheme translate failed: {type(e).__name__}", flush=True)
+            complete = False
+    return [got.get(t, t) for t in texts], complete
+
+
+def _scheme_scope(user):
+    """Schemes shown: the state-wide list plus those the person's panchayat added."""
+    gp = user["gp_id"] if user else None
+    return ("s.active=1 AND (s.gp_id IS NULL" + (" OR s.gp_id=?)" if gp else ")"), (gp,) if gp else ())
+
+
+def _scheme_row(con, user, sid, edit=False):
+    r = con.execute("SELECT s.*, g.name gp_name FROM schemes s LEFT JOIN gps g ON g.id=s.gp_id WHERE s.id=?", (sid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Scheme not found.")
+    if r["gp_id"] and (not user or (user["role"] != "admin" and r["gp_id"] != user["gp_id"])):
+        raise HTTPException(404, "Scheme not found.")
+    if not edit and not r["active"] and not (user and user["role"] in ("official", "admin")):
+        raise HTTPException(404, "Scheme not found.")
+    return r
+
+
+class SchemeIn(BaseModel):
+    name: str = Field(min_length=3, max_length=160)
+    category: str = Field(min_length=2, max_length=60)
+    level: str = Field(default="Central", max_length=40)
+    department: str = Field(default="", max_length=200)
+    summary: str = Field(min_length=10, max_length=400)
+    benefits: str = Field(min_length=5, max_length=3000)
+    eligibility: str = Field(default="", max_length=3000)
+    documents: str = Field(default="", max_length=1500)
+    how_to_apply: str = Field(default="", max_length=2000)
+    apply_url: str = Field(default="", max_length=400)
+    source_url: str = Field(default="", max_length=400)
+    tags: str = Field(default="", max_length=300)
+    panchayat_only: bool = False
+
+    @field_validator("apply_url", "source_url")
+    @classmethod
+    def _url(cls, v):
+        v = (v or "").strip()
+        if v and not re.match(r"^https://[^\s<>\"']{4,}$", v):
+            raise ValueError("Links must start with https://")
+        return v
+
+
+@app.get("/api/schemes")
+def list_schemes(lang: str = "en", user=Depends(optional_user), con=Depends(get_db)):
+    seed_schemes(con)
+    where, args = _scheme_scope(user)
+    rows = [dict(r) for r in con.execute(
+        "SELECT s.id, s.gp_id, s.name, s.category, s.level, s.department, s.summary, s.apply_url, s.tags, s.updated_at, g.name gp_name "
+        f"FROM schemes s LEFT JOIN gps g ON g.id=s.gp_id WHERE {where} ORDER BY s.category, s.name", args)]
+    out = {"schemes": rows, "categories": SCHEME_CATEGORIES, "checked_on": db.get_setting(con, "schemes_checked_on", lambda: ""),
+           "can_edit": bool(user and user["role"] in ("official", "admin"))}
+    if lang != "en" and lang.isalpha() and len(lang) == 2:  # already translated names / summaries only (fast); the page asks for the rest
+        key = lambda t: hashlib.sha1(t.encode("utf-8")).hexdigest()  # noqa: E731
+        have = {r["src_hash"]: r["text"] for r in con.execute("SELECT src_hash, text FROM text_tr WHERE lang=?", (lang,))}
+        for r in rows:
+            r["name_tr"] = have.get(key(r["name"])); r["summary_tr"] = have.get(key(r["summary"]))
+    if user and user["role"] in ("official", "admin"):
+        out["hidden"] = [dict(r) for r in con.execute(
+            "SELECT s.id, s.name, s.category, s.gp_id FROM schemes s WHERE s.active=0" + ("" if user["role"] == "admin" else " AND (s.gp_id IS NULL OR s.gp_id=?)")
+            + " ORDER BY s.name", () if user["role"] == "admin" else (user["gp_id"],))]
+    if user:
+        out["mine"] = [dict(r) for r in con.execute("SELECT a.scheme_id, a.status FROM scheme_applications a WHERE a.user_id=?", (user["id"],))]
+    return out
+
+
+@app.post("/api/schemes/translate")
+def translate_schemes(body: dict, request: Request, user=Depends(optional_user), con=Depends(get_db)):
+    lang = str(body.get("lang", ""))[:2]
+    ids = [int(i) for i in (body.get("ids") or [])[:12] if str(i).isdigit()]
+    if not lang.isalpha() or not ids:
+        return {"items": []}
+    if not limiter.allow("str:" + client_ip(request), 120, 600):
+        raise HTTPException(429, "Too many requests. Wait a minute.")
+    rows = [_scheme_row(con, user, i) for i in ids]
+    texts = [t for r in rows for t in (r["name"], r["summary"])]
+    tr, _ = translate_texts(con, texts, lang)
+    return {"items": [{"id": r["id"], "name_tr": tr[2 * k], "summary_tr": tr[2 * k + 1]} for k, r in enumerate(rows)]}
+
+
+@app.get("/api/schemes/{sid}")
+def scheme_detail(sid: int, lang: str = "en", user=Depends(optional_user), con=Depends(get_db)):
+    seed_schemes(con)
+    r = dict(_scheme_row(con, user, sid))
+    if lang != "en" and lang.isalpha() and len(lang) == 2:
+        keys = ["name", "summary", "benefits", "eligibility", "documents", "how_to_apply", "department"]
+        tr, complete = translate_texts(con, [r[k] for k in keys], lang)
+        r["tr"] = dict(zip(keys, tr)); r["tr_complete"] = complete
+    r["can_edit"] = bool(user and user["role"] in ("official", "admin"))
+    if user:
+        a = con.execute("SELECT id, status, reply, note, created_at, updated_at FROM scheme_applications WHERE scheme_id=? AND user_id=? ORDER BY id DESC LIMIT 1",
+                        (sid, user["id"])).fetchone()
+        r["my_application"] = dict(a) if a else None
+    r.pop("created_by", None); r.pop("updated_by", None)
+    return r
+
+
+def _scheme_values(body: SchemeIn):
+    v = body.model_dump()
+    for k in ("name", "category", "level", "department", "tags"):
+        v[k] = _clean(v[k])
+    for k in ("summary", "benefits", "eligibility", "documents", "how_to_apply"):
+        v[k] = v[k].strip()
+    return v
+
+
+@app.post("/api/schemes", status_code=201)
+def add_scheme(body: SchemeIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    v = _scheme_values(body)
+    # Officials' schemes are for their own panchayat unless they choose the state-wide list; the administrator decides.
+    gp = (user["gp_id"] if body.panchayat_only else None)
+    if body.panchayat_only and not gp:
+        raise HTTPException(409, "Choose your village panchayat first (Panchayat page).")
+    now = time.time()
+    sid = con.execute("INSERT INTO schemes(gp_id,slug,name,category,level,department,summary,benefits,eligibility,documents,how_to_apply,apply_url,"
+                      "source_url,tags,active,created_by,updated_by,created_at,updated_at) VALUES(?,'',?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)",
+                      (gp, v["name"], v["category"], v["level"], v["department"], v["summary"], v["benefits"], v["eligibility"], v["documents"],
+                       v["how_to_apply"], v["apply_url"], v["source_url"], v["tags"], user["id"], user["id"], now, now)).lastrowid
+    audit(con, request, user, "scheme_added", v["name"], gp)
+    return {"id": sid}
+
+
+@app.put("/api/schemes/{sid}")
+def edit_scheme(sid: int, body: SchemeIn, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = _scheme_row(con, user, sid, edit=True)
+    v = _scheme_values(body)
+    gp = r["gp_id"]  # an official's edit keeps where the scheme is shown; the administrator can move it
+    if user["role"] == "admin":
+        gp = user["gp_id"] if body.panchayat_only and user["gp_id"] else None
+    con.execute("UPDATE schemes SET name=?, category=?, level=?, department=?, summary=?, benefits=?, eligibility=?, documents=?, how_to_apply=?, "
+                "apply_url=?, source_url=?, tags=?, gp_id=?, updated_by=?, updated_at=? WHERE id=?",
+                (v["name"], v["category"], v["level"], v["department"], v["summary"], v["benefits"], v["eligibility"], v["documents"],
+                 v["how_to_apply"], v["apply_url"], v["source_url"], v["tags"], gp, user["id"], time.time(), sid))
+    audit(con, request, user, "scheme_edited", v["name"], r["gp_id"])
+    return {"ok": True}
+
+
+@app.delete("/api/schemes/{sid}")
+def delete_scheme(sid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    """Hides the scheme (it can be restored from the hidden list); the administrator can remove it for good with ?purge=1."""
+    r = _scheme_row(con, user, sid, edit=True)
+    purge = request.query_params.get("purge") == "1" and user["role"] == "admin"
+    if purge:
+        con.execute("DELETE FROM schemes WHERE id=?", (sid,))
+    else:
+        con.execute("UPDATE schemes SET active=0, updated_by=?, updated_at=? WHERE id=?", (user["id"], time.time(), sid))
+    audit(con, request, user, "scheme_deleted" if purge else "scheme_hidden", r["name"], r["gp_id"])
+    return {"ok": True}
+
+
+@app.post("/api/schemes/{sid}/restore")
+def restore_scheme(sid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = _scheme_row(con, user, sid, edit=True)
+    con.execute("UPDATE schemes SET active=1, updated_by=?, updated_at=? WHERE id=?", (user["id"], time.time(), sid))
+    audit(con, request, user, "scheme_restored", r["name"], r["gp_id"])
+    return {"ok": True}
+
+
+class SchemeApplyIn(BaseModel):
+    note: str = Field(default="", max_length=1000)
+
+
+@app.post("/api/schemes/{sid}/apply", status_code=201)
+def apply_scheme(sid: int, body: SchemeApplyIn, request: Request, user=Depends(current_user), con=Depends(get_db)):
+    """Ask the Panchayat office for help applying. The official application is still made on the scheme's own portal."""
+    r = _scheme_row(con, user, sid)
+    if not user["gp_id"]:
+        raise HTTPException(409, "Choose your village panchayat first (Panchayat page).")
+    if con.execute("SELECT 1 FROM scheme_applications WHERE scheme_id=? AND user_id=? AND status NOT IN ('Approved','Rejected')", (sid, user["id"])).fetchone():
+        raise HTTPException(409, "You have already asked for help with this scheme. The Panchayat office will reply here.")
+    now = time.time()
+    aid = con.execute("INSERT INTO scheme_applications(scheme_id,user_id,gp_id,note,status,created_at,updated_at) VALUES(?,?,?,?,'Submitted',?,?)",
+                      (sid, user["id"], user["gp_id"], body.note.strip(), now, now)).lastrowid
+    audit(con, request, user, "scheme_help_requested", r["name"], user["gp_id"])
+    return {"id": aid}
+
+
+@app.get("/api/scheme-applications")
+def scheme_applications(all_gps: int = 0, user=Depends(current_user), con=Depends(get_db)):
+    q = ("SELECT a.id, a.scheme_id, a.note, a.status, a.reply, a.created_at, a.updated_at, s.name scheme, s.apply_url, "
+         "u.name citizen, u.mobile, u.email, u.ward, g.name gp FROM scheme_applications a JOIN schemes s ON s.id=a.scheme_id "
+         "JOIN users u ON u.id=a.user_id LEFT JOIN gps g ON g.id=a.gp_id ")
+    if user["role"] == "citizen":
+        rows = con.execute(q + "WHERE a.user_id=? ORDER BY a.updated_at DESC", (user["id"],)).fetchall()
+    elif user["role"] == "admin" and (all_gps or not user["gp_id"]):
+        rows = con.execute(q + "ORDER BY a.updated_at DESC LIMIT 500").fetchall()
+    else:
+        rows = con.execute(q + "WHERE a.gp_id=? ORDER BY a.updated_at DESC LIMIT 500", (my_gp(user),)).fetchall()
+    out = [dict(r) for r in rows]
+    if user["role"] == "citizen":
+        for r in out:
+            r.pop("mobile"); r.pop("email")
+    return {"applications": out, "statuses": APP_STATUSES}
+
+
+class SchemeAppPatch(BaseModel):
+    status: Literal["Submitted", "In review", "Documents needed", "Forwarded", "Approved", "Rejected"]
+    reply: str = Field(default="", max_length=1000)
+
+
+@app.patch("/api/scheme-applications/{aid}")
+def update_scheme_application(aid: int, body: SchemeAppPatch, request: Request, user=Depends(official), con=Depends(get_db)):
+    a = con.execute("SELECT * FROM scheme_applications WHERE id=?", (aid,)).fetchone()
+    if not a or (user["role"] != "admin" and a["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Not found.")
+    con.execute("UPDATE scheme_applications SET status=?, reply=?, updated_at=?, updated_by=? WHERE id=?",
+                (body.status, body.reply.strip() or a["reply"], time.time(), user["id"], aid))
+    audit(con, request, user, "scheme_application_updated", f"#{aid} {body.status}", a["gp_id"])
     return {"ok": True}
 
 
@@ -2855,24 +3249,64 @@ def home(user=Depends(current_user), con=Depends(get_db)):
     if nxt:
         s = meeting_stats(con, nxt); s.pop("_photos"); out["next_meeting"] = s
     out["notices"] = [dict(r) for r in con.execute(
-        "SELECT id, title, body, meeting_id, created_at FROM announcements WHERE gp_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 5",
-        (gp, now - 60 * 86400))]
+        "SELECT id, title, body, meeting_id, event_at, created_at FROM announcements WHERE gp_id=? AND (created_at>=? OR event_at>=?) "
+        "ORDER BY created_at DESC LIMIT 5", (gp, now - 60 * 86400, now))]
     if user["role"] != "citizen":
         out["open_grievances"] = con.execute("SELECT COUNT(*) FROM grievances WHERE gp_id=? AND status NOT IN ('Resolved','Rejected')", (gp,)).fetchone()[0]
-        out["pending_calls"] = con.execute("SELECT COUNT(*) FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.gp_id=? AND m.ends_at<? AND c.verify_status='pending'", (gp, now)).fetchone()[0]
     return out
 
 
 # ---------------------------------------------------------------- admin
 @app.get("/api/admin/users")
-def admin_users(q: str = "", role: str = "", user=Depends(admin), con=Depends(get_db)):
+def admin_users(q: str = "", role: str = "", gp_id: Optional[int] = None, user=Depends(admin), con=Depends(get_db)):
+    return {"users": _users_query(con, q, role, gp_id, 500)}
+
+
+def _users_query(con, q, role, gp_id, limit):
     like = f"%{q.strip().lower()}%"
-    sql = ("SELECT u.id, u.name, u.mobile, u.role, u.designation, u.active, u.created_at, u.last_login, u.locked_until, g.name gp, g.block, g.district "
-           "FROM users u LEFT JOIN gps g ON g.id=u.gp_id WHERE (LOWER(u.name) LIKE ? OR u.mobile LIKE ?)")
-    args = [like, like]
+    sql = ("SELECT u.id, u.name, u.mobile, u.email, u.gender, u.ward, u.role, u.designation, u.active, u.created_at, u.last_login, u.locked_until, "
+           "u.gp_id, g.name gp, g.block, g.district FROM users u LEFT JOIN gps g ON g.id=u.gp_id "
+           "WHERE u.deleted_at IS NULL AND (LOWER(u.name) LIKE ? OR u.mobile LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ?)")
+    args = [like, like, like]
     if role in ("citizen", "official", "admin"):
         sql += " AND u.role=?"; args.append(role)
-    return {"users": [dict(r) for r in con.execute(sql + " ORDER BY u.created_at DESC LIMIT 300", tuple(args))]}
+    if gp_id:
+        sql += " AND u.gp_id=?"; args.append(gp_id)
+    return [dict(r) for r in con.execute(sql + f" ORDER BY u.created_at DESC LIMIT {int(limit)}", tuple(args))]
+
+
+def _csv(rows, cols, name):
+    import csv
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(cols)
+    for r in rows:
+        w.writerow([("" if r.get(c) is None else (datetime.fromtimestamp(r[c], IST).strftime("%Y-%m-%d %H:%M") if c in ("at", "created_at", "last_login") and r[c] else r[c])) for c in cols])
+    return RawResponse(("\ufeff" + buf.getvalue()).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                       headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@app.get("/api/admin/users.csv")
+def admin_users_csv(q: str = "", role: str = "", gp_id: Optional[int] = None, user=Depends(admin), con=Depends(get_db)):
+    rows = _users_query(con, q, role, gp_id, 100000)
+    return _csv(rows, ["id", "name", "mobile", "email", "role", "designation", "gp", "block", "district", "ward", "active", "created_at", "last_login"], "users.csv")
+
+
+@app.delete("/api/admin/users/{uid}")
+def admin_delete_user(uid: int, request: Request, user=Depends(admin), con=Depends(get_db)):
+    """Removes an account: it can no longer sign in and disappears from lists. Records it made (check-ins, grievances,
+    meetings) stay, because they are part of the panchayat's public record."""
+    if uid == user["id"]:
+        raise HTTPException(409, "You cannot delete your own account here.")
+    u = con.execute("SELECT * FROM users WHERE id=? AND deleted_at IS NULL", (uid,)).fetchone()
+    if not u:
+        raise HTTPException(404, "User not found.")
+    if u["mobile"] == admin_mobile():
+        raise HTTPException(409, "The main administrator account (set in Vercel) cannot be deleted.")
+    con.execute("UPDATE users SET deleted_at=?, active=0, email=NULL, mobile=? WHERE id=?", (time.time(), f"del{uid}-{u['mobile']}"[:20], uid))
+    con.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+    audit(con, request, user, "user_deleted", f"user #{uid} {u['name']} ({u['role']})", u["gp_id"])
+    return {"ok": True}
 
 
 @app.post("/api/admin/officials", status_code=201)
@@ -2884,8 +3318,11 @@ def create_official(body: OfficialIn, request: Request, user=Depends(admin), con
         raise HTTPException(422, "Choose the village panchayat this official works for.")
     if con.execute("SELECT 1 FROM users WHERE mobile=?", (body.mobile,)).fetchone():
         raise HTTPException(409, "An account with this mobile number already exists. Change its role from the user list instead.")
-    uid = con.execute("INSERT INTO users(name,mobile,gender,role,designation,gp_id,pw_hash,must_change_pw,created_at) VALUES(?,?,?,?,?,?,?,1,?)",
-                      (_clean(body.name), body.mobile, body.gender, body.role, _clean(body.designation), body.gp_id, hash_password(body.password), time.time())).lastrowid
+    if body.email and con.execute("SELECT 1 FROM users WHERE email=?", (body.email,)).fetchone():
+        raise HTTPException(409, "An account with this email already exists.")
+    uid = con.execute("INSERT INTO users(name,mobile,gender,role,designation,gp_id,pw_hash,must_change_pw,created_at,email,email_verified_at) VALUES(?,?,?,?,?,?,?,1,?,?,?)",
+                      (_clean(body.name), body.mobile, body.gender, body.role, _clean(body.designation), body.gp_id, hash_password(body.password), time.time(),
+                       body.email or None, time.time() if body.email else None)).lastrowid
     audit(con, request, user, "official_created", f"user #{uid} {body.designation}", body.gp_id)
     return {"id": uid}
 
@@ -2907,6 +3344,21 @@ def admin_update_user(uid: int, body: UserPatch, request: Request, user=Depends(
         con.execute("UPDATE users SET role=? WHERE id=?", (body.role, uid))
     if body.designation is not None:
         con.execute("UPDATE users SET designation=? WHERE id=?", (_clean(body.designation), uid))
+    if body.name is not None:
+        con.execute("UPDATE users SET name=? WHERE id=?", (_clean(body.name), uid))
+    if body.ward is not None:
+        con.execute("UPDATE users SET ward=? WHERE id=?", (_clean(body.ward), uid))
+    if body.mobile is not None and body.mobile != u["mobile"]:
+        if u["mobile"] == admin_mobile():
+            raise HTTPException(409, "The main administrator's mobile number comes from Vercel (SP_ADMIN_MOBILE).")
+        if con.execute("SELECT 1 FROM users WHERE mobile=? AND id<>?", (body.mobile, uid)).fetchone():
+            raise HTTPException(409, "An account with this mobile number already exists.")
+        con.execute("UPDATE users SET mobile=? WHERE id=?", (body.mobile, uid))
+    if body.email is not None and (body.email or None) != u["email"]:
+        if body.email and con.execute("SELECT 1 FROM users WHERE email=? AND id<>?", (body.email, uid)).fetchone():
+            raise HTTPException(409, "An account with this email already exists.")
+        # set by the administrator, so it counts as confirmed
+        con.execute("UPDATE users SET email=?, email_verified_at=? WHERE id=?", (body.email or None, time.time() if body.email else None, uid))
     if body.active is not None:
         con.execute("UPDATE users SET active=?, locked_until=0, failed_logins=0 WHERE id=?", (int(body.active), uid))
         if not body.active:
@@ -2976,16 +3428,39 @@ def admin_overview(gp_id: Optional[int] = None, user=Depends(admin), con=Depends
     works = [dict(r) for r in con.execute(
         "SELECT x.id, x.name, x.scheme, x.status, x.progress, x.sanctioned, x.spent, g.name gp FROM works x JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
         + " ORDER BY x.updated_at DESC LIMIT 200", ag)]
+    notices = [dict(r) for r in con.execute(
+        "SELECT x.id, x.title, x.body, x.emailed, x.event_at, x.created_at, u.name by_name, g.name gp FROM announcements x "
+        "LEFT JOIN users u ON u.id=x.created_by JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg + " ORDER BY x.created_at DESC LIMIT 200", ag)]
+    scheme_apps = [dict(r) for r in con.execute(
+        "SELECT x.id, x.status, x.note, x.reply, x.created_at, s.name scheme, u.name citizen, g.name gp FROM scheme_applications x "
+        "JOIN schemes s ON s.id=x.scheme_id JOIN users u ON u.id=x.user_id LEFT JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
+        + " ORDER BY x.updated_at DESC LIMIT 200", ag)]
+    camps = [dict(r) for r in con.execute(
+        "SELECT x.id, x.title, x.camp_type, x.venue, x.starts_at, x.cancelled, g.name gp FROM camps x JOIN gps g ON g.id=x.gp_id WHERE 1=1" + wg
+        + " ORDER BY x.starts_at DESC LIMIT 200", ag)]
+    totals["notices"] = len(notices); totals["scheme_requests"] = len(scheme_apps)
     gp = gp_row(con, gp_id) if gp_id else None
     return {"scope": dict(gp) if gp else None, "totals": totals, "meetings": meetings, "checkins": checkins, "grievances": grievances,
-            "resolutions": resolutions, "budget": budget, "funds": funds, "documents": documents, "works": works}
+            "resolutions": resolutions, "budget": budget, "funds": funds, "documents": documents, "works": works,
+            "notices": notices, "scheme_apps": scheme_apps, "camps": camps}
 
 
 @app.get("/api/admin/audit")
-def audit_log(user=Depends(admin), con=Depends(get_db)):
+def audit_log(q: str = "", user=Depends(admin), con=Depends(get_db)):
+    return {"audit": _audit_query(con, q, 500)}
+
+
+def _audit_query(con, q, limit):
+    like = f"%{q.strip().lower()}%"
     rows = con.execute("SELECT a.at, a.action, a.detail, a.ip, u.name, g.name gp FROM audit a LEFT JOIN users u ON u.id=a.user_id "
-                       "LEFT JOIN gps g ON g.id=a.gp_id ORDER BY a.id DESC LIMIT 300").fetchall()
-    return {"audit": [dict(r) for r in rows]}
+                       "LEFT JOIN gps g ON g.id=a.gp_id WHERE (LOWER(a.action) LIKE ? OR LOWER(a.detail) LIKE ? OR LOWER(COALESCE(u.name,'')) LIKE ? "
+                       f"OR LOWER(COALESCE(g.name,'')) LIKE ?) ORDER BY a.id DESC LIMIT {int(limit)}", (like, like, like, like)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/admin/audit.csv")
+def audit_csv(q: str = "", user=Depends(admin), con=Depends(get_db)):
+    return _csv(_audit_query(con, q, 100000), ["at", "name", "action", "detail", "gp", "ip"], "audit-log.csv")
 
 
 @app.get("/api/health")

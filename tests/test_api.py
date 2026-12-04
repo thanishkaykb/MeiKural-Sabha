@@ -486,3 +486,61 @@ def test_edit_delete_women_notices_and_village_health():
     # village health: counts only, report levels hidden below the minimum
     h = cit.get("/api/health/village").json()
     assert h["levels"] is None and h["min_people"] == 5 and "names" not in h
+
+
+def test_schemes_notices_photo_check_and_admin_tools():
+    import mailer
+    os.environ["SP_MAIL_BACKEND"] = "memory"
+    gp = a_gp(C(), 14)
+    o = official(gp, "9876500180")
+    cit = C(); register(cit, "9876500181", gp)
+    a = admin()
+    # schemes: seeded list, open to everyone, categories and details with a way to apply
+    s = C().get("/api/schemes").json()
+    assert len(s["schemes"]) >= 40 and not s["can_edit"]
+    kisan = next(x for x in s["schemes"] if x["name"].startswith("PM-KISAN"))
+    d = C().get(f"/api/schemes/{kisan['id']}").json()
+    assert d["benefits"] and d["apply_url"].startswith("https://")
+    body = {"name": "Village goat grant", "category": s["schemes"][0]["category"], "summary": "Two goats for widowed women of the village.",
+            "benefits": "Two goats", "apply_url": "http://insecure.example", "panchayat_only": True}
+    assert o.post("/api/schemes", json=body, headers=H).status_code == 422  # https links only
+    assert cit.post("/api/schemes", json={**body, "apply_url": ""}, headers=H).status_code == 403
+    sid = o.post("/api/schemes", json={**body, "apply_url": ""}, headers=H).json()["id"]
+    assert o.put(f"/api/schemes/{sid}", json={**body, "apply_url": "", "benefits": "Three goats"}, headers=H).status_code == 200
+    assert cit.get(f"/api/schemes/{sid}").json()["benefits"] == "Three goats"
+    assert sid not in [x["id"] for x in official(a_gp(C(), 15), "9876500182").get("/api/schemes").json()["schemes"]]  # other panchayat
+    # a villager asks the panchayat for help; the official replies
+    assert cit.post(f"/api/schemes/{sid}/apply", json={"note": "Please help me apply"}, headers=H).status_code == 201
+    assert cit.post(f"/api/schemes/{sid}/apply", json={"note": "Again"}, headers=H).status_code == 409
+    apps = o.get("/api/scheme-applications").json()["applications"]
+    assert len(apps) == 1
+    assert o.patch(f"/api/scheme-applications/{apps[0]['id']}", json={"status": "Approved", "reply": "Come to the office"}, headers=H).status_code == 200
+    assert o.delete(f"/api/schemes/{sid}", headers=H).status_code == 200
+    assert sid not in [x["id"] for x in cit.get("/api/schemes").json()["schemes"]]
+    assert o.post(f"/api/schemes/{sid}/restore", headers=H).status_code == 200
+    # notices: email to every registered email in the panchayat, and a banner for whoever opens the site
+    uid = next(u["id"] for u in a.get("/api/admin/users", params={"q": "9876500181"}).json()["users"])
+    assert a.patch(f"/api/admin/users/{uid}", json={"email": "villager@example.com", "name": "Meena K"}, headers=H).status_code == 200
+    mailer.OUTBOX.clear()
+    r = o.post("/api/announcements", json={"title": "Gram Sabha on 15 December", "body": "At the school.", "event_at": time.time() + 86400}, headers=H)
+    assert r.status_code == 201 and r.json()["emailed"] >= 1, r.text
+    assert any(m["to"] == "villager@example.com" and "Gram Sabha on 15 December" in m["subject"] for m in mailer.OUTBOX)
+    act = cit.get("/api/notices/active").json()["notices"]
+    assert act[0]["title"] == "Gram Sabha on 15 December" and act[0]["event_at"]
+    # photos: an official checks the automatic count; the automatic number is kept
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Photo", "venue": "Hall", "starts_at": time.time() - 60, "quorum": 50}, headers=H).json()["id"]
+    p = o.post(f"/api/meetings/{mid}/photos", files={"file": ("a.jpg", jpeg(7), "image/jpeg")}, data={"lat": "11.0", "lng": "78.0", "accuracy": "20"}, headers=H).json()
+    assert p["loc_source"] == "device"
+    assert o.patch(f"/api/photos/{p['id']}/count", json={"count": 42, "note": "x"}, headers=H).status_code == 422
+    r = o.patch(f"/api/photos/{p['id']}/count", json={"count": 42, "note": "Counted by hand"}, headers=H).json()
+    assert r["person_count"] == 42 and r["auto_count"] == p["person_count"]
+    assert cit.patch(f"/api/photos/{p['id']}/count", json={"count": 1, "note": "nope nope"}, headers=H).status_code == 403
+    assert cit.get(f"/api/photos/{p['id']}", params={"thumb": 1}).status_code == 200
+    assert o.delete(f"/api/photos/{p['id']}", headers=H).status_code == 200
+    # admin: CSV downloads and account delete (the main admin is protected)
+    assert a.get("/api/admin/users.csv").text.lstrip("﻿").startswith("id,name")
+    assert "photo_count_checked" in a.get("/api/admin/audit.csv").text
+    me = a.get("/api/auth/me").json()["user"]["id"]
+    assert a.delete(f"/api/admin/users/{me}", headers=H).status_code in (400, 403, 409)
+    assert a.delete(f"/api/admin/users/{uid}", headers=H).status_code == 200
+    assert login(C(), "9876500181", "Secret123").status_code == 401
