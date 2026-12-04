@@ -79,9 +79,12 @@ SITE_GUIDE = """ABOUT THIS WEBSITE (MeiKural Sabha, an independent citizen platf
 _IDX = None
 _IDX_LOCK = threading.Lock()
 _OFFICIAL_TEXT = None
-_NO_THINKING = True
 _ANSWERS: dict = {}  # same question, same language, anonymous visitor: reuse the AI's answer for 10 minutes
 HOWTO = r"\bhow\b(?! many| much)|sign ?in|log ?in|register|check ?in|password|website|\bsite\b|\bapp\b|\bpage\b|language|download|எப்படி|பதிவு|कैसे|लॉगिन"
+SITE_WORDS = r"meikural|sabha|panchayat|ooratchi|grievance|complaint|meeting|attendance|official|camp|notice|budget|work|ward|" \
+             r"ஊராட்சி|பஞ்சாயத்து|சபை|புகார்|குறை|கூட்ட|अधिकारी|पंचायत|शिकायत|बैठक|सभा"
+PLACE_CUES = r"ஊராட்சி|பஞ்சாயத்து|மாவட்ட|ஒன்றிய|கிராம|ஊர்|பகுதி|पंचायत|ज़िला|जिला|गांव|गाँव|ब्लॉक|పంచాయతీ|జిల్లా|ಪಂಚಾಯತಿ|ಜಿಲ್ಲೆ|" \
+             r"പഞ്ചായത്ത്|ജില്ല|পঞ্চায়েত|জেলা|पंचायत|जिल्हा|પંચાયત|જિલ્લો|ਪੰਚਾਇਤ|ਜ਼ਿਲ੍ਹਾ|ପଞ୍ଚାୟତ|ଜିଲ୍ଲା|پنچایت|ضلع|மதுரை|சென்னை|கோவை|விழுப்புரம்"
 STATE_WORDS = r"tamil\s*nadu|state|mgnreg|wage|finance|fund|grant|devolution|women rep|reservation|gram sabhas? (held|conducted)|தமிழ்நாடு|மாநில"
 
 
@@ -710,27 +713,24 @@ def ai_available():
     return llm.provider() is not None
 
 
-def ai_complete(system, user, history, max_tokens=900):
+def ai_complete(system, user, history, max_tokens=900, search=False, budget=18):
+    """One fast AI answer. Gemini runs with a low thinking level (real-time chat) and, for general questions, may check
+    Google Search so that facts and current events are right. Returns None when the AI is busy or not reachable."""
     from health_reportmate.services import llm
     if llm.provider() == "gemini":
-        global _NO_THINKING
         contents = [{"role": "user" if h["role"] == "user" else "model", "parts": [{"text": h["text"]}]} for h in history]
         contents.append({"role": "user", "parts": [{"text": user}]})
-        if _NO_THINKING:
-            try:  # answer straight away: no "thinking" step, which keeps the reply fast
-                return llm.gemini_generate(contents, system=system, max_tokens=max_tokens, temperature=0.2, thinking_budget=0,
-                                           timeout=20, deadline=time.time() + 24)
-            except llm.LLMError as e:
-                print(f"[chat] gemini without thinking failed: {e}", flush=True)
-                if "busy" in str(e) or "limit" in str(e) or "reach" in str(e) or "key" in str(e):
-                    return None
-                _NO_THINKING = False  # this model insists on thinking: stop asking for it
         try:
-            return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 3, temperature=0.2, timeout=22, deadline=time.time() + 26)
+            return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 2, temperature=0.2, thinking_level="low",
+                                       search=search, timeout=budget, deadline=time.time() + budget + 2)
         except llm.LLMError as e:
             print(f"[chat] gemini failed: {e}", flush=True)
             return None
-    return llm.complete(system, user, history, max_tokens=max_tokens)
+    try:
+        return llm.complete(system, user, history, max_tokens=max_tokens)
+    except Exception as e:  # noqa: BLE001 - the chat falls back to cards and a built-in reply
+        print(f"[chat] ai failed: {e}", flush=True)
+        return None
 
 
 def ai_extract_places(text):
@@ -738,7 +738,7 @@ def ai_extract_places(text):
     from health_reportmate.services import llm
     out = ai_complete("Extract the names of places in Tamil Nadu (districts, blocks, villages, towns) from the message and write "
                       "each in English (Latin) letters as commonly spelt. Reply with the names separated by commas, or NONE.",
-                      text, [], max_tokens=120)
+                      text, [], max_tokens=120, budget=7)
     if not out or "NONE" in out.upper()[:6]:
         return ""
     return out.strip()[:300]
@@ -781,8 +781,8 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
         idx = _index(con)
         use_ai = ai_available()
         places = find_places(idx, msg)
-        if not places and use_ai and not msg.isascii():
-            extra = ai_extract_places(msg)
+        if not places and use_ai and not msg.isascii() and re.search(PLACE_CUES, msg, re.I):
+            extra = ai_extract_places(msg)  # an extra AI step, so only when the question names a place
             if extra:
                 places = find_places(idx, extra)
         # Earlier turns: a follow-up like "who is the secretary there?" keeps the last place discussed.
@@ -829,14 +829,19 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
         if use_ai and not reply:
             # Send only what the question needs: fewer words in means a faster answer.
             howto = re.search(HOWTO, msg, re.I)
+            site_q = re.search(SITE_WORDS, msg, re.I)
+            stateish = (not places and re.search(STATE_WORDS, msg, re.I)) or state_q
+            # A general question (no place, scheme or website words): answered from the AI's knowledge, checked with
+            # Google Search, with a small prompt. Local questions get only the facts they need.
+            general = not cards and not scheme_q and not hits and not howto and not site_q and not stateish
             facts = {}
             if cards:
                 facts["places"] = [_slim(c, "list" in intents) for c in cards]
-            if howto or not places:
+            if howto or site_q or (not places and not general and not scheme_q):
                 facts["site_guide"] = SITE_GUIDE
-            if (not places and re.search(STATE_WORDS, msg, re.I)) or state_q:
+            if stateish:
                 facts["official_tamil_nadu_figures"] = official_text()
-            if scheme_q or not places:
+            if scheme_q or hits:
                 facts["schemes_on_this_site"] = [f"{r['name']} | {r['level']} | {r['benefit'] or r['summary'][:90]}" + ("" if r["status"] == "open" else f" | {r['status']}")
                                                  for r in schemes_all]
                 if hits:
@@ -848,7 +853,8 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
                 "today": datetime.now(IST).strftime("%d %b %Y")})
             prompt = "FACTS:\n" + json.dumps(facts, ensure_ascii=False, separators=(",", ":"), default=str) + "\n\nQUESTION: " + msg
             hist = [{"role": h.role, "text": h.text[:800]} for h in history[-6:]]
-            reply = ai_complete(SYSTEM.format(lang=LANG_NAMES.get(lang, "English"), voice=VOICE_NOTE if voice else ""), prompt, hist)
+            reply = ai_complete(SYSTEM.format(lang=LANG_NAMES.get(lang, "English"), voice=VOICE_NOTE if voice else ""), prompt, hist,
+                                search=general, max_tokens=500 if voice else 900)
             if reply and ck:
                 if len(_ANSWERS) > 500:
                     _ANSWERS.clear()

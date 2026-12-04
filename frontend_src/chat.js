@@ -137,7 +137,7 @@
     hist.push({ role: "user", text, voice: !!opt.voice }); busyNow = true; sendBtn.disabled = true; draw();
     try {
       const ctx = (typeof VIEWGP !== "undefined" && VIEWGP && VIEWGP.id) || (typeof ME !== "undefined" && ME && ME.gp && ME.gp.id) || null;
-      const d = await api("/api/chat", { method: "POST", body: { message: text, lang: LANG, history, context_gp: ctx }, timeout: 45000 });
+      const d = await api("/api/chat", { method: "POST", body: { message: text, lang: LANG, history, context_gp: ctx }, timeout: 32000 });
       hist.push({ role: "bot", answer: d.answer, cards: d.cards || [], pages: d.pages || [] });
     } catch (e) {
       hist.push({ role: "bot", err: e.status === 429 || e.status === 408 ? e.message : t("chat_err") });

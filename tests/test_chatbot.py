@@ -234,3 +234,52 @@ def test_ai_timeout_still_replies(c, monkeypatch):
     monkeypatch.setattr(llm, "gemini_generate", slow)
     d = ask(c, "what is the capital of india")
     assert d["answer"] and d["ai"] is False and "busy" in d["answer"]
+
+
+def test_gemini_fast_settings_and_plain_retry(monkeypatch):
+    """Gemini 3 models get a low thinking level and no temperature; a refused setting is retried plainly, not failed."""
+    sent = []
+
+    class R:
+        def __init__(self, code, body):
+            self.status_code, self._b, self.text = code, body, str(body)
+
+        def json(self):
+            return self._b
+
+    def post(url, headers=None, json=None, timeout=None):
+        sent.append((url, __import__("copy").deepcopy(json)))
+        if len(sent) == 1:
+            return R(400, {"error": {"message": "Unknown name thinkingLevel"}})
+        return R(200, {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]})
+    monkeypatch.setattr(llm.requests, "post", post)
+    out = llm.gemini_generate([{"role": "user", "parts": [{"text": "hi"}]}], key="k", temperature=0.2, thinking_level="low",
+                              search=True, models=["gemini-3.8-flash"])
+    assert out == "OK" and len(sent) == 2
+    first, second = sent[0][1], sent[1][1]
+    assert first["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"} and "temperature" not in first["generationConfig"]
+    assert first["tools"] == [{"google_search": {}}]
+    assert "thinkingConfig" not in second["generationConfig"] and "tools" not in second
+    sent.clear()
+    llm.gemini_generate([{"role": "user", "parts": [{"text": "hi"}]}], key="k", thinking_level="low", models=["gemini-2.5-flash"])
+    assert sent[0][1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0} and sent[0][1]["generationConfig"]["temperature"] == 0.3
+
+
+def test_general_question_small_prompt_with_search(c, monkeypatch):
+    calls = []
+
+    def fake(contents, system=None, **kw):
+        calls.append((contents[-1]["parts"][0]["text"], kw))
+        return "Answer."
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm, "gemini_generate", fake)
+    ask(c, "Who invented the telephone?")
+    prompt, kw = calls[-1]
+    assert kw.get("search") is True and kw.get("thinking_level") == "low"
+    assert "schemes_on_this_site" not in prompt and "site_guide" not in prompt and len(prompt) < 1500
+    calls.clear()
+    ask(c, "இன்று வானிலை எப்படி இருக்கும்?")  # Tamil, no place named: one AI call, no place-name extraction step
+    assert len(calls) == 1
+    calls.clear()
+    ask(c, "schemes for farmers")
+    assert calls[-1][1].get("search") is False and "schemes_on_this_site" in calls[-1][0]
