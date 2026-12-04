@@ -237,6 +237,53 @@ async function render() {
   try { if (gated) verifyGate(v); else await ROUTES[n].render(v, () => id === renderId); } catch (e) { if (id === renderId) v.innerHTML = `<div class="wrap band"><div class="msg show b">${esc(e.message)}</div></div>`; }
   document.title = t(ROUTES[n].nav || "n_login") + " · " + t("brand_name");
   $("#main").focus({ preventScroll: true });
+  codeWatch();
+}
+
+// ------------------------------------------------------------------ big attendance code: opens by itself on officials' and
+// administrators' screens when a meeting starts. Citizens never see it; they type the code shown in the hall.
+let CW = { timer: null, tick: null, data: null, busy: false };
+const fmtCode = c => c.slice(0, 3) + " " + c.slice(3);
+function dropBigCode() { const b = $("#bigCode"); if (b) b.parentNode.removeChild(b); clearInterval(CW.tick); }
+function codeWatch() {
+  const on = ME && (ME.role === "official" || ME.role === "admin") && !(ME.needs_email_verification);
+  if (!on) { clearTimeout(CW.timer); CW.timer = null; CW.data = null; dropBigCode(); return; }
+  if (!CW.timer && !CW.busy) codePoll(); else if (CW.data) drawBigCode();  // redraw in the language now chosen
+}
+async function codePoll() {
+  clearTimeout(CW.timer); CW.timer = null; CW.busy = true;
+  let wait = 60;
+  try {
+    const d = await api("/api/live-codes"); CW.data = d; CW.at = Date.now() / 1000; drawBigCode();
+    if (d.meetings.length) wait = Math.min(60, Math.max(2, d.meetings[0].expires_in + 1));
+    else if (d.next_start) wait = Math.min(60, Math.max(1, d.next_start - Date.now() / 1000 + 1));
+  } catch (e) { wait = 60; }
+  CW.busy = false;
+  if (ME && ME.role !== "citizen") CW.timer = setTimeout(codePoll, wait * 1000); else dropBigCode();
+}
+function drawBigCode() {
+  const d = CW.data, ms = d ? d.meetings.slice(0, 3) : [];  // newest first; more than three at once is unusual
+  let box = $("#bigCode");
+  if (!ms.length || !ME || ME.role === "citizen") { dropBigCode(); return; }
+  const hidden = store.get("sp_bigcode_min", []);
+  const keys = ms.map(m => m.id + ":" + Math.floor(m.starts_at));
+  const mini = keys.every(k => hidden.includes(k));
+  if (!box) { box = document.createElement("section"); box.id = "bigCode"; box.setAttribute("aria-live", "polite"); const hd = $("header.top"); if (hd) hd.after(box); else document.body.insertBefore(box, document.body.firstChild); }
+  box.className = mini ? "bigcode mini" : "bigcode";
+  box.setAttribute("aria-label", t("bc_title"));
+  box.innerHTML = mini
+    ? `<button type="button" class="bc-pill" id="bcOpen">${ic("check")}<span>${t("bc_code")}</span><b>${esc(fmtCode(ms[0].code))}</b></button>`
+    : `<div class="bc-in"><div class="bc-head"><span class="bc-live">● ${t("bc_live")}</span><span class="bc-act"><button type="button" class="btn o sm" id="bcFull">${t("bc_full")}</button> <button type="button" class="btn o sm" id="bcMin">${t("bc_min")}</button></span></div>
+      ${ms.map((m, i) => `<div class="bc-m${i ? " sm" : ""}"><h2>${esc(mT(m))}</h2><p class="bc-sub">${esc([m.gp_name, m.block, m.venue].filter(Boolean).join(" · "))}</p><p class="bc-lbl">${t("bc_tell")}</p><div class="bc-code" data-m="${m.id}">${esc(fmtCode(m.code))}</div><div class="bar"><i class="bc-bar"></i></div><p class="bc-left"><span class="bc-t"></span> · ${t("checkins")}: <b>${m.checkins}</b></p></div>`).join("")}
+      <p class="bc-note">${t("bc_note")}</p></div>`;
+  const upd = () => { const left = Math.max(0, Math.round(ms[0].expires_in - (Date.now() / 1000 - CW.at)));
+    $$(".bc-t", box).forEach(e => e.textContent = t("changes_in", { t: Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") }));
+    $$(".bc-bar", box).forEach(e => e.style.width = (100 * left / (CW.data.window_seconds || 900)) + "%");
+    if (left <= 0 && !CW.busy) codePoll(); };
+  clearInterval(CW.tick); upd(); CW.tick = setInterval(() => { if (!document.body.contains(box)) { clearInterval(CW.tick); return; } upd(); }, 1000);
+  const o = $("#bcOpen", box); if (o) o.addEventListener("click", () => { store.set("sp_bigcode_min", hidden.filter(k => !keys.includes(k))); drawBigCode(); });
+  const mn = $("#bcMin", box); if (mn) mn.addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); store.set("sp_bigcode_min", hidden.concat(keys).slice(-40)); drawBigCode(); });
+  const fu = $("#bcFull", box); if (fu) fu.addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (box.requestFullscreen) box.requestFullscreen().catch(() => {}); });
 }
 window.addEventListener("hashchange", render);
 const page = (title, sub, body, actions = "") => `<section class="band"><div class="wrap"><div class="phead"><div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</div>${actions}</div>${body}</div></section>`;
@@ -299,7 +346,7 @@ function pwDialog(forced) {
   $("#pwf", b).addEventListener("submit", e => { e.preventDefault(); busy(e.target, async () => { try { await api("/api/auth/password", { method: "POST", body: { current: $("#pw1").value, new: $("#pw2").value } }); ME.must_change_pw = false; dlg.close(); toast(t("pw_changed")); } catch (err) { say($("#pwm"), false, esc(err.message)); } }); });
 }
 $("#pwBtn").addEventListener("click", () => go("account"));
-$("#logoutBtn").addEventListener("click", async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch (e) {} ME = null; SELMEET = SELGRV = null; store.set("sp_selmeet", null); store.set("sp_selgrv", null); go("login"); });
+$("#logoutBtn").addEventListener("click", async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch (e) {} ME = null; SELMEET = SELGRV = null; store.set("sp_selmeet", null); store.set("sp_selgrv", null); codeWatch(); go("login"); });
 
 // ------------------------------------------------------------------ account: verification, password reset, settings
 let AUTHCFG = null;
@@ -392,7 +439,7 @@ async function pgHome(v) {
   const d = await api("/api/home");
   if (!d.gp) { v.innerHTML = (off ? allBoxes() : "") + needGp(); return; }
   const g = d.gp, n = d.next_meeting;
-  v.innerHTML = `${off ? allBoxes() : ""}<section class="hero"><div class="wrap hero-grid"><div><div class="ta-l">${esc(g.district)} · ${esc(g.block)}</div><h1>${t("vanakkam")}, ${esc(ME.name.split(" ")[0])}</h1>
+  v.innerHTML = `${off ? allBoxes() : ""}<section class="hero"><div class="wrap hero-grid"><div><div class="ta-l">${esc(g.district)} · ${esc(g.block)}</div><h1>${t("vanakkam")}, ${esc(ME.name)}</h1>
      <p>${t("home_sub", { gp: esc(g.name) })}</p><div class="cta"><a class="btn s" href="#checkin">${t("n_checkin")}</a><a class="btn o light" href="#grievance">${t("raise_grievance")}</a></div></div>
      <a class="scorecard" href="#panchayat"><small>${t("pai_overall")} · 2023-24</small><div class="big" style="color:${scoreCol(g.pai2)}">${num(g.pai2)}</div>${g.grade ? pill(gradeCls(g.grade.grade), gradeLbl(g.grade)) : ""}
        ${g.governance ? `<div class="gov"><span>${t("theme7")}</span><b>${num(g.governance[0])}</b></div>` : ""}<span class="more">${t("see_pai")} →</span></a></div></section>
@@ -973,7 +1020,9 @@ async function liveBox(box, id, alive) {
     busy(e.target, async () => { try { await api(`/api/meetings/${id}/record`, { method: "PATCH", body: { attended_count: n("#rc_a"), officials_count: n("#rc_o"), officials_present: $("#rc_n").value.trim() } }); say($("#rcm"), true, t("saved")); } catch (err) { say($("#rcm"), false, esc(err.message)); } }); });
   const mo = $("#mo"); if (mo) mo.addEventListener("submit", e => { e.preventDefault(); const fd = new FormData(), f = $("#mo_f").files[0], tx = $("#mo_t").value.trim(); if (!f && !tx) return say($("#mom"), false, t("v_mom")); if (f) fd.append("file", f); fd.append("text", tx);
     busy(e.target, async () => { try { await api(`/api/meetings/${id}/mom`, { method: "POST", form: fd }); say($("#mom"), true, t("saved")); } catch (err) { say($("#mom"), false, esc(err.message)); } }); });
-  if (m.status === "upcoming") suggestionsBox($("#sgm2"), m); else $("#sgm2").remove();
+  if (m.status === "upcoming") { suggestionsBox($("#sgm2"), m); const ms = (m.starts_at - Date.now() / 1000) * 1000;
+    if (ms > 0 && ms < 2 ** 31 - 1) setTimeout(() => { if (alive() && document.body.contains(box)) liveBox(box, id, alive); }, ms + 1500); }
+  else $("#sgm2").remove();
 }
 async function shrink(file) { if (file.size <= 3.5 * 1024 * 1024) return file; try { const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); return await new Promise(res => cv.toBlob(b => res(b || file), "image/jpeg", 0.88)); } catch (e) { return file; } }
 async function drawBoxes(file, r) { try { const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), cv = $("#pc"); const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)); cv.width = bmp.width * k; cv.height = bmp.height * k; const g = cv.getContext("2d"); g.drawImage(bmp, 0, 0, cv.width, cv.height); const sx = cv.width / r.width, sy = cv.height / r.height; g.lineWidth = 2; g.strokeStyle = "#22c55e"; r.boxes.forEach(b => g.strokeRect(b[0] * sx, b[1] * sy, (b[2] - b[0]) * sx, (b[3] - b[1]) * sy)); g.fillStyle = "rgba(0,0,0,.65)"; g.fillRect(8, 8, 190, 34); g.fillStyle = "#fff"; g.font = "bold 18px sans-serif"; g.fillText(t("headcount") + ": " + r.person_count, 16, 31); cv.hidden = false; } catch (e) {} }

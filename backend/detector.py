@@ -4,7 +4,11 @@ Model: Ultralytics YOLO11 (COCO-trained), exported to ONNX, class 0 = person. Ru
 onnxruntime, so it needs no GPU or PyTorch on the server.
 Crowd photos have many small, distant people, so the photo is also split into overlapping tiles
 (slicing-aided inference); detections from the tiles and the full frame are merged with NMS.
-No face recognition is done: the model only finds "a person" and the result is a number.
+Tightly packed crowds (people standing or sitting shoulder to shoulder, rows of seated villagers) hide most bodies, so a
+person detector misses many of them. A second, tiny model (YuNet face detector, MIT licence, opencv_zoo) finds the small
+faces in such crowds; any face that is not already the head of a detected person counts as one more person.
+No face recognition is done: the models only find "a person" or "a face" and the result is a number. Every face found is
+blurred before the photo is stored.
 """
 import os
 import threading
@@ -18,7 +22,11 @@ INPUT = 640
 CONF = float(os.environ.get("SP_DET_CONF", "0.30"))
 _session = None
 _lock = threading.Lock()
-MODEL_NAME = "YOLO11s person detection (tiled)"
+FACE_PATH = Path(os.environ.get("SP_FACE_MODEL", Path(__file__).resolve().parent / "models" / "face_detector.onnx"))
+FACE_CONF = float(os.environ.get("SP_FACE_CONF", "0.6"))
+SURE_FACE = 0.75
+_face = None
+MODEL_NAME = "YOLO11s person + YuNet face detection (tiled)"
 
 
 def available() -> bool:
@@ -42,6 +50,18 @@ def session():
                 so.intra_op_num_threads = max(1, min(4, os.cpu_count() or 1))
                 _session = ort.InferenceSession(_load_model_bytes(), so, providers=["CPUExecutionProvider"])
     return _session
+
+
+def face_session():
+    global _face
+    if _face is None and FACE_PATH.exists():
+        with _lock:
+            if _face is None:
+                import onnxruntime as ort
+                so = ort.SessionOptions()
+                so.intra_op_num_threads = max(1, min(4, os.cpu_count() or 1))
+                _face = ort.InferenceSession(FACE_PATH.read_bytes(), so, providers=["CPUExecutionProvider"])
+    return _face
 
 
 def _letterbox(img: Image.Image):
@@ -92,6 +112,7 @@ def _nms(b, iou=0.5, ios=0.75):
     return b[keep]
 
 
+TILE_TALL = float(os.environ.get("SP_TILE_TALL", "0.7"))
 TILE, OVERLAP, MAX_TILES = 520, 1.25, 5   # tuned on crowd test images
 
 
@@ -110,9 +131,7 @@ def _tiles(w, h):
     return out
 
 
-def count_people(img: Image.Image):
-    """Returns (count, boxes[[x1,y1,x2,y2,conf], ...]) in original image pixels."""
-    img = img.convert("RGB")
+def _persons(img: Image.Image):
     w, h = img.size
     dets = [_infer(img)]
     for (x0, y0, x1, y1) in _tiles(w, h):
@@ -124,10 +143,138 @@ def count_people(img: Image.Image):
             if y0 > 0: m &= d[:, 1] > y0 + 3
             if x1 < w: m &= d[:, 2] < x1 - 3
             if y1 < h: m &= d[:, 3] < y1 - 3
+            # a big person in a tile is usually only part of someone the full frame already sees whole
+            m &= (d[:, 3] - d[:, 1]) < (y1 - y0) * TILE_TALL
             d = d[m]
         dets.append(d)
     allb = np.concatenate([d for d in dets if len(d)] or [np.zeros((0, 5), np.float32)])
     allb[:, [0, 2]] = allb[:, [0, 2]].clip(0, w)
     allb[:, [1, 3]] = allb[:, [1, 3]].clip(0, h)
-    final = _nms(allb)
-    return len(final), [[round(float(v), 1) for v in r[:4]] + [round(float(r[4]), 2)] for r in final]
+    return _nms(allb)
+
+
+FT = 640  # face model input (fixed)
+
+
+def _face_tile(tile: Image.Image):
+    """YuNet on one tile of at most 640x640 (pasted top-left). Returns [x1,y1,x2,y2,score] in tile pixels."""
+    canvas = Image.new("RGB", (FT, FT), (0, 0, 0))
+    canvas.paste(tile, (0, 0))
+    x = np.ascontiguousarray(np.asarray(canvas, dtype=np.float32)[:, :, ::-1].transpose(2, 0, 1)[None])  # BGR, 0-255
+    s = face_session()
+    o = dict(zip([v.name for v in s.get_outputs()], s.run(None, {s.get_inputs()[0].name: x})))
+    out = []
+    for st in (8, 16, 32):
+        cols = FT // st
+        sc = np.sqrt(o[f"cls_{st}"][0, :, 0].clip(0, 1) * o[f"obj_{st}"][0, :, 0].clip(0, 1))
+        k = np.where(sc >= FACE_CONF)[0]
+        if not len(k):
+            continue
+        bb = o[f"bbox_{st}"][0][k]
+        cx = (k % cols + bb[:, 0]) * st; cy = (k // cols + bb[:, 1]) * st
+        bw = np.exp(bb[:, 2]) * st; bh = np.exp(bb[:, 3]) * st
+        out.append(np.stack([cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, sc[k]], 1))
+    return np.concatenate(out) if out else np.zeros((0, 5), np.float32)
+
+
+def _faces_tiled(img: Image.Image, sc: float):
+    """Faces in 640 px tiles of the photo scaled by sc. Faces cut by an inner tile edge, or too big to fit well in a
+    tile, are left to the neighbouring tile or the coarser pass."""
+    w, h = img.size
+    big = img if sc == 1 else img.resize((max(1, round(w * sc)), max(1, round(h * sc))), Image.BILINEAR)
+    W, H = big.size
+    step = 512
+    xs = list(range(0, max(1, W - FT + 1), step)) or [0]
+    ys = list(range(0, max(1, H - FT + 1), step)) or [0]
+    if xs[-1] + FT < W: xs.append(W - FT)
+    if ys[-1] + FT < H: ys.append(H - FT)
+    found = []
+    for y in ys:
+        for x in xs:
+            x1, y1 = min(W, x + FT), min(H, y + FT)
+            d = _face_tile(big.crop((x, y, x1, y1)))
+            if not len(d):
+                continue
+            m = (d[:, 2] - d[:, 0]) < 110
+            if x > 0: m &= d[:, 0] > 2
+            if y > 0: m &= d[:, 1] > 2
+            if x1 < W: m &= d[:, 2] < x1 - x - 2
+            if y1 < H: m &= d[:, 3] < y1 - y - 2
+            d = d[m]
+            d[:, [0, 2]] += x; d[:, [1, 3]] += y; d[:, :4] /= sc
+            found.append(d)
+    return found
+
+
+def _faces(img: Image.Image):
+    """Faces at up to three scales: the whole photo shrunk to 640 (large, close faces), 640 px tiles at 1600 px, and
+    640 px tiles at full size up to 4000 px (small faces at the back of a crowd; small photos are enlarged first)."""
+    if face_session() is None:
+        return np.zeros((0, 5), np.float32)
+    w, h = img.size
+    L = max(w, h)
+    r = FT / L
+    found = []
+    d = _face_tile(img.resize((max(1, round(w * r)), max(1, round(h * r))), Image.BILINEAR))
+    if len(d):
+        d[:, :4] /= r; found.append(d)
+    fine = min(4000 / L, max(1.0, 1600 / L))
+    if L * fine > 2400:
+        found += _faces_tiled(img, 1600 / L)
+    found += _faces_tiled(img, fine)
+    allf = np.concatenate(found) if found else np.zeros((0, 5), np.float32)
+    allf[:, [0, 2]] = allf[:, [0, 2]].clip(0, w)
+    allf[:, [1, 3]] = allf[:, [1, 3]].clip(0, h)
+    return _nms(allf, 0.3, 0.6)
+
+
+def _match(persons, faces):
+    """Each detected person can own at most one face: one whose centre is inside the upper part of the person box and
+    which is narrower than the person. Returns a mask of faces that belong to nobody (= extra people)."""
+    free = np.ones(len(faces), bool)
+    if not len(persons) or not len(faces):
+        return free
+    fcx = (faces[:, 0] + faces[:, 2]) / 2; fcy = (faces[:, 1] + faces[:, 3]) / 2; fw = faces[:, 2] - faces[:, 0]
+    pairs = []
+    for i, (x1, y1, x2, y2, _) in enumerate(persons):
+        pw, ph = x2 - x1, y2 - y1
+        top = y1 + max(ph * 0.6, pw * 0.8)
+        ok = (fcx > x1) & (fcx < x2) & (fcy > y1 - 0.1 * ph) & (fcy < top) & (fw < pw * 0.95) & (fw > pw * 0.05)
+        hx = (x1 + x2) / 2; hy = y1 + min(ph, pw) * 0.2  # where the head usually is
+        for j in np.where(ok)[0]:
+            pairs.append((abs(fcx[j] - hx) / pw + abs(fcy[j] - hy) / ph, i, j))
+    used = set()
+    for _, i, j in sorted(pairs):
+        if i in used or not free[j]:
+            continue
+        used.add(i); free[j] = False
+    return free
+
+
+def detect(img: Image.Image):
+    """Returns {"count", "boxes": people [[x1,y1,x2,y2,conf], ...] (persons, then extra people found only by their
+    face, marked with a 6th value 1), "faces": every face found [[x1,y1,x2,y2,conf], ...]} in original image pixels."""
+    img = img.convert("RGB")
+    persons = _persons(img)
+    faces = _faces(img)
+    free = _match(persons, faces)
+    # a lone, unsure face is often a pattern on a wall or a blurred background; in a real crowd many faces are clear,
+    # so unsure faces are trusted only when the photo has several clear ones
+    crowd = int((faces[:, 4] >= SURE_FACE).sum()) >= 6 if len(faces) else False
+    if len(faces):
+        keep = free & (faces[:, 4] >= (FACE_CONF if crowd else SURE_FACE))
+        sure = faces[faces[:, 4] >= SURE_FACE]
+        if len(sure):  # a speck far smaller than the clear faces in the same photo is a pattern, not a person
+            keep &= (faces[:, 2] - faces[:, 0]) >= 0.2 * float(np.median(sure[:, 2] - sure[:, 0]))
+        extra = faces[keep]
+    else:
+        extra = faces
+    rnd = lambda r: [round(float(v), 1) for v in r[:4]] + [round(float(r[4]), 2)]
+    boxes = [rnd(r) for r in persons] + [rnd(r) + [1] for r in extra]
+    return {"count": len(boxes), "boxes": boxes, "faces": [rnd(r) for r in faces]}
+
+
+def count_people(img: Image.Image):
+    """Returns (count, boxes) in original image pixels."""
+    r = detect(img)
+    return r["count"], r["boxes"]

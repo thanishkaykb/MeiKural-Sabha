@@ -1552,6 +1552,27 @@ def meeting_detail(mid: int, user=Depends(current_user), con=Depends(get_db)):
     return s
 
 
+@app.get("/api/live-codes")
+def live_codes(user=Depends(official), con=Depends(get_db)):
+    """Attendance codes of the meetings in progress right now, for the big code panel that opens by itself on officials'
+    and administrators' screens when a meeting starts. Citizens never get the code: they type what is shown in the hall."""
+    now = time.time()
+    q = ("SELECT m.id, m.kind, m.title, m.occasion, m.venue, m.starts_at, m.ends_at, g.name gp_name, g.block "
+         "FROM meetings m LEFT JOIN gps g ON g.id=m.gp_id WHERE m.starts_at<=? AND m.ends_at>=?")
+    args = [now, now]
+    if user["role"] != "admin":
+        q += " AND m.gp_id=?"; args.append(user["gp_id"] or -1)
+    rows = con.execute(q + " ORDER BY m.starts_at DESC LIMIT 12", args).fetchall()
+    win, left = current_window(now), int(CODE_WINDOW_SECONDS - now % CODE_WINDOW_SECONDS)
+    out = []
+    for r in rows:
+        n = con.execute("SELECT COUNT(*) n FROM checkins WHERE meeting_id=?", (r["id"],)).fetchone()["n"]
+        out.append({**dict(r), "code": meeting_code(app.state.secret, r["id"], win), "expires_in": left, "checkins": int(n or 0)})
+    nxt = con.execute("SELECT MIN(starts_at) t FROM meetings WHERE starts_at>?" + ("" if user["role"] == "admin" else " AND gp_id=?"),
+                      [now] + ([] if user["role"] == "admin" else [user["gp_id"] or -1])).fetchone()["t"]
+    return {"meetings": out, "window_seconds": CODE_WINDOW_SECONDS, "next_start": nxt}
+
+
 @app.get("/api/meetings/{mid}/code")
 def live_code(mid: int, user=Depends(official), con=Depends(get_db)):
     m = own_meeting(con, user, mid)

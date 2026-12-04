@@ -124,6 +124,22 @@ textarea{min-height:96px;resize:vertical}
 .disp .c{font-size:clamp(2.2rem,6vw,3.2rem);font-weight:800;letter-spacing:.18em;color:var(--gold);font-variant-numeric:tabular-nums}
 .bar{height:10px;background:light-dark(#efe7e1,#352e33);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--m)}
 .disp .bar{background:#ffffff22}.disp .bar i{background:var(--gold);transition:width 1s linear}
+.bigcode{position:relative;z-index:5;background:#1a0a0d;color:#fff;box-shadow:0 6px 24px #0006}
+.bigcode .bc-in{max-width:1100px;margin:0 auto;padding:14px 16px 18px;text-align:center}
+.bigcode .bc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bigcode .bc-live{color:#4ade80;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:.9rem}
+.bigcode .btn.o{color:#fff;border-color:#ffffff66;background:transparent}
+.bigcode h2{margin:8px 0 2px;color:#fff;font-size:clamp(1.1rem,3vw,1.6rem)}.bigcode .bc-sub{margin:0;color:#ffffffb3}
+.bigcode .bc-lbl{margin:10px 0 0;color:#ffffffcc;font-size:1rem}
+.bigcode .bc-code{font-size:clamp(3.4rem,15vw,9rem);line-height:1.05;font-weight:900;letter-spacing:.14em;color:var(--gold);font-variant-numeric:tabular-nums;margin:4px 0 8px}
+.bigcode .bar{height:8px;border-radius:6px;background:#ffffff22;overflow:hidden;max-width:520px;margin:0 auto}.bigcode .bar i{display:block;height:100%;background:var(--gold);transition:width 1s linear}
+.bigcode .bc-left{margin:8px 0 0;color:#ffffffcc}.bigcode .bc-note{margin:12px 0 0;font-size:.85rem;color:#ffffff99}
+.bigcode .bc-m.sm .bc-code{font-size:clamp(2rem,7vw,3.4rem)}.bigcode .bc-m.sm .bc-lbl{display:none}
+.bigcode .bc-m+.bc-m{border-top:1px solid #ffffff22;margin-top:14px;padding-top:6px}
+.bigcode:fullscreen{display:flex;align-items:center;justify-content:center;overflow:auto}.bigcode:fullscreen .bc-code{font-size:min(22vw,40vh)}
+.bigcode.mini{position:fixed;top:auto;bottom:84px;inset-inline-end:16px;background:transparent;box-shadow:none}
+.bigcode .bc-pill{display:flex;align-items:center;gap:8px;background:#1a0a0d;color:#fff;border:2px solid var(--gold);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer;box-shadow:0 6px 20px #0005}
+.bigcode .bc-pill svg{width:18px;height:18px}.bigcode .bc-pill b{color:var(--gold);font-size:1.3rem;letter-spacing:.1em;font-variant-numeric:tabular-nums}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{background:light-dark(#f4ebe6,#2a2328);font-weight:700}
