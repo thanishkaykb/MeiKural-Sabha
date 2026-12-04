@@ -131,6 +131,12 @@ def test_meeting_checkin_flow_with_verification():
     assert m["quorum"] == 100  # from population
     code = o.get(f"/api/meetings/{mid}/code").json()["code"]
     assert cit.get(f"/api/meetings/{mid}/code").status_code == 403
+    # the big code panel: officials of this panchayat and the administrator get the live code, citizens and the public never
+    lc = o.get("/api/live-codes").json()
+    assert [x["code"] for x in lc["meetings"] if x["id"] == mid] == [code]
+    assert cit.get("/api/live-codes").status_code == 403 and C().get("/api/live-codes").status_code == 401
+    other_gp = official(a_gp(C(), 2), "9876500017").get("/api/live-codes").json()
+    assert all(x["id"] != mid for x in other_gp["meetings"])
     pub = C()  # check-in works without an account
     assert pub.post("/api/checkin/start", json={"code": "000000" if code != "000000" else "111111"}, headers=H).status_code == 422
     st = pub.post("/api/checkin/start", json={"code": code}, headers=H).json()
@@ -177,11 +183,25 @@ def test_meeting_checkin_flow_with_verification():
 
 def test_headcount_on_real_photo_if_available():
     import detector
-    p = Path("/usr/local/lib/python3.13/site-packages/ultralytics/assets/bus.jpg")
+    p = Path(__file__).resolve().parent / "data" / "bus.jpg"
     if not p.exists():
         pytest.skip("sample photo not available")
     n, boxes = detector.count_people(Image.open(p))
     assert n == 4 and len(boxes) == 4
+    # two people close to the camera: the face finder must not add a third from the blurred crowd behind them
+    r = detector.detect(Image.open(p.parent / "zidane.jpg"))
+    assert r["count"] == 2 and len(r["faces"]) >= 2
+
+
+def test_face_only_people_are_counted_and_blurred():
+    """People hidden behind others in a packed crowd are found by their face; each one counts and is blurred."""
+    import detector
+    if not detector.FACE_PATH.exists():
+        pytest.skip("face model not available")
+    persons = np.array([[0, 0, 100, 300, 0.9]], np.float32)
+    faces = np.array([[30, 10, 70, 60, 0.9], [200, 20, 240, 70, 0.9]], np.float32)
+    free = detector._match(persons, faces)
+    assert free.tolist() == [False, True]  # the first face is the person's own head, the second is someone else
 
 
 # ------------------------------------------------------------------ resolutions are tamper-evident

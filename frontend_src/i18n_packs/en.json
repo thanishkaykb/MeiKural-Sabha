@@ -213,5 +213,12 @@
 "fc14_total": "14th Finance Commission, 2015-20",
 "state_stats_title": "Panchayati Raj in Tamil Nadu: basic statistics",
 "doc_bspri": "Basic Statistics of Panchayati Raj Institutions 2025",
-"doc_bspri_d": "Ministry of Panchayati Raj: panchayats, elected representatives, plans and Finance Commission grants"
+"doc_bspri_d": "Ministry of Panchayati Raj: panchayats, elected representatives, plans and Finance Commission grants",
+"bc_title": "Attendance code",
+"bc_live": "Gram Sabha in progress",
+"bc_code": "Code",
+"bc_tell": "Tell people this code. They type it in the app to mark attendance.",
+"bc_full": "Full screen",
+"bc_min": "Minimise",
+"bc_note": "Only administrators and Panchayat officials see this code. It changes every 15 minutes."
 }

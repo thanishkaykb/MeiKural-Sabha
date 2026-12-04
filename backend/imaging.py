@@ -130,12 +130,21 @@ def analyse(data: bytes, meeting_start: float, meeting_end: float, existing, tak
             break
 
     import detector
-    count, boxes = detector.count_people(img)
-    for x1, y1, x2, y2, _ in boxes:  # privacy: blur the head area of every detected person before saving
-        hy = y1 + (y2 - y1) * 0.25
-        region = (int(x1), int(y1), int(x2), int(hy))
+    found = detector.detect(img)
+    count, boxes = found["count"], found["boxes"]
+    regions = []  # privacy: blur the head area of every detected person, and every face found, before saving
+    for b in boxes:
+        x1, y1, x2, y2 = b[:4]
+        if len(b) > 5:  # a person found only by their face: the box is the face
+            continue
+        regions.append((x1, y1, x2, y1 + (y2 - y1) * 0.25))
+    for x1, y1, x2, y2, _ in found["faces"]:
+        px, py = (x2 - x1) * 0.25, (y2 - y1) * 0.25
+        regions.append((x1 - px, y1 - py, x2 + px, y2 + py))
+    for x1, y1, x2, y2 in regions:
+        region = (max(0, int(x1)), max(0, int(y1)), min(img.width, int(x2)), min(img.height, int(y2)))
         if region[2] > region[0] + 1 and region[3] > region[1] + 1:
-            img.paste(img.crop(region).filter(ImageFilter.GaussianBlur(max(6, (x2 - x1) / 6))), region)
+            img.paste(img.crop(region).filter(ImageFilter.GaussianBlur(max(4, (x2 - x1) / 6))), region)
 
     img.thumbnail((1600, 1600))
     out = io.BytesIO()
