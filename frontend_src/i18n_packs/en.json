@@ -485,5 +485,18 @@
 "hl_cm": "Tamil Nadu CM Helpline",
 "hl_aadhaar": "Aadhaar helpline",
 "hl_kisan": "Kisan Call Centre (farmers)",
-"hl_health": "Health advice"
+"hl_health": "Health advice",
+"report_gp_full": "Full report: {g} (CSV)",
+"download_reports_sub": "The full report has your panchayat's profile, PAI scores by theme with block, district and state averages, ranks, meetings, resolutions, budget, works, grievance counts, health camps and SHGs. Block, district and state files list every village panchayat with PAI, ranks and activity. Opens in Excel or Google Sheets.",
+"dl_empty": "The file came back empty. Please try again in a minute.",
+"dl_done": "Download started.",
+"el_your_answers": "Your answers",
+"el_edit": "Change answers",
+"el_need_one": "Answer at least one question to see your schemes.",
+"err_timeout": "This is taking too long. Check your connection and try again.",
+"hr_cta_title": "My medical reports",
+"hr_cta_sub": "Upload a lab report or prescription photo, see what each result means with colour-coded charts over time, and keep reports for your family members too. Only you can see them.",
+"hr_cta_up": "Upload a report",
+"hr_cta_charts": "Results and charts",
+"hr_cta_family": "Add family member"
 }

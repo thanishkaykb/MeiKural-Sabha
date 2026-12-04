@@ -1325,9 +1325,177 @@ def pai_gp(gp_id: int, con=Depends(get_db)):
             "meta": pai_meta(con)}
 
 
+def _fmt_d(ts):
+    return datetime.fromtimestamp(ts, IST).strftime("%Y-%m-%d") if ts else ""
+
+
+def _activity_by_gp(con, where, args):
+    """Site activity per village panchayat (counts only, no personal details), for the downloadable reports."""
+    ids = [r[0] for r in con.execute(f"SELECT id FROM gps WHERE {where}", args)]
+    out = {i: {} for i in ids}
+    if not ids:
+        return out
+    scope = f"gp_id IN (SELECT id FROM gps WHERE {where})"
+    q = [
+        ("meetings_held", f"SELECT gp_id, COUNT(*) n FROM meetings WHERE {scope} AND starts_at<=? GROUP BY gp_id", args + (time.time(),)),
+        ("gram_sabhas", f"SELECT gp_id, COUNT(*) n FROM meetings WHERE {scope} AND kind='gram' AND starts_at<=? GROUP BY gp_id", args + (time.time(),)),
+        ("mahila_sabhas", f"SELECT gp_id, COUNT(*) n FROM meetings WHERE {scope} AND kind='mahila' AND starts_at<=? GROUP BY gp_id", args + (time.time(),)),
+        ("attendance", f"SELECT m.gp_id, COUNT(*) n FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.{scope} "
+                       "AND c.verify_status<>'not_attended' GROUP BY m.gp_id", args),
+        ("women_attendance", f"SELECT m.gp_id, COUNT(*) n FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.{scope} "
+                             "AND c.verify_status<>'not_attended' AND c.gender='female' GROUP BY m.gp_id", args),
+        ("resolutions", f"SELECT m.gp_id, COUNT(*) n FROM resolutions r JOIN meetings m ON m.id=r.meeting_id WHERE m.{scope} GROUP BY m.gp_id", args),
+        ("works", f"SELECT gp_id, COUNT(*) n FROM works WHERE {scope} GROUP BY gp_id", args),
+        ("works_completed", f"SELECT gp_id, COUNT(*) n FROM works WHERE {scope} AND status='Completed' GROUP BY gp_id", args),
+        ("works_sanctioned_rs", f"SELECT gp_id, SUM(sanctioned) n FROM works WHERE {scope} GROUP BY gp_id", args),
+        ("works_spent_rs", f"SELECT gp_id, SUM(spent) n FROM works WHERE {scope} GROUP BY gp_id", args),
+        ("grievances", f"SELECT gp_id, COUNT(*) n FROM grievances WHERE {scope} GROUP BY gp_id", args),
+        ("grievances_resolved", f"SELECT gp_id, COUNT(*) n FROM grievances WHERE {scope} AND status='Resolved' GROUP BY gp_id", args),
+        ("health_camps", f"SELECT gp_id, COUNT(*) n FROM camps WHERE {scope} AND cancelled=0 GROUP BY gp_id", args),
+        ("shgs", f"SELECT gp_id, COUNT(*) n FROM shgs WHERE {scope} GROUP BY gp_id", args),
+        ("registered_citizens", f"SELECT gp_id, COUNT(*) n FROM users WHERE {scope} AND role='citizen' AND active=1 GROUP BY gp_id", args),
+    ]
+    for key, sql, a in q:
+        for r in con.execute(sql, a):
+            if r["gp_id"] in out:
+                out[r["gp_id"]][key] = round(float(r["n"]), 2) if key.endswith("_rs") else int(r["n"])
+    return out
+
+
+ACTIVITY_COLS = ["registered_citizens", "meetings_held", "gram_sabhas", "mahila_sabhas", "attendance", "women_attendance", "resolutions",
+                 "works", "works_completed", "works_sanctioned_rs", "works_spent_rs", "grievances", "grievances_resolved", "health_camps", "shgs"]
+
+
+def _ranks(con):
+    """PAI 2.0 rank of every scored village panchayat in its block, district and the state."""
+    rows = con.execute("SELECT id, block_id, district_id, state, pai2 FROM gps WHERE pai2 IS NOT NULL").fetchall()
+    out = {}
+    for key, col in (("block", "block_id"), ("district", "district_id"), ("state", "state")):
+        groups = {}
+        for r in rows:
+            groups.setdefault(r[col], []).append(r)
+        for g in groups.values():
+            g.sort(key=lambda r: -r["pai2"])
+            for i, r in enumerate(g):
+                above = i
+                while above > 0 and g[above - 1]["pai2"] == r["pai2"]:
+                    above -= 1
+                out.setdefault(r["id"], {})[key] = (above + 1, len(g))
+    return out
+
+
+def _gp_report(con, g, meta):
+    """Everything the site holds about one village panchayat, section by section (opens in Excel or Google Sheets)."""
+    S = []
+    add = S.append
+    gid = g["id"]
+    add(["MeiKural Sabha – village panchayat report"])
+    add(["Village panchayat", g["name"]]); add(["Block", g["block"]]); add(["District", g["district"]]); add(["State", g["state"]])
+    add(["Report generated", datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")])
+    add(["PAI source", meta.get("source", ""), "retrieved on", meta.get("fetched_at", "")])
+    add([])
+    add(["PANCHAYAT PROFILE"])
+    info = con.execute("SELECT * FROM gp_info WHERE gp_id=?", (gid,)).fetchone()
+    add(["District LGD code", g["district_id"]]); add(["Block LGD code", g["block_id"]])
+    labels = [("lgd_code", "Village panchayat LGD code"), ("head_title", "Head title"), ("head_name", "President / head"),
+              ("secretary_name", "Panchayat secretary"), ("office_address", "Office address"), ("office_hours", "Office hours"),
+              ("email", "Office email"), ("population", "Population"), ("households", "Households"), ("wards", "Wards")]
+    for k, lab in labels:
+        v = info[k] if info else None
+        add([lab, "" if v in (None, "") else v] + ([] if v not in (None, "") else ["not entered yet by the panchayat"]))
+    if info and info["population"]:
+        add(["Gram Sabha quorum (from population)", db.quorum_for(info["population"])])
+    add([])
+    add(["PANCHAYAT ADVANCEMENT INDEX (PAI)"])
+    rk = _ranks(con).get(gid, {})
+    add(["Overall PAI 2.0 (2023-24)", "" if g["pai2"] is None else g["pai2"], (grade_of(g["pai2"]) or {}).get("grade", "")])
+    add(["Overall PAI 1.0 (2022-23)", "" if g["pai1"] is None else g["pai1"], (grade_of(g["pai1"]) or {}).get("grade", "")])
+    for key, lab in (("block", "Rank in block"), ("district", "Rank in district"), ("state", "Rank in state")):
+        if key in rk:
+            add([lab, rk[key][0], "of", rk[key][1]])
+    add([])
+    bavg = _avg_themes(con, "block_id=?", (g["block_id"],)) or [None] * 9
+    davg = _avg_themes(con, "district_id=?", (g["district_id"],)) or [None] * 9
+    savg = _avg_themes(con, "state=?", (g["state"],)) or [None] * 9
+    t2 = json.loads(g["pai2_themes"]) if g["pai2_themes"] else [[None, None]] * 9
+    t1 = json.loads(g["pai1_themes"]) if g["pai1_themes"] else [[None, None]] * 9
+    add(["Theme", "PAI 2.0 score (2023-24)", "Grade", "Block average", "District average", "State average", "PAI 1.0 score (2022-23)", "Change"])
+    for i, th in enumerate(THEMES):
+        s2, s1 = t2[i][0], t1[i][0]
+        add([f"{i + 1}. {th}", "" if s2 is None else s2, (grade_of(s2) or {}).get("grade", ""), bavg[i] if bavg[i] is not None else "",
+             davg[i] if davg[i] is not None else "", savg[i] if savg[i] is not None else "", "" if s1 is None else s1,
+             "" if s1 is None or s2 is None else round(s2 - s1, 2)])
+    add([])
+
+    def section(title, head, sql, args, fmt, empty="None recorded on this website yet."):
+        add([title])
+        rows = con.execute(sql, args).fetchall()
+        add(head)
+        for r in rows:
+            add(fmt(r))
+        if not rows:
+            add([empty])
+        add([])
+
+    section("OFFICIALS ON THIS WEBSITE", ["Name", "Designation"],
+            "SELECT name, designation FROM users WHERE gp_id=? AND role='official' AND active=1 ORDER BY name", (gid,),
+            lambda r: [r["name"], r["designation"]])
+    section("GRAM SABHA, MAHILA SABHA AND SPECIAL MEETINGS",
+            ["Date", "Type", "Title", "Occasion", "Venue", "Chairperson", "Quorum needed", "Attendance", "Women", "Quorum met", "Minutes recorded"],
+            "SELECT m.*, (SELECT COUNT(*) FROM checkins c WHERE c.meeting_id=m.id AND c.verify_status<>'not_attended') att, "
+            "(SELECT COUNT(*) FROM checkins c WHERE c.meeting_id=m.id AND c.verify_status<>'not_attended' AND c.gender='female') wom "
+            "FROM meetings m WHERE m.gp_id=? ORDER BY m.starts_at DESC", (gid,),
+            lambda r: [_fmt_d(r["starts_at"]), {"gram": "Grama Sabha", "mahila": "Mahila Sabha", "special": "Special"}.get(r["kind"], r["kind"]),
+                       r["title"], r["occasion"], r["venue"], r["chairperson"], r["quorum"], r["att"], r["wom"],
+                       ("Yes" if r["att"] >= r["quorum"] else "No") if r["quorum"] and r["starts_at"] <= time.time() else "",
+                       "Yes" if (r["mom_text"] or r["mom_name"]) else "No"])
+    section("RESOLUTIONS", ["Meeting date", "Number", "Subject", "Decision", "Votes for", "Against", "Abstain", "Implementation", "Version"],
+            "SELECT r.*, m.starts_at FROM resolutions r JOIN meetings m ON m.id=r.meeting_id WHERE m.gp_id=? ORDER BY m.starts_at DESC, r.number", (gid,),
+            lambda r: [_fmt_d(r["starts_at"]), r["number"], r["subject"], r["decision"], r["votes_for"] if r["votes_for"] is not None else "",
+                       r["votes_against"] if r["votes_against"] is not None else "", r["votes_abstain"] if r["votes_abstain"] is not None else "",
+                       r["impl_status"], r["version"]])
+    section("BUDGET (RECEIPTS AND EXPENDITURE)", ["Year", "Type", "Head", "Amount (Rs)", "Notes"],
+            "SELECT * FROM budget_lines WHERE gp_id=? ORDER BY year DESC, kind DESC, head", (gid,),
+            lambda r: [r["year"], r["kind"].title(), r["head"], r["amount"], r["notes"]])
+    section("SCHEME FUNDS", ["Year", "Scheme", "Opening (Rs)", "Received (Rs)", "Spent (Rs)", "Balance (Rs)"],
+            "SELECT * FROM scheme_funds WHERE gp_id=? ORDER BY year DESC, scheme", (gid,),
+            lambda r: [r["year"], r["scheme"], r["opening"], r["received"], r["spent"], round(r["opening"] + r["received"] - r["spent"], 2)])
+    section("WORKS AND SOCIAL AUDIT",
+            ["Work", "Scheme", "Ward", "Agency", "Sanctioned (Rs)", "Spent (Rs)", "Progress %", "Status", "Start", "End", "Citizen rating (avg of 5)", "Ratings"],
+            "SELECT w.*, (SELECT AVG(rating) FROM work_feedback f WHERE f.work_id=w.id) avg_r, "
+            "(SELECT COUNT(*) FROM work_feedback f WHERE f.work_id=w.id) n_r FROM works w WHERE w.gp_id=? ORDER BY w.updated_at DESC", (gid,),
+            lambda r: [r["name"], r["scheme"], r["ward"], r["agency"], r["sanctioned"], r["spent"], r["progress"], r["status"], r["start_date"],
+                       r["end_date"], round(float(r["avg_r"]), 1) if r["avg_r"] is not None else "", r["n_r"]])
+    section("GRIEVANCES (COUNTS ONLY, NO NAMES)", ["Category", "Status", "Number"],
+            "SELECT category, status, COUNT(*) n FROM grievances WHERE gp_id=? GROUP BY category, status ORDER BY category, status", (gid,),
+            lambda r: [r["category"], r["status"], r["n"]])
+    section("HEALTH CAMPS", ["Date", "Camp", "Type", "Organiser", "Venue", "Capacity", "Registered", "Attended", "Cancelled"],
+            "SELECT c.*, (SELECT COUNT(*) FROM camp_regs x WHERE x.camp_id=c.id) reg, "
+            "(SELECT COUNT(*) FROM camp_regs x WHERE x.camp_id=c.id AND x.attended=1) att FROM camps c WHERE c.gp_id=? ORDER BY c.starts_at DESC", (gid,),
+            lambda r: [_fmt_d(r["starts_at"]), r["title"], r["camp_type"], r["organiser"], r["venue"], r["capacity"], r["reg"], r["att"],
+                       "Yes" if r["cancelled"] else "No"])
+    section("SELF-HELP GROUPS", ["Name", "Activity", "Members", "Formed", "Bank linked", "Products"],
+            "SELECT * FROM shgs WHERE gp_id=? ORDER BY name", (gid,),
+            lambda r: [r["name"], r["activity"], r["members"], r["formed_year"] or "", "Yes" if r["bank_linked"] else "No", r["products"]])
+    section("WOMEN EMPOWERMENT ACTIVITIES", ["Date", "Activity", "Type", "Participants"],
+            "SELECT * FROM women_activities WHERE gp_id=? ORDER BY held_on DESC", (gid,),
+            lambda r: [r["held_on"], r["title"], r["kind"], r["participants"]])
+    section("SCHEME HELP REQUESTS (COUNTS ONLY)", ["Scheme", "Status", "Number"],
+            "SELECT s.name, a.status, COUNT(*) n FROM scheme_applications a JOIN schemes s ON s.id=a.scheme_id WHERE a.gp_id=? "
+            "GROUP BY s.name, a.status ORDER BY s.name", (gid,),
+            lambda r: [r["name"], r["status"], r["n"]])
+    section("NOTICES TO VILLAGERS", ["Date", "Title"],
+            "SELECT created_at, title FROM announcements WHERE gp_id=? ORDER BY created_at DESC LIMIT 100", (gid,),
+            lambda r: [_fmt_d(r["created_at"]), r["title"]])
+    add(["Note: Meri Panchayat (meripanchayat.gov.in) does not offer data that servers can read, so profile details come from what the panchayat"
+         " enters on this website. PAI figures are the official Ministry of Panchayati Raj scores."])
+    return S
+
+
 @app.get("/api/reports/pai.csv")
 def report_pai_csv(scope: Literal["state", "district", "block", "gp"] = "district", id: Optional[int] = None, con=Depends(get_db)):
-    """Downloadable PAI report straight from the stored official data, with source and reporting year on every row."""
+    """Downloadable reports: one village panchayat in full (profile, PAI by theme, meetings, resolutions, budget, works,
+    grievance counts, camps, SHGs), or every village panchayat of a block, district or the state with PAI, ranks and activity."""
     import csv
     where, args, label = "1=1", (), "tamil-nadu"
     if scope in ("district", "block", "gp"):
@@ -1344,22 +1512,34 @@ def report_pai_csv(scope: Literal["state", "district", "block", "gp"] = "distric
     meta = pai_meta(con) or {}
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["state", "district_lgd_code", "district", "block_lgd_code", "block", "gram_panchayat",
-                "pai2_overall_2023_24", "pai2_grade"] + [f"pai2_{i + 1}_{t}" for i, t in enumerate(THEMES)]
-               + ["pai1_overall_2022_23"] + [f"pai1_{i + 1}_{t}" for i, t in enumerate(THEMES)]
-               + ["gp_lgd_code", "source", "retrieved_on"])
-    for r in rows:
-        t2 = json.loads(r["pai2_themes"]) if r["pai2_themes"] else [[None, None]] * 9
-        t1 = json.loads(r["pai1_themes"]) if r["pai1_themes"] else [[None, None]] * 9
-        g = grade_of(r["pai2"])
-        w.writerow([r["state"], r["district_id"], r["district"], r["block_id"], r["block"], r["name"],
-                    "" if r["pai2"] is None else r["pai2"], g["grade"] if g else ""]
-                   + ["" if x[0] is None else x[0] for x in t2] + ["" if r["pai1"] is None else r["pai1"]]
-                   + ["" if x[0] is None else x[0] for x in t1]
-                   + ["NOT AVAILABLE FROM SOURCE", meta.get("source", ""), meta.get("fetched_at", "")])
+    if scope == "gp":
+        for line in _gp_report(con, rows[0], meta):
+            w.writerow(line)
+        name = f"panchayat-report-{label}.csv"
+    else:
+        ranks, act = _ranks(con), _activity_by_gp(con, where, args)
+        lgd = {r["gp_id"]: r["lgd_code"] for r in con.execute(f"SELECT gp_id, lgd_code FROM gp_info WHERE gp_id IN (SELECT id FROM gps WHERE {where})", args)}
+        w.writerow(["state", "district_lgd_code", "district", "block_lgd_code", "block", "gram_panchayat",
+                    "pai2_overall_2023_24", "pai2_grade", "rank_in_block", "rank_in_district", "rank_in_state"]
+                   + [f"pai2_{i + 1}_{t}" for i, t in enumerate(THEMES)]
+                   + ["pai1_overall_2022_23", "pai1_grade", "change_pai1_to_pai2"] + [f"pai1_{i + 1}_{t}" for i, t in enumerate(THEMES)]
+                   + ACTIVITY_COLS + ["gp_lgd_code", "source", "retrieved_on"])
+        for r in rows:
+            t2 = json.loads(r["pai2_themes"]) if r["pai2_themes"] else [[None, None]] * 9
+            t1 = json.loads(r["pai1_themes"]) if r["pai1_themes"] else [[None, None]] * 9
+            rk, a = ranks.get(r["id"], {}), act.get(r["id"], {})
+            w.writerow([r["state"], r["district_id"], r["district"], r["block_id"], r["block"], r["name"],
+                        "" if r["pai2"] is None else r["pai2"], (grade_of(r["pai2"]) or {}).get("grade", "")]
+                       + [f"{rk[k][0]} of {rk[k][1]}" if k in rk else "" for k in ("block", "district", "state")]
+                       + ["" if x[0] is None else x[0] for x in t2]
+                       + ["" if r["pai1"] is None else r["pai1"], (grade_of(r["pai1"]) or {}).get("grade", ""),
+                          "" if r["pai1"] is None or r["pai2"] is None else round(r["pai2"] - r["pai1"], 2)]
+                       + ["" if x[0] is None else x[0] for x in t1]
+                       + [a.get(k, 0) for k in ACTIVITY_COLS] + [lgd.get(r["id"]) or "NOT AVAILABLE FROM SOURCE", meta.get("source", ""), meta.get("fetched_at", "")])
+        name = f"pai-{scope}-{label}.csv"
     data = "\ufeff" + buf.getvalue()  # BOM so Excel opens Tamil text correctly
     return RawResponse(data.encode("utf-8"), media_type="text/csv; charset=utf-8", headers={
-        "Content-Disposition": f'attachment; filename="pai-{scope}-{label}.csv"', "Cache-Control": "public, max-age=3600"})
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @app.get("/api/data-sources")

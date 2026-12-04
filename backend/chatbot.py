@@ -369,9 +369,12 @@ def official_matches(text, n=3):
     if _OFF_ROWS is None:
         _OFF_ROWS = official_items()
     words = {w for w in norm(text).split() if len(w) >= 3 and w not in STOP or w in ("sabha", "gram", "grama")}
+    words -= {"india", "indian", "tamil", "nadu", "state"}  # too general to pick a figure on their own ("capital of India")
+    syn_hit = False
     for k, syn in OFF_SYN.items():
         if words & set(syn.split()):
             words |= set(syn.split())
+            syn_hit = True
     scored = []
     for r in _OFF_ROWS:
         lw = set(norm(r["label"]).split())
@@ -379,7 +382,7 @@ def official_matches(text, n=3):
         if hit:
             scored.append((hit, r))
     scored.sort(key=lambda x: -x[0])
-    return [r for h, r in scored[:n] if h >= (2 if len(words) > 3 else 1)]
+    return [r for h, r in scored[:n] if h >= (1 if syn_hit and len(words) <= 3 else 2)]
 
 
 def official_text():
@@ -484,6 +487,100 @@ VOICE: The visitor spoke this question and your answer will be read aloud. Keep 
 without web addresses, lists of links or symbols (say "the official website" instead)."""
 
 
+# ---------------------------------------------------------------- built-in replies (instant, no AI needed)
+# Greetings, thanks and "who are you" are answered at once in the visitor's language, so the assistant always replies,
+# even when the AI service is slow, out of quota or not set up.
+SMALL = {
+    "en": {"greet": "Vanakkam! I'm the MeiKural Sabha assistant. Ask me about government schemes you can get, your village panchayat, Gram Sabha meetings, grievances, or any other question. You can type or tap the mic and speak.",
+           "thanks": "You're welcome! Ask me anything else whenever you like.",
+           "who": "I'm the MeiKural Sabha assistant. I answer questions about village panchayats, PAI scores, meetings, schemes and how to use this website, and general questions too, in your language.",
+           "noai": "I couldn't find that in this website's data. Try asking about a district, block or village panchayat, a scheme (for example \"schemes for farmers\"), meetings or grievances. Answers to general questions need the AI service, which the site administrator has not switched on yet.",
+           "slow": "Sorry, the AI service is busy right now, so I couldn't answer that. Please try again in a few seconds, or ask about a panchayat, a scheme, meetings or grievances."},
+    "ta": {"greet": "வணக்கம்! நான் மெய்க்குரல் சபா உதவியாளர். உங்களுக்குக் கிடைக்கும் அரசுத் திட்டங்கள், உங்கள் ஊராட்சி, கிராம சபைக் கூட்டங்கள், குறைகள் அல்லது வேறு எந்தக் கேள்வியையும் கேளுங்கள். தட்டச்சு செய்யலாம் அல்லது மைக்கைத் தட்டிப் பேசலாம்.",
+           "thanks": "மிக்க மகிழ்ச்சி! வேறு ஏதாவது தேவையென்றால் எப்போது வேண்டுமானாலும் கேளுங்கள்.",
+           "who": "நான் மெய்க்குரல் சபா உதவியாளர். ஊராட்சிகள், PAI மதிப்பெண்கள், கூட்டங்கள், திட்டங்கள், இந்தத் தளத்தைப் பயன்படுத்தும் முறை மற்றும் பொதுக் கேள்விகளுக்கும் உங்கள் மொழியில் பதில் சொல்வேன்.",
+           "noai": "இந்தத் தளத்தின் தரவில் அது கிடைக்கவில்லை. ஒரு மாவட்டம், ஒன்றியம் அல்லது ஊராட்சி, ஒரு திட்டம் (எ.கா. \"விவசாயிகளுக்கான திட்டங்கள்\"), கூட்டங்கள் அல்லது குறைகள் பற்றிக் கேளுங்கள். பொதுக் கேள்விகளுக்குப் பதில் சொல்ல AI சேவை தேவை; தள நிர்வாகி அதை இன்னும் இயக்கவில்லை.",
+           "slow": "மன்னிக்கவும், AI சேவை இப்போது பிஸியாக உள்ளது. சில விநாடிகளில் மீண்டும் முயலுங்கள், அல்லது ஊராட்சி, திட்டம், கூட்டங்கள், குறைகள் பற்றிக் கேளுங்கள்."},
+    "hi": {"greet": "नमस्ते! मैं मेयकुरल सभा सहायक हूँ। आपको मिलने वाली सरकारी योजनाओं, अपनी ग्राम पंचायत, ग्राम सभा बैठकों, शिकायतों या किसी भी और सवाल के बारे में पूछें। आप टाइप कर सकते हैं या माइक दबाकर बोल सकते हैं।",
+           "thanks": "आपका स्वागत है! जब चाहें कुछ और पूछें।",
+           "who": "मैं मेयकुरल सभा सहायक हूँ। मैं पंचायतों, PAI स्कोर, बैठकों, योजनाओं, इस वेबसाइट के इस्तेमाल और सामान्य सवालों के जवाब भी आपकी भाषा में देता हूँ।",
+           "noai": "यह इस वेबसाइट के डेटा में नहीं मिला। किसी ज़िले, ब्लॉक या ग्राम पंचायत, किसी योजना (जैसे \"किसानों के लिए योजनाएँ\"), बैठकों या शिकायतों के बारे में पूछें। सामान्य सवालों के जवाब के लिए AI सेवा चाहिए, जिसे साइट प्रशासक ने अभी चालू नहीं किया है।",
+           "slow": "माफ़ कीजिए, AI सेवा अभी व्यस्त है। कुछ सेकंड में फिर कोशिश करें, या पंचायत, योजना, बैठकों या शिकायतों के बारे में पूछें।"},
+    "te": {"greet": "నమస్కారం! నేను మెయ్‌కురల్ సభ సహాయకుడిని. మీకు వచ్చే ప్రభుత్వ పథకాలు, మీ గ్రామ పంచాయతీ, గ్రామ సభ సమావేశాలు, ఫిర్యాదులు లేదా ఇంకేదైనా ప్రశ్న అడగండి. టైప్ చేయవచ్చు లేదా మైక్ నొక్కి మాట్లాడవచ్చు.",
+           "thanks": "సంతోషం! ఇంకేమైనా ఎప్పుడైనా అడగండి.",
+           "who": "నేను మెయ్‌కురల్ సభ సహాయకుడిని. పంచాయతీలు, PAI స్కోర్లు, సమావేశాలు, పథకాలు, ఈ వెబ్‌సైట్ వాడకం మరియు సాధారణ ప్రశ్నలకు కూడా మీ భాషలో సమాధానం ఇస్తాను.",
+           "noai": "ఇది ఈ వెబ్‌సైట్ డేటాలో దొరకలేదు. ఒక జిల్లా, బ్లాక్ లేదా గ్రామ పంచాయతీ, ఒక పథకం (ఉదా. \"రైతులకు పథకాలు\"), సమావేశాలు లేదా ఫిర్యాదుల గురించి అడగండి. సాధారణ ప్రశ్నలకు AI సేవ అవసరం; సైట్ నిర్వాహకులు దాన్ని ఇంకా ప్రారంభించలేదు.",
+           "slow": "క్షమించండి, AI సేవ ఇప్పుడు బిజీగా ఉంది. కొన్ని సెకన్లలో మళ్ళీ ప్రయత్నించండి, లేదా పంచాయతీ, పథకం, సమావేశాలు, ఫిర్యాదుల గురించి అడగండి."},
+    "kn": {"greet": "ನಮಸ್ಕಾರ! ನಾನು ಮೆಯ್‌ಕುರಲ್ ಸಭಾ ಸಹಾಯಕ. ನಿಮಗೆ ಸಿಗುವ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು, ನಿಮ್ಮ ಗ್ರಾಮ ಪಂಚಾಯತ್, ಗ್ರಾಮ ಸಭೆಗಳು, ದೂರುಗಳು ಅಥವಾ ಬೇರೆ ಯಾವುದೇ ಪ್ರಶ್ನೆ ಕೇಳಿ. ಟೈಪ್ ಮಾಡಬಹುದು ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಬಹುದು.",
+           "thanks": "ಸಂತೋಷ! ಬೇರೆ ಏನಾದರೂ ಯಾವಾಗ ಬೇಕಾದರೂ ಕೇಳಿ.",
+           "who": "ನಾನು ಮೆಯ್‌ಕುರಲ್ ಸಭಾ ಸಹಾಯಕ. ಪಂಚಾಯತ್‌ಗಳು, PAI ಅಂಕಗಳು, ಸಭೆಗಳು, ಯೋಜನೆಗಳು, ಈ ವೆಬ್‌ಸೈಟ್ ಬಳಕೆ ಮತ್ತು ಸಾಮಾನ್ಯ ಪ್ರಶ್ನೆಗಳಿಗೂ ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಉತ್ತರಿಸುತ್ತೇನೆ.",
+           "noai": "ಇದು ಈ ವೆಬ್‌ಸೈಟ್‌ನ ಡೇಟಾದಲ್ಲಿ ಸಿಗಲಿಲ್ಲ. ಜಿಲ್ಲೆ, ಬ್ಲಾಕ್ ಅಥವಾ ಗ್ರಾಮ ಪಂಚಾಯತ್, ಯೋಜನೆ (ಉದಾ. \"ರೈತರಿಗೆ ಯೋಜನೆಗಳು\"), ಸಭೆಗಳು ಅಥವಾ ದೂರುಗಳ ಬಗ್ಗೆ ಕೇಳಿ. ಸಾಮಾನ್ಯ ಪ್ರಶ್ನೆಗಳಿಗೆ AI ಸೇವೆ ಬೇಕು; ಸೈಟ್ ನಿರ್ವಾಹಕರು ಅದನ್ನು ಇನ್ನೂ ಆನ್ ಮಾಡಿಲ್ಲ.",
+           "slow": "ಕ್ಷಮಿಸಿ, AI ಸೇವೆ ಈಗ ಕಾರ್ಯನಿರತವಾಗಿದೆ. ಕೆಲವು ಸೆಕೆಂಡುಗಳಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ಪಂಚಾಯತ್, ಯೋಜನೆ, ಸಭೆಗಳು, ದೂರುಗಳ ಬಗ್ಗೆ ಕೇಳಿ."},
+    "ml": {"greet": "നമസ്കാരം! ഞാൻ മെയ്‌കുറൽ സഭ സഹായിയാണ്. നിങ്ങൾക്ക് ലഭിക്കാവുന്ന സർക്കാർ പദ്ധതികൾ, നിങ്ങളുടെ ഗ്രാമ പഞ്ചായത്ത്, ഗ്രാമസഭാ യോഗങ്ങൾ, പരാതികൾ അല്ലെങ്കിൽ മറ്റേതു ചോദ്യവും ചോദിക്കൂ. ടൈപ്പ് ചെയ്യാം അല്ലെങ്കിൽ മൈക്ക് അമർത്തി സംസാരിക്കാം.",
+           "thanks": "സന്തോഷം! മറ്റെന്തെങ്കിലും എപ്പോൾ വേണമെങ്കിലും ചോദിക്കൂ.",
+           "who": "ഞാൻ മെയ്‌കുറൽ സഭ സഹായിയാണ്. പഞ്ചായത്തുകൾ, PAI സ്കോറുകൾ, യോഗങ്ങൾ, പദ്ധതികൾ, ഈ വെബ്സൈറ്റിന്റെ ഉപയോഗം, പൊതുവായ ചോദ്യങ്ങൾ എന്നിവയ്ക്കും നിങ്ങളുടെ ഭാഷയിൽ ഉത്തരം നൽകും.",
+           "noai": "ഇത് ഈ വെബ്സൈറ്റിലെ ഡാറ്റയിൽ കണ്ടില്ല. ഒരു ജില്ല, ബ്ലോക്ക് അല്ലെങ്കിൽ ഗ്രാമ പഞ്ചായത്ത്, ഒരു പദ്ധതി (ഉദാ. \"കർഷകർക്കുള്ള പദ്ധതികൾ\"), യോഗങ്ങൾ അല്ലെങ്കിൽ പരാതികൾ എന്നിവയെക്കുറിച്ച് ചോദിക്കൂ. പൊതുചോദ്യങ്ങൾക്ക് AI സേവനം വേണം; സൈറ്റ് അഡ്മിൻ അത് ഇതുവരെ ഓണാക്കിയിട്ടില്ല.",
+           "slow": "ക്ഷമിക്കണം, AI സേവനം ഇപ്പോൾ തിരക്കിലാണ്. കുറച്ച് സെക്കൻഡിനുള്ളിൽ വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ പഞ്ചായത്ത്, പദ്ധതി, യോഗങ്ങൾ, പരാതികൾ എന്നിവയെക്കുറിച്ച് ചോദിക്കൂ."},
+    "bn": {"greet": "নমস্কার! আমি মেয়কুরল সভা সহায়ক। আপনি কোন সরকারি প্রকল্প পেতে পারেন, আপনার গ্রাম পঞ্চায়েত, গ্রাম সভার বৈঠক, অভিযোগ বা অন্য যেকোনো প্রশ্ন জিজ্ঞাসা করুন। টাইপ করতে পারেন বা মাইক চেপে বলতে পারেন।",
+           "thanks": "আপনাকে স্বাগত! যখন খুশি আরও কিছু জিজ্ঞাসা করুন।",
+           "who": "আমি মেয়কুরল সভা সহায়ক। পঞ্চায়েত, PAI স্কোর, বৈঠক, প্রকল্প, এই ওয়েবসাইট ব্যবহারের উপায় এবং সাধারণ প্রশ্নেরও উত্তর আপনার ভাষায় দিই।",
+           "noai": "এটি এই ওয়েবসাইটের তথ্যে পাওয়া যায়নি। কোনো জেলা, ব্লক বা গ্রাম পঞ্চায়েত, কোনো প্রকল্প (যেমন \"কৃষকদের জন্য প্রকল্প\"), বৈঠক বা অভিযোগ সম্পর্কে জিজ্ঞাসা করুন। সাধারণ প্রশ্নের উত্তরের জন্য AI পরিষেবা দরকার, যা সাইট প্রশাসক এখনও চালু করেননি।",
+           "slow": "দুঃখিত, AI পরিষেবা এখন ব্যস্ত। কয়েক সেকেন্ড পরে আবার চেষ্টা করুন, অথবা পঞ্চায়েত, প্রকল্প, বৈঠক বা অভিযোগ সম্পর্কে জিজ্ঞাসা করুন।"},
+    "mr": {"greet": "नमस्कार! मी मेय्कुरल सभा सहाय्यक आहे. तुम्हाला मिळू शकणाऱ्या सरकारी योजना, तुमची ग्रामपंचायत, ग्रामसभा बैठका, तक्रारी किंवा इतर कोणताही प्रश्न विचारा. तुम्ही टाइप करू शकता किंवा माइक दाबून बोलू शकता.",
+           "thanks": "आनंद आहे! आणखी काही हवे असल्यास कधीही विचारा.",
+           "who": "मी मेय्कुरल सभा सहाय्यक आहे. पंचायती, PAI गुण, बैठका, योजना, या संकेतस्थळाचा वापर आणि सामान्य प्रश्नांचीही उत्तरे तुमच्या भाषेत देतो.",
+           "noai": "हे या संकेतस्थळाच्या माहितीत सापडले नाही. एखादा जिल्हा, तालुका किंवा ग्रामपंचायत, एखादी योजना (उदा. \"शेतकऱ्यांसाठी योजना\"), बैठका किंवा तक्रारींबद्दल विचारा. सामान्य प्रश्नांच्या उत्तरांसाठी AI सेवा लागते, जी साइट प्रशासकाने अजून सुरू केलेली नाही.",
+           "slow": "माफ करा, AI सेवा सध्या व्यस्त आहे. काही सेकंदांनी पुन्हा प्रयत्न करा, किंवा पंचायत, योजना, बैठका किंवा तक्रारींबद्दल विचारा."},
+    "gu": {"greet": "નમસ્તે! હું મેય્કુરલ સભા સહાયક છું. તમને મળી શકે તેવી સરકારી યોજનાઓ, તમારી ગ્રામ પંચાયત, ગ્રામ સભાની બેઠકો, ફરિયાદો અથવા બીજો કોઈપણ પ્રશ્ન પૂછો. તમે ટાઇપ કરી શકો અથવા માઇક દબાવીને બોલી શકો.",
+           "thanks": "તમારું સ્વાગત છે! જ્યારે ઇચ્છો ત્યારે બીજું કંઈ પૂછો.",
+           "who": "હું મેય્કુરલ સભા સહાયક છું. પંચાયતો, PAI સ્કોર, બેઠકો, યોજનાઓ, આ વેબસાઇટનો ઉપયોગ અને સામાન્ય પ્રશ્નોના જવાબ પણ તમારી ભાષામાં આપું છું.",
+           "noai": "આ વેબસાઇટના ડેટામાં આ મળ્યું નહીં. કોઈ જિલ્લો, તાલુકો અથવા ગ્રામ પંચાયત, કોઈ યોજના (જેમ કે \"ખેડૂતો માટે યોજનાઓ\"), બેઠકો અથવા ફરિયાદો વિશે પૂછો. સામાન્ય પ્રશ્નોના જવાબ માટે AI સેવા જોઈએ, જે સાઇટ વ્યવસ્થાપકે હજી ચાલુ કરી નથી.",
+           "slow": "માફ કરશો, AI સેવા હમણાં વ્યસ્ત છે. થોડી સેકન્ડમાં ફરી પ્રયાસ કરો, અથવા પંચાયત, યોજના, બેઠકો કે ફરિયાદો વિશે પૂછો."},
+    "pa": {"greet": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਮੇਯਕੁਰਲ ਸਭਾ ਸਹਾਇਕ ਹਾਂ। ਤੁਹਾਨੂੰ ਮਿਲ ਸਕਣ ਵਾਲੀਆਂ ਸਰਕਾਰੀ ਯੋਜਨਾਵਾਂ, ਤੁਹਾਡੀ ਗ੍ਰਾਮ ਪੰਚਾਇਤ, ਗ੍ਰਾਮ ਸਭਾ ਮੀਟਿੰਗਾਂ, ਸ਼ਿਕਾਇਤਾਂ ਜਾਂ ਕੋਈ ਹੋਰ ਸਵਾਲ ਪੁੱਛੋ। ਤੁਸੀਂ ਟਾਈਪ ਕਰ ਸਕਦੇ ਹੋ ਜਾਂ ਮਾਈਕ ਦਬਾ ਕੇ ਬੋਲ ਸਕਦੇ ਹੋ।",
+           "thanks": "ਜੀ ਆਇਆਂ ਨੂੰ! ਜਦੋਂ ਚਾਹੋ ਹੋਰ ਕੁਝ ਪੁੱਛੋ।",
+           "who": "ਮੈਂ ਮੇਯਕੁਰਲ ਸਭਾ ਸਹਾਇਕ ਹਾਂ। ਪੰਚਾਇਤਾਂ, PAI ਸਕੋਰ, ਮੀਟਿੰਗਾਂ, ਯੋਜਨਾਵਾਂ, ਇਸ ਵੈੱਬਸਾਈਟ ਦੀ ਵਰਤੋਂ ਅਤੇ ਆਮ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਵੀ ਤੁਹਾਡੀ ਭਾਸ਼ਾ ਵਿੱਚ ਦਿੰਦਾ ਹਾਂ।",
+           "noai": "ਇਹ ਇਸ ਵੈੱਬਸਾਈਟ ਦੇ ਡੇਟਾ ਵਿੱਚ ਨਹੀਂ ਮਿਲਿਆ। ਕਿਸੇ ਜ਼ਿਲ੍ਹੇ, ਬਲਾਕ ਜਾਂ ਗ੍ਰਾਮ ਪੰਚਾਇਤ, ਕਿਸੇ ਯੋਜਨਾ (ਜਿਵੇਂ \"ਕਿਸਾਨਾਂ ਲਈ ਯੋਜਨਾਵਾਂ\"), ਮੀਟਿੰਗਾਂ ਜਾਂ ਸ਼ਿਕਾਇਤਾਂ ਬਾਰੇ ਪੁੱਛੋ। ਆਮ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਲਈ AI ਸੇਵਾ ਚਾਹੀਦੀ ਹੈ, ਜੋ ਸਾਈਟ ਪ੍ਰਬੰਧਕ ਨੇ ਅਜੇ ਚਾਲੂ ਨਹੀਂ ਕੀਤੀ।",
+           "slow": "ਮਾਫ਼ ਕਰਨਾ, AI ਸੇਵਾ ਇਸ ਵੇਲੇ ਰੁੱਝੀ ਹੋਈ ਹੈ। ਕੁਝ ਸਕਿੰਟਾਂ ਵਿੱਚ ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਪੰਚਾਇਤ, ਯੋਜਨਾ, ਮੀਟਿੰਗਾਂ ਜਾਂ ਸ਼ਿਕਾਇਤਾਂ ਬਾਰੇ ਪੁੱਛੋ।"},
+    "or": {"greet": "ନମସ୍କାର! ମୁଁ ମେୟକୁରଲ ସଭା ସହାୟକ। ଆପଣ ପାଇପାରୁଥିବା ସରକାରୀ ଯୋଜନା, ଆପଣଙ୍କ ଗ୍ରାମ ପଞ୍ଚାୟତ, ଗ୍ରାମ ସଭା ବୈଠକ, ଅଭିଯୋଗ କିମ୍ବା ଅନ୍ୟ ଯେକୌଣସି ପ୍ରଶ୍ନ ପଚାରନ୍ତୁ। ଟାଇପ କରିପାରିବେ କିମ୍ବା ମାଇକ ଦବାଇ କହିପାରିବେ।",
+           "thanks": "ସ୍ୱାଗତ! ଯେତେବେଳେ ଇଚ୍ଛା ଆଉ କିଛି ପଚାରନ୍ତୁ।",
+           "who": "ମୁଁ ମେୟକୁରଲ ସଭା ସହାୟକ। ପଞ୍ଚାୟତ, PAI ସ୍କୋର, ବୈଠକ, ଯୋଜନା, ଏହି ୱେବସାଇଟର ବ୍ୟବହାର ଓ ସାଧାରଣ ପ୍ରଶ୍ନର ଉତ୍ତର ମଧ୍ୟ ଆପଣଙ୍କ ଭାଷାରେ ଦିଏ।",
+           "noai": "ଏହା ଏହି ୱେବସାଇଟର ତଥ୍ୟରେ ମିଳିଲା ନାହିଁ। କୌଣସି ଜିଲ୍ଲା, ବ୍ଲକ କିମ୍ବା ଗ୍ରାମ ପଞ୍ଚାୟତ, କୌଣସି ଯୋଜନା (ଯେପରି \"ଚାଷୀଙ୍କ ପାଇଁ ଯୋଜନା\"), ବୈଠକ କିମ୍ବା ଅଭିଯୋଗ ବିଷୟରେ ପଚାରନ୍ତୁ। ସାଧାରଣ ପ୍ରଶ୍ନର ଉତ୍ତର ପାଇଁ AI ସେବା ଦରକାର, ଯାହା ସାଇଟ ପରିଚାଳକ ଏପର୍ଯ୍ୟନ୍ତ ଚାଲୁ କରିନାହାନ୍ତି।",
+           "slow": "କ୍ଷମା କରନ୍ତୁ, AI ସେବା ଏବେ ବ୍ୟସ୍ତ ଅଛି। କିଛି ସେକେଣ୍ଡ ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ, କିମ୍ବା ପଞ୍ଚାୟତ, ଯୋଜନା, ବୈଠକ କିମ୍ବା ଅଭିଯୋଗ ବିଷୟରେ ପଚାରନ୍ତୁ।"},
+    "ur": {"greet": "السلام علیکم! میں میکورل سبھا اسسٹنٹ ہوں۔ آپ کو ملنے والی سرکاری اسکیموں، اپنی گرام پنچایت، گرام سبھا اجلاسوں، شکایات یا کسی بھی اور سوال کے بارے میں پوچھیں۔ آپ ٹائپ کر سکتے ہیں یا مائیک دبا کر بول سکتے ہیں۔",
+           "thanks": "خوش آمدید! جب چاہیں کچھ اور پوچھیں۔",
+           "who": "میں میکورل سبھا اسسٹنٹ ہوں۔ پنچایتوں، PAI اسکور، اجلاسوں، اسکیموں، اس ویب سائٹ کے استعمال اور عام سوالات کے جوابات بھی آپ کی زبان میں دیتا ہوں۔",
+           "noai": "یہ اس ویب سائٹ کے ڈیٹا میں نہیں ملا۔ کسی ضلع، بلاک یا گرام پنچایت، کسی اسکیم (مثلاً \"کسانوں کے لیے اسکیمیں\")، اجلاسوں یا شکایات کے بارے میں پوچھیں۔ عام سوالات کے جواب کے لیے AI سروس درکار ہے، جسے سائٹ کے منتظم نے ابھی شروع نہیں کیا۔",
+           "slow": "معذرت، AI سروس اس وقت مصروف ہے۔ چند سیکنڈ بعد دوبارہ کوشش کریں، یا پنچایت، اسکیم، اجلاسوں یا شکایات کے بارے میں پوچھیں۔"},
+}
+GREET_RE = re.compile(r"^\W*(hi+|hii+|hello+|hey+|helo|hai|hlo|good\s*(morning|afternoon|evening|night)|vanakkam|vannakam|namaste|namaskar(am)?|"
+                      r"salaam|assalam\w*|sat\s*sri\s*akal|வணக்கம்|ஹாய்|ஹலோ|नमस्ते|नमस्कार|హాయ్|నమస్కారం|నమస్తే|ನಮಸ್ಕಾರ|ನಮಸ್ತೆ|നമസ്കാരം|ഹായ്|"
+                      r"নমস্কার|হ্যালো|નમસ્તે|ਸਤ ਸ੍ਰੀ ਅਕਾਲ|ਹੈਲੋ|ନମସ୍କାର|السلام علیکم|سلام|ہیلو)[\s!.,?😊🙏]*$", re.I)
+THANKS_RE = re.compile(r"^\W*(thanks?( you)?|thank u|thx|ty|ok(ay)?( thanks?)?|nandri|dhanyavad|shukriya|நன்றி|धन्यवाद|शुक्रिया|ధన్యవాదాలు|ಧನ್ಯವಾದ|"
+                       r"നന്ദി|ধন্যবাদ|आभार|આભાર|ਧੰਨਵਾਦ|ଧନ୍ୟବାଦ|شکریہ)[\s!.,😊🙏]*$", re.I)
+WHO_RE = re.compile(r"^\W*(who are you|what are you|what can you do|what is your name|your name|help|நீ யார்|நீங்கள் யார்|तुम कौन हो|आप कौन हैं)\W*$", re.I)
+SCRIPT_LANG = [(r"[஀-௿]", "ta"), (r"[ఀ-౿]", "te"), (r"[ಀ-೿]", "kn"), (r"[ഀ-ൿ]", "ml"),
+               (r"[ঀ-৿]", "bn"), (r"[઀-૿]", "gu"), (r"[਀-੿]", "pa"), (r"[଀-୿]", "or"),
+               (r"[؀-ۿ]", "ur"), (r"[ऀ-ॿ]", "hi")]
+
+
+def lang_of_text(text, fallback):
+    for rx, code in SCRIPT_LANG:
+        if re.search(rx, text or ""):
+            return "mr" if code == "hi" and fallback == "mr" else code
+    return fallback
+
+
+def small_reply(kind, lang):
+    return SMALL.get(lang, SMALL["en"])[kind]
+
+
+def small_talk(msg):
+    m = (msg or "").strip()
+    if len(m) > 60:
+        return None
+    return "greet" if GREET_RE.match(m) else "thanks" if THANKS_RE.match(m) else "who" if WHO_RE.match(m) else None
+
+
 # ---------------------------------------------------------------- schemes (from the Schemes page)
 SCHEME_WORDS = r"scheme|yojana|thittam|thogai|subsidy|pension|loan|scholarship|insurance|benefit|apply|eligib|ration|grant|allowance|" \
                r"திட்ட|உதவித்தொகை|ஓய்வூதிய|கடன்|மானியம்|योजना|पेंशन|छात्रवृत्ति|ऋण|సబ్సిడీ|పథకం|ಯೋಜನೆ|പദ്ധതി|প্রকল্প|योजना|યોજના|ਯੋਜਨਾ|ଯୋଜନା|اسکیم|منصوبہ"
@@ -499,7 +596,9 @@ def scheme_catalogue(con, user):
 
 def scheme_hits(rows, text, n=4):
     """Schemes whose name, tags or benefit share words with the question (English words; the AI handles other languages)."""
-    words = {w for w in re.findall(r"[a-z0-9]{3,}", norm(text)) if w not in STOP and w not in ("scheme", "schemes", "yojana", "apply")}
+    words = {w for w in re.findall(r"[a-z0-9]{3,}", norm(text).lower()) if w not in STOP and w not in (
+        "scheme", "schemes", "yojana", "apply", "india", "indian", "tamil", "nadu", "what", "which", "who", "how", "can", "get", "capital",
+        "government", "pradhan", "mantri", "national", "central", "state")}
     scored = []
     for r in rows:
         hay = norm(" ".join([r["name"], r["tags"] or "", r["benefit"] or "", r["category"], r["audience"] or ""]))
@@ -619,14 +718,15 @@ def ai_complete(system, user, history, max_tokens=900):
         contents.append({"role": "user", "parts": [{"text": user}]})
         if _NO_THINKING:
             try:  # answer straight away: no "thinking" step, which keeps the reply fast
-                return llm.gemini_generate(contents, system=system, max_tokens=max_tokens, temperature=0.2, thinking_budget=0)
+                return llm.gemini_generate(contents, system=system, max_tokens=max_tokens, temperature=0.2, thinking_budget=0,
+                                           timeout=20, deadline=time.time() + 24)
             except llm.LLMError as e:
                 print(f"[chat] gemini without thinking failed: {e}", flush=True)
-                if "busy" in str(e) or "limit" in str(e) or "reach" in str(e):
+                if "busy" in str(e) or "limit" in str(e) or "reach" in str(e) or "key" in str(e):
                     return None
                 _NO_THINKING = False  # this model insists on thinking: stop asking for it
         try:
-            return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 3, temperature=0.2)
+            return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 3, temperature=0.2, timeout=22, deadline=time.time() + 26)
         except llm.LLMError as e:
             print(f"[chat] gemini failed: {e}", flush=True)
             return None
@@ -674,6 +774,10 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
 
     def answer(con, user, msg, lang, history, context_gp, voice=False):
         t0 = time.time()
+        kind = small_talk(msg)
+        if kind:  # greetings, thanks, "who are you": answered at once, in the language they were written in
+            return {"answer": small_reply(kind, lang_of_text(msg, lang)), "ai": False, "builtin": True, "ai_configured": ai_available(),
+                    "cards": [], "pages": [], "ms": int((time.time() - t0) * 1000)}
         idx = _index(con)
         use_ai = ai_available()
         places = find_places(idx, msg)
@@ -773,7 +877,11 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
         pages = suggest_pages(msg) if not places or re.search(HOWTO, msg, re.I) else []
         if scheme_q and not any(p["page"] == "schemes" for p in pages):
             pages = [{"page": "schemes", "label": "n_schemes"}] + pages
-        return {"answer": reply, "ai": bool(reply), "ai_configured": use_ai, "cards": out_cards,
+        ai_reply = bool(reply)
+        if not reply and not out_cards and not pages:  # never leave the visitor without a reply
+            reply = small_reply("slow" if use_ai else "noai", lang_of_text(msg, lang))
+            pages = [{"page": "schemes", "label": "n_schemes"}, {"page": "panchayat", "label": "n_panchayat"}, {"page": "grievance", "label": "n_grievance"}]
+        return {"answer": reply, "ai": ai_reply, "ai_configured": use_ai, "cards": out_cards,
                 "pages": pages[:4], "ms": int((time.time() - t0) * 1000)}
 
     def _limit(request):

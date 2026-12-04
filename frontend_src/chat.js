@@ -137,10 +137,10 @@
     hist.push({ role: "user", text, voice: !!opt.voice }); busyNow = true; sendBtn.disabled = true; draw();
     try {
       const ctx = (typeof VIEWGP !== "undefined" && VIEWGP && VIEWGP.id) || (typeof ME !== "undefined" && ME && ME.gp && ME.gp.id) || null;
-      const d = await api("/api/chat", { method: "POST", body: { message: text, lang: LANG, history, context_gp: ctx } });
+      const d = await api("/api/chat", { method: "POST", body: { message: text, lang: LANG, history, context_gp: ctx }, timeout: 45000 });
       hist.push({ role: "bot", answer: d.answer, cards: d.cards || [], pages: d.pages || [] });
     } catch (e) {
-      hist.push({ role: "bot", err: e.status === 429 ? e.message : t("chat_err") });
+      hist.push({ role: "bot", err: e.status === 429 || e.status === 408 ? e.message : t("chat_err") });
     }
     busyNow = false; sendBtn.disabled = false;
     hist = hist.slice(-30); SS.set("sp_chat", hist); draw();
@@ -213,7 +213,7 @@
     fd.append("lang", LANG); fd.append("history", JSON.stringify(history));
     const ctx = (typeof VIEWGP !== "undefined" && VIEWGP && VIEWGP.id) || (typeof ME !== "undefined" && ME && ME.gp && ME.gp.id) || null; if (ctx) fd.append("context_gp", ctx);
     let d = null;
-    try { d = await api("/api/chat/voice", { method: "POST", form: fd }); mine.text = d.transcript;
+    try { d = await api("/api/chat/voice", { method: "POST", form: fd, timeout: 55000 }); mine.text = d.transcript;
       hist.push({ role: "bot", answer: d.answer, cards: d.cards || [], pages: d.pages || [], lang: d.lang }); }
     catch (e) {
       hist.pop();

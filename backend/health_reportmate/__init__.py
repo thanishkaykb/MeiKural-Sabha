@@ -5,6 +5,7 @@ family profiles, appointments and reminders) integrated into MeiKural Sabha as a
 
 * Authentication: the existing MeiKural Sabha citizen session (no second login).
 * Storage: isolated hr_* tables in the same SQLite / PostgreSQL database, every medical field Fernet-encrypted.
-* Access: a citizen can only ever reach their own records. Officials and administrators get no access path;
+* Access: every account (citizen, official or administrator) reaches only its own records and family members;
+  nobody, including officials and administrators, can open another person's records;
   sharing with a health professional happens only through an explicit, time-limited, PIN-protected consent link.
 """

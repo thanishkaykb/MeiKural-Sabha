@@ -565,3 +565,18 @@ def test_scheme_rules_status_and_audience():
     assert d["rules"] == {"gender": "female", "age_min": 18, "income_max": 120000}
     assert o.post("/api/schemes", json={**body, "status": "maybe"}, headers=H).status_code == 422
     assert o.post("/api/schemes", json={**body, "rules": {"age_min": -4}}, headers=H).status_code == 422
+
+
+def test_reports_have_full_content():
+    c = C()
+    gp = a_gp(c, 3)
+    r = c.get("/api/reports/pai.csv", params={"scope": "gp", "id": gp})
+    assert r.status_code == 200 and "panchayat-report-" in r.headers["content-disposition"]
+    body = r.content.decode("utf-8-sig")
+    for section in ("PANCHAYAT PROFILE", "PANCHAYAT ADVANCEMENT INDEX", "Rank in state", "Good Governance", "RESOLUTIONS", "BUDGET",
+                    "WORKS AND SOCIAL AUDIT", "GRIEVANCES", "HEALTH CAMPS", "SELF-HELP GROUPS"):
+        assert section in body, section
+    b = c.get("/api/pai/blocks", params={"district_id": c.get("/api/pai/districts").json()["districts"][0]["id"]}).json()["blocks"][0]
+    rows = c.get("/api/reports/pai.csv", params={"scope": "block", "id": b["id"]}).content.decode("utf-8-sig").splitlines()
+    head = rows[0].split(",")
+    assert len(rows) > 5 and "rank_in_state" in head and "meetings_held" in head and "grievances_resolved" in head

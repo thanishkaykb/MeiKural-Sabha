@@ -217,3 +217,20 @@ def test_speak_returns_wav(c, monkeypatch):
     monkeypatch.setattr(chatbot, "speak", lambda text, lang: b"RIFF0000WAVEfmt ")
     r = c.post("/api/chat/speak", json={"text": "Hello", "lang": "en"}, headers=H)
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+
+
+def test_always_replies_greetings_and_unknowns(c):
+    for msg, lang, start in (("hi", "en", "Vanakkam"), ("Hello!", "ta", "வணக்கம்"), ("வணக்கம்", "en", "வணக்கம்"), ("thanks", "hi", "आपका")):
+        d = ask(c, msg, lang=lang)
+        assert d["answer"].startswith(start) and d["ms"] < 1000, msg
+    d = ask(c, "what is the capital of india")  # no AI key: an honest reply, never an empty bubble
+    assert d["answer"] and "AI" in d["answer"] and d["pages"]
+
+
+def test_ai_timeout_still_replies(c, monkeypatch):
+    def slow(*a, **kw):
+        raise llm.LLMError("Gemini is busy right now. Try again in a few seconds.")
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm, "gemini_generate", slow)
+    d = ask(c, "what is the capital of india")
+    assert d["answer"] and d["ai"] is False and "busy" in d["answer"]

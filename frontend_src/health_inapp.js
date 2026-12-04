@@ -39,9 +39,7 @@ async function hrLoadText() {
   HR.lang = LANG;
 }
 // Tabs shown at the top of the Health camps page for citizens: "Health camps" | "My health reports"
-const healthTabs = on => ME && ME.role === "citizen" ? `<div class="tabs htabs mb" role="tablist">
-  <a href="#health" role="tab" aria-selected="${on === "camps"}">${ic("heart")} ${esc(t("n_health"))}</a>
-  <a href="#hrm" role="tab" aria-selected="${on === "reports"}">${ic("pulse")} ${esc(ht("My Medical Reports"))}</a></div>` : "";
+const healthTabs = () => "";  // the page tabs at the top (Schemes & welfare) already link Health camps and My medical reports
 
 async function pgHealthReports(v, alive) {
   await hrLoadText(); if (!alive()) return;
@@ -55,7 +53,11 @@ async function pgHealthReports(v, alive) {
   // Reminder texts (WhatsApp/SMS/on screen) are written by the server in the profile's language: keep it in step with the site language.
   if (HR.plang !== LANG) { try { await api("/api/hrm/me", { method: "PUT", body: { language: LANG } }); HR.plang = LANG; } catch (e) {} }
   if (!HR.status) { try { HR.status = await api("/api/hrm/status"); } catch (e) { HR.status = { max_upload_mb: 10 }; } }
-  hrShow(box, alive);
+  // Shortcuts from the Health camps page: #hrm?v=add (upload a report), ?v=trends (results and charts), ?v=family (add a member)
+  const qv = new URLSearchParams(location.hash.split("?")[1] || "").get("v");
+  if (qv === "add" || qv === "trends") HR.view = qv; else if (qv === "family") HR.view = "list";
+  await hrShow(box, alive);
+  if (qv === "family" && alive()) $("#hrAddM", box)?.click();
 }
 function hrGo(box, alive, view, rid) { HR.view = view; HR.rid = rid ?? null; hrShow(box, alive); box.scrollIntoView({ block: "start", behavior: "smooth" }); }
 async function hrShow(box, alive) {
