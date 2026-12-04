@@ -342,6 +342,18 @@ dialog.wide{max-width:860px}
 .hlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.hlc{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-decoration:none;color:var(--ink)}.hlc b{font-size:1.25rem;color:var(--m2)}.hlc span{font-size:.85rem;color:var(--mute)}
 .elg{align-items:start}.svc .sn{font-size:1rem}
 @media (max-width:760px){.schbar{grid-template-columns:1fr}}
+/* Breathing room: consistent spacing on every page and in every login (kept last so it wins) */
+.card{padding:clamp(18px,2.2vw,26px);border-radius:12px}.card>h3:first-child{margin-bottom:10px}.card p{line-height:1.6}
+.mt{margin-top:22px}.mb{margin-bottom:22px}.g2,.g3{gap:24px}.phead{margin-bottom:26px}.phead .sub{margin:8px 0 0}
+.ptabs{margin-bottom:24px}.chips{gap:8px}.saud,.swhy{gap:6px}.kpis{gap:16px}.kpi{padding:16px 18px}
+.sgrid{gap:18px}.scheme.scard{padding:20px 22px;gap:8px}.scard .sn{margin-top:2px}.hlgrid{gap:14px}.hlc{padding:14px 16px}
+.facts li{padding:10px 0;gap:16px}.elhead{margin:26px 0 14px}.elsum{margin-bottom:6px}.elgrid{gap:16px 20px}
+.mini{gap:10px}.cta{gap:10px}form .btn.p.mt,form .mini.mt{margin-top:20px}table td,table th{padding-block:10px}
+@media (max-width:640px){.card{padding:16px}.g2,.g3{gap:16px}.scheme.scard{padding:16px 18px}.mt{margin-top:18px}}
+/* Contrast mode: every box gets a strong outline so it stands out */
+.hc .scheme,.hc .scard,.hc .hlc,.hc .ptabs,.hc .chip,.hc .saud i,.hc .swhy i,.hc .snew,.hc .elsum,.hc .hrcta,.hc .facts li,.hc input,.hc select,.hc textarea{border-width:2px;border-color:var(--line)}
+.hc .scard,.hc .hlc{background:light-dark(#fff,#000)}.hc .scard:hover,.hc .scard:focus-visible,.hc .hlc:hover{outline:3px solid var(--m2);outline-offset:2px}
+.hc .swhy i,.hc .saud i{background:light-dark(#fff,#000);color:var(--ink)}.hc .sben{color:light-dark(#0b5a26,#9ff0b8)}
 /* Health camps → My health reports (frontend_src/health_inapp.js) */
 .htabs a{flex:1;padding:14px 12px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;min-height:50px;display:inline-flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap;text-decoration:none}
 .htabs a svg{width:20px;height:20px}.htabs a[aria-selected=true]{color:var(--m2);border-bottom-color:var(--m)}
