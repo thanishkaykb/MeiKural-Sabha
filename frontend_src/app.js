@@ -207,8 +207,15 @@ const ROUTES = {
   account: { render: pgAccount, nav: "n_account", icon: "shield" }, verify: { pub: true, render: pgVerify, nav: "verify_title" },
   forgot: { pub: true, render: pgForgot, nav: "forgot_title" }, reset: { pub: true, render: pgReset, nav: "reset_title" },
 };
-// Officials and the administrator: Home, Panchayat & PAI, Gram Sabha, Meeting desk, Attendance, then the rest.
-const NAV_IN = ["home", "panchayat", "meetings", "desk", "checkin", "schemes", "records", "works", "grievance", "health", "women", "admin", "app"];
+// Fewer menu items: related pages are grouped under one menu entry and shown as tabs at the top of each page.
+// Gram Sabha = meetings + meeting desk + attendance; Panchayat = PAI + resolutions & budget + works;
+// Schemes & welfare = schemes + health camps + women + my health reports.
+const GROUPS = { panchayat: ["panchayat", "records", "works"], meetings: ["meetings", "desk", "checkin"], schemes: ["schemes", "health", "hrm", "women"] };
+const GROUP_NAV = { panchayat: "n_grp_panchayat", meetings: "n_meetings", schemes: "n_grp_welfare" };
+const TAB_NAV = { meetings: "tab_meetings" };
+const groupOf = n => Object.keys(GROUPS).find(g => GROUPS[g].includes(n)) || n;
+const groupTabs = g => (GROUPS[g] || []).filter(allowed);
+const NAV_IN = ["home", "panchayat", "meetings", "schemes", "grievance", "admin"];
 const NAV_OUT = ["login", "checkin", "panchayat", "schemes", "app"];
 const ICONS = { gift: '<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1zm0 0c2-4 6-4 6-1s-6 1-6 1z"/>', home: '<path d="M3 11 12 4l9 7v9H3z"/>', home2: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>', build: '<path d="M2 20h20M5 20V8l7-4 7 4v12"/><path d="M9 20v-5h6v5"/>', chat: '<path d="M4 5h16v11H8l-4 4z"/>', heart: '<path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z"/>', women: '<circle cx="12" cy="8" r="4"/><path d="M12 12v9M9 18h6"/>', desk: '<path d="M3 7h18v10H3z"/><path d="M7 21h10M12 17v4"/>', phone: '<path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', phone2: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', login: '<path d="M15 3h4v18h-4M10 17l5-5-5-5M15 12H3"/>', pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>' };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
@@ -217,9 +224,10 @@ function go(n) { if (location.hash.split("?")[0] !== "#" + n || location.hash.in
 function current() { const h = location.hash.replace(/^#/, "").split("?")[0]; return ROUTES[h] ? h : (ME ? "home" : "login"); }
 function buildNav() {
   const list = (ME ? NAV_IN : NAV_OUT).filter(allowed);
-  $("#navList").innerHTML = list.map(n => `<li><a href="${ROUTES[n].href || "#" + n}" data-r="${n}">${esc(t(ROUTES[n].nav || "n_login"))}</a></li>`).join("");
-  const mob = ME ? (ME.role === "citizen" ? ["home", "meetings", "checkin", "schemes", "grievance"] : ["home", "meetings", "desk", "checkin", "schemes"]) : ["login", "checkin", "panchayat", "schemes", "app"];
-  $("#bnav").innerHTML = mob.map(n => `<a href="#${n}" data-r="${n}">${ic(ROUTES[n].icon || "login")}<span>${esc(t(ROUTES[n].nav || "n_login"))}</span></a>`).join("");
+  const lbl = n => t(ME && GROUP_NAV[n] && groupTabs(n).length > 1 ? GROUP_NAV[n] : ROUTES[n].nav || "n_login");
+  $("#navList").innerHTML = list.map(n => `<li><a href="${ROUTES[n].href || "#" + n}" data-r="${n}">${esc(lbl(n))}</a></li>`).join("");
+  const mob = ME ? (ME.role === "admin" ? ["home", "meetings", "schemes", "grievance", "admin"] : ["home", "panchayat", "meetings", "schemes", "grievance"]) : ["login", "checkin", "panchayat", "schemes", "app"];
+  $("#bnav").innerHTML = mob.map(n => `<a href="#${n}" data-r="${n}">${ic(ROUTES[n].icon || "login")}<span>${esc(lbl(n))}</span></a>`).join("");
   $("#userBox").hidden = !ME;
   if (ME) { $("#uName").textContent = ME.name; $("#uRole").textContent = t("role_" + ME.role) + (ME.designation ? " · " + tv(ME.designation) : ""); $("#uGp").textContent = ME.gp ? ME.gp.name + ", " + ME.gp.block : t("no_gp"); }
 }
@@ -229,14 +237,15 @@ async function render() {
   if (!allowed(n)) { go(ME ? "home" : "login"); return; }
   if ((n === "login" || n === "forgot") && ME) { go("home"); return; }
   buildNav();
-  $$("[data-r]").forEach(a => a.classList.toggle("on", a.dataset.r === n));
+  const grp = groupOf(n);
+  $$("[data-r]").forEach(a => a.classList.toggle("on", a.dataset.r === n || (!!ME && a.dataset.r === grp)));
   const old = $("#view"), v = old.cloneNode(false), id = ++renderId;  // fresh node: drops the previous page's listeners
   old.replaceWith(v);
   v.innerHTML = `<div class="wrap band"><div class="empty">${t("loading")}</div></div>`;
   window.scrollTo(0, 0);
   const gated = ME && ME.needs_email_verification && !ROUTES[n].pub && n !== "account";
   try { if (gated) verifyGate(v); else await ROUTES[n].render(v, () => id === renderId); } catch (e) { if (id === renderId) v.innerHTML = `<div class="wrap band"><div class="msg show b">${esc(e.message)}</div></div>`; }
-  if (id === renderId) { adminGpBar(v, n); const ng = $("#ngpk", v); if (ng) picker(ng, setWorkingGp, null); }
+  if (id === renderId) { pageTabs(v, n); adminGpBar(v, n); const ng = $("#ngpk", v); if (ng) picker(ng, setWorkingGp, null); }
   document.title = t(ROUTES[n].nav || "n_login") + " · " + t("brand_name");
   $("#main").focus({ preventScroll: true });
   codeWatch(); noticeWatch();
@@ -247,6 +256,13 @@ async function render() {
 const GP_ROUTES = ["home", "meetings", "records", "works", "grievance", "health", "women", "desk", "schemes"];
 async function setWorkingGp(id) {
   try { ME = (await api("/api/auth/me", { method: "PATCH", body: { gp_id: id } })).user; if (dlg.open) dlg.close(); NB.at = 0; SELMEET = null; store.set("sp_selmeet", null); toast(t("saved")); render(); } catch (e) { toast(e.message, true); }
+}
+function pageTabs(v, n) {  // the grouped pages as tabs at the top of the page
+  if (!ME) return; const g = groupOf(n), list = groupTabs(g);
+  if (list.length < 2) return; const w = $(".wrap", v); if (!w) return;
+  const bar = document.createElement("nav"); bar.className = "ptabs gtabs"; bar.setAttribute("aria-label", t(GROUP_NAV[g] || ROUTES[n].nav));
+  bar.innerHTML = list.map(x => `<a href="#${x}" class="${x === n ? "on" : ""}"${x === n ? ' aria-current="page"' : ""}>${ic(ROUTES[x].icon || "doc")}${esc(t(TAB_NAV[x] || ROUTES[x].nav))}</a>`).join("");
+  w.prepend(bar);
 }
 function adminGpBar(v, n) {
   if (!ME || ME.role !== "admin" || !ME.gp || !GP_ROUTES.includes(n)) return;
@@ -1200,12 +1216,65 @@ const SCAT = { "Agriculture & farmers": "agri", "Housing, water & sanitation": "
 const SCAT_ICON = { agri: "🌾", house: "🏠", health: "🏥", women: "👩‍👧", edu: "🎓", jobs: "🛠️", biz: "💼", pension: "👴", bank: "🏦", food: "🍚", energy: "⚡", pwd: "♿", other: "📌" };
 const catName = c => SCAT[c] ? t("scat_" + SCAT[c]) : c;
 const catIcon = c => SCAT_ICON[SCAT[c]] || "📌";
-const levelName = l => l === "Central" ? t("sch_central") : l === "Tamil Nadu" ? t("sch_tn") : l === "Panchayat" ? t("sch_local") : l;
+const levelName = l => l === "Central" ? t("sch_central") : l === "Tamil Nadu" ? t("sch_tn") : l === "Central + Tamil Nadu" ? t("sch_central_tn") : l === "Panchayat" ? t("sch_local") : l;
 const sasKey = st => "sas_" + String(st).toLowerCase().replace(/[^a-z]+/g, "_");
 const sasPill = st => pill(st === "Approved" ? "ok" : st === "Rejected" ? "b" : "w", t(sasKey(st)));
-let SCH = { q: "", cat: "", cats: Object.keys(SCAT) };
+// Who a scheme is for (filter chips), status badges, the eligibility checker and the citizen services list.
+const SAUD = ["farmer", "women", "student", "youth", "elderly", "disability", "worker", "poor", "sc_st", "business", "children", "fisher"];
+const SAUD_ICON = { farmer: "🌾", women: "👩", student: "🎓", youth: "🧑", elderly: "👴", disability: "♿", worker: "🔧", poor: "🏠", sc_st: "🤝", business: "💼", children: "🧒", fisher: "🐟" };
+const SOCC = ["farmer", "student", "worker", "self_employed", "salaried", "homemaker", "unemployed", "fisher"];
+const stPill = st => st === "open" ? "" : pill(st === "closed" ? "b" : st === "announced" ? "w" : "ok", t("sst_" + st));
+const isNew = s => (s.updated_on || "") >= "2025-01";
+let SCH = { q: "", cat: "", aud: "", lvl: "", fresh: false, cats: Object.keys(SCAT) };
+const SERVICES = [["aadhaar", "🪪", "https://uidai.gov.in/"], ["pan", "💳", "https://www.incometax.gov.in/"], ["voter", "🗳️", "https://voters.eci.gov.in/"],
+  ["ration", "🍚", "https://www.tnpds.gov.in/"], ["certs", "📜", "https://tnesevai.tn.gov.in/"], ["patta", "🗺️", "https://eservices.tn.gov.in/"],
+  ["birth", "👶", "https://crsorgi.gov.in/"], ["dl", "🚗", "https://parivahan.gov.in/"], ["passport", "🛂", "https://www.passportindia.gov.in/"],
+  ["digilocker", "📂", "https://www.digilocker.gov.in/"], ["umang", "📱", "https://web.umang.gov.in/"], ["ayushman", "🏥", "https://beneficiary.nha.gov.in/"],
+  ["cmhelp", "☎️", "https://cmhelpline.tnega.org/"], ["pgportal", "📮", "https://pgportal.gov.in/"]];
+const HELPLINES = [["112", "hl_emergency"], ["108", "hl_ambulance"], ["1098", "hl_child"], ["181", "hl_women"], ["1930", "hl_cyber"], ["14567", "hl_elderly"],
+  ["1100", "hl_cm"], ["1947", "hl_aadhaar"], ["18001801551", "hl_kisan"], ["104", "hl_health"]];
+function schemeMatch(s, f) {  // true when nothing in the answers rules the scheme out (unanswered questions never rule out)
+  const r = s.rules || {}, age = f.age === "" || f.age == null ? null : +f.age;
+  if (age != null && r.age_min != null && age < r.age_min) return false;
+  if (age != null && r.age_max != null && age > r.age_max) return false;
+  if (r.gender && f.gender && f.gender !== r.gender) return false;
+  if (r.area && f.area && f.area !== r.area) return false;
+  if (r.income_max != null && f.income !== "" && f.income != null && +f.income > r.income_max) return false;
+  if (r.tn_only && f.tn === "no") return false;
+  if (r.bpl && f.bpl === "no") return false;
+  if (r.occupations && r.occupations.length && f.occ && !r.occupations.includes(f.occ)) return false;
+  if (r.categories && r.categories.length && f.cat && !r.categories.includes(f.cat)) return false;
+  return true;
+}
+function schemeWhy(s) {  // the conditions that made the match, in plain words
+  const r = s.rules || {}, out = [];
+  if (r.age_min != null || r.age_max != null) out.push(r.age_max == null ? t("why_age_min", { a: r.age_min }) : r.age_min == null ? t("why_age_max", { b: r.age_max }) : t("why_age", { a: r.age_min, b: r.age_max }));
+  if (r.gender === "female") out.push(t("why_women")); if (r.gender === "male") out.push(t("why_men"));
+  if (r.area) out.push(t(r.area === "rural" ? "why_rural" : "why_urban"));
+  if (r.income_max != null) out.push(t("why_income", { n: rupees(r.income_max) }));
+  if (r.bpl) out.push(t("why_bpl")); if (r.tn_only) out.push(t("why_tn"));
+  if (r.occupations && r.occupations.length) out.push(r.occupations.map(o => t("occ_" + o)).join(" / "));
+  if (r.categories && r.categories.length) out.push(r.categories.map(c => c.toUpperCase()).join(" / "));
+  return out;
+}
+const schemeCard = (s, mine) => `<div class="scheme scard" data-id="${s.id}" tabindex="0" role="link"><span class="sch-lvl">${esc(levelName(s.level))}${s.gp_id ? " · " + esc(s.gp_name || "") : ""}${isNew(s) ? ` <span class="snew">${t("sch_new")}</span>` : ""}</span>
+  <b class="sn">${esc(s.name_tr || s.name)}</b>${s.name_tr && s.name_tr !== s.name ? `<small class="muted">${esc(s.name)}</small>` : ""}
+  ${s.benefit ? `<span class="sben">✅ ${esc(s.benefit_tr || s.benefit)}</span>` : ""}<p class="ss">${esc(s.summary_tr || s.summary)}</p>
+  ${(s.audience || "").split(" ").filter(a => SAUD.includes(a)).length ? `<span class="saud">${s.audience.split(" ").filter(a => SAUD.includes(a)).map(a => `<i>${SAUD_ICON[a]} ${esc(t("aud_" + a))}</i>`).join("")}</span>` : ""}
+  <span class="sch-go">${mine && mine[s.id] ? sasPill(mine[s.id]) : stPill(s.status)}<span class="nw">${s.apply_url && s.status !== "automatic" ? `<a class="btn p sm" href="${esc(s.apply_url)}" target="_blank" rel="noopener">${t("sch_apply_short")} ↗</a> ` : ""}<b>${t("sch_open")} →</b></span></span></div>`;
+function bindCards(root) {
+  root.addEventListener("click", e => { if (e.target.closest("a")) return; const c = e.target.closest(".scard[data-id]"); if (c) location.hash = "schemes?id=" + c.dataset.id; });
+  root.addEventListener("keydown", e => { if (e.key !== "Enter") return; const c = e.target.closest(".scard[data-id]"); if (c) location.hash = "schemes?id=" + c.dataset.id; });
+}
+async function translateSchemes(list, alive, redraw) {  // other languages: names, benefits and summaries a few at a time, kept on the server for everyone
+  if (LANG === "en") return; const need = list.filter(s => !s.name_tr || (s.benefit && !s.benefit_tr)).map(s => s.id);
+  for (let i = 0; i < need.length; i += 12) { if (!alive()) return; let changed = false;
+    try { const r = await api("/api/schemes/translate", { method: "POST", body: { lang: LANG, ids: need.slice(i, i + 12) } });
+      r.items.forEach(x => { const s = list.find(y => y.id === x.id); if (s && x.name_tr && (x.name_tr !== s.name || x.summary_tr !== s.summary || (x.benefit_tr && x.benefit_tr !== s.benefit))) { s.name_tr = x.name_tr; s.summary_tr = x.summary_tr; if (x.benefit_tr) s.benefit_tr = x.benefit_tr; changed = true; } }); } catch (e) { break; }
+    if (!changed) break; if (alive()) redraw(); }
+}
 async function pgSchemes(v, alive) {
-  const id = +(new URLSearchParams(location.hash.split("?")[1] || "").get("id") || 0);
+  const qs = new URLSearchParams(location.hash.split("?")[1] || ""), id = +(qs.get("id") || 0), tab = qs.get("tab") || "";
   if (id) return schemeDetail(v, id, alive);
   const d = await api("/api/schemes?lang=" + LANG); if (!alive()) return;
   SCH.cats = d.categories;
@@ -1213,49 +1282,82 @@ async function pgSchemes(v, alive) {
   const cats = d.categories.filter(c => d.schemes.some(s => s.category === c)).concat([...new Set(d.schemes.map(s => s.category))].filter(c => !d.categories.includes(c)));
   if (SCH.cat && !cats.includes(SCH.cat)) SCH.cat = "";
   const mine = {}; (d.mine || []).forEach(a => { mine[a.scheme_id] = a.status; });
-  v.innerHTML = page(t("n_schemes"), t("sch_sub"), `
+  const tabs = `<div class="ptabs" role="tablist">${[["", "📋 " + t("sch_tab_all")], ["check", "🎯 " + t("sch_tab_check")], ["services", "🪪 " + t("sch_tab_services")]].map(([k, l]) => `<a role="tab" class="tab${tab === k ? " on" : ""}" href="#schemes${k ? "?tab=" + k : ""}" aria-selected="${tab === k}">${l}</a>`).join("")}</div>`;
+  const auds = SAUD.filter(a => d.schemes.some(s => (s.audience || "").split(" ").includes(a)));
+  if (tab === "services") {
+    v.innerHTML = page(t("n_schemes"), t("svc_sub"), tabs + `<div class="sgrid">${SERVICES.map(([k, ic, u]) => `<a class="scard svc" href="${u}" target="_blank" rel="noopener"><b class="sn">${ic} ${esc(t("svc_" + k + "_n"))}</b><p class="ss">${esc(t("svc_" + k + "_d"))}</p><span class="sch-go"><small class="muted brk">${esc(u.replace(/^https:\/\//, "").replace(/\/$/, ""))}</small><b>${t("svc_open")} ↗</b></span></a>`).join("")}</div>
+      <h2 class="sch-h">☎️ ${t("helplines")}</h2><div class="hlgrid">${HELPLINES.map(([n, k]) => `<a class="hl" href="tel:${n}"><b>${n.length > 8 ? n.replace(/^(\d{4})(\d{3})(\d+)$/, "$1-$2-$3") : n}</b><span>${esc(t(k))}</span></a>`).join("")}</div>
+      <p class="hint mt">${t("svc_note")}</p>`);
+    return;
+  }
+  if (tab === "check") {
+    let F = store.get("sp_elig", {}) || {};
+    if (ME && !F.gender && ME.gender && ME.gender !== "other") F.gender = ME.gender;
+    const sel = (k, opts) => `<select id="el_${k}"><option value="">${t("el_any")}</option>${opts.map(([v2, l]) => `<option value="${v2}"${String(F[k] ?? "") === String(v2) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    const incomes = [[50000, t("el_inc_1")], [72000, t("el_inc_2")], [120000, t("el_inc_3")], [180000, t("el_inc_4")], [250000, t("el_inc_5")], [500000, t("el_inc_6")], [800000, t("el_inc_7")], [1500000, t("el_inc_8")]];
+    v.innerHTML = page(t("n_schemes"), t("el_sub"), tabs + `<div class="g2 elg"><form class="card" id="elf"><h3>🎯 ${t("el_title")}</h3><p class="hint">${t("el_hint")}</p>
+      <div class="g2"><div><label for="el_age">${t("age")}</label><input id="el_age" type="number" min="0" max="120" inputmode="numeric" value="${esc(F.age ?? "")}"></div><div><label for="el_gender">${t("gender")}</label>${sel("gender", [["female", t("g_female")], ["male", t("g_male")], ["other", t("g_other")]])}</div></div>
+      <div class="g2"><div><label for="el_tn">${t("el_tn")}</label>${sel("tn", [["yes", t("el_yes")], ["no", t("el_no")]])}</div><div><label for="el_area">${t("el_area")}</label>${sel("area", [["rural", t("el_rural")], ["urban", t("el_urban")]])}</div></div>
+      <div class="g2"><div><label for="el_income">${t("el_income")}</label>${sel("income", incomes)}</div><div><label for="el_bpl">${t("el_bpl")}</label>${sel("bpl", [["yes", t("el_yes")], ["no", t("el_no")]])}</div></div>
+      <div class="g2"><div><label for="el_occ">${t("el_occ")}</label>${sel("occ", SOCC.map(o => [o, t("occ_" + o)]))}</div><div><label for="el_cat">${t("el_cat")}</label>${sel("cat", [["general", t("el_general")], ["obc", "BC / MBC / OBC"], ["sc", "SC"], ["st", "ST"]])}</div></div>
+      <div class="mini mt"><button class="btn p">${t("el_go")}</button><button class="btn o" type="button" id="elr">${t("el_reset")}</button></div><p class="hint mt">${t("el_private")}</p></form>
+      <div id="elres"></div></div>`);
+    const show = () => {
+      const list = d.schemes.filter(s => schemeMatch(s, F));
+      $("#elres").innerHTML = `<div class="card elhead"><h3>${t("el_found", { n: list.length, all: d.schemes.length })}</h3><p class="hint">${t("el_disclaimer")}</p></div>` +
+        (list.length ? `<div class="sgrid one">${list.map(s => schemeCard(s, mine).replace('<span class="sch-go">', `<span class="swhy">${schemeWhy(s).map(w => `<i>✓ ${esc(w)}</i>`).join("") || `<i>✓ ${esc(t("why_all"))}</i>`}</span><span class="sch-go">`)).join("")}</div>` : empty(t("el_none")));
+    };
+    $("#elf").addEventListener("submit", e => { e.preventDefault(); F = {}; ["age", "gender", "tn", "area", "income", "bpl", "occ", "cat"].forEach(k => { const x = $("#el_" + k).value; if (x !== "") F[k] = x; }); store.set("sp_elig", F); show(); $("#elres").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    $("#elr").addEventListener("click", () => { store.set("sp_elig", {}); render(); });
+    bindCards($("#elres")); show();
+    translateSchemes(d.schemes, alive, show);
+    return;
+  }
+  v.innerHTML = page(t("n_schemes"), t("sch_sub"), tabs + `
    <div class="card mb"><div class="schbar"><input type="search" id="sq" placeholder="${esc(t("sch_search"))}" aria-label="${esc(t("sch_search"))}" value="${esc(SCH.q)}">
-     <select id="sc" aria-label="${esc(t("category"))}"><option value="">${t("sch_all")} (${d.schemes.length})</option>${cats.map(c => `<option value="${esc(c)}"${c === SCH.cat ? " selected" : ""}>${esc(catName(c))}</option>`).join("")}</select></div>
-    <div class="chips schips mt" id="scc"><button type="button" class="chip${SCH.cat ? "" : " on"}" data-c="">${t("sch_all")} <small>${d.schemes.length}</small></button>${cats.map(c => `<button type="button" class="chip${c === SCH.cat ? " on" : ""}" data-c="${esc(c)}">${catIcon(c)} ${esc(catName(c))} <small>${d.schemes.filter(s => s.category === c).length}</small></button>`).join("")}</div>
-    <p class="hint mt">${t("sch_verify", { d: esc(d.checked_on || "") })}</p></div>
+     <select id="sc" aria-label="${esc(t("category"))}"><option value="">${t("sch_all")} (${d.schemes.length})</option>${cats.map(c => `<option value="${esc(c)}"${c === SCH.cat ? " selected" : ""}>${catIcon(c)} ${esc(catName(c))}</option>`).join("")}</select>
+     <select id="sl" aria-label="${esc(t("sch_f_level"))}"><option value="">${t("sch_lvl_all")}</option><option value="c"${SCH.lvl === "c" ? " selected" : ""}>${t("sch_central")}</option><option value="t"${SCH.lvl === "t" ? " selected" : ""}>${t("sch_tn")}</option></select></div>
+    <p class="hint mt">${t("sch_for_who")}</p><div class="chips schips" id="sau"><button type="button" class="chip${SCH.aud ? "" : " on"}" data-a="">${t("sch_everyone")}</button>${auds.map(a => `<button type="button" class="chip${a === SCH.aud ? " on" : ""}" data-a="${a}">${SAUD_ICON[a]} ${esc(t("aud_" + a))}</button>`).join("")}<button type="button" class="chip fresh${SCH.fresh ? " on" : ""}" id="sfr">✨ ${t("sch_new_only")}</button></div>
+    <p class="hint mt">${t("sch_verify", { d: esc(d.checked_on || "") })} <a href="#schemes?tab=check">${t("sch_check_link")} →</a></p></div>
    ${off ? `<div class="mini mb"><button class="btn p" id="sadd" type="button">+ ${t("sch_add")}</button><button class="btn o" id="sapps" type="button">${t("sch_requests")}</button>${(d.hidden || []).length ? `<button class="btn o" id="shid" type="button">${t("sch_hidden")} (${d.hidden.length})</button>` : ""}</div>`
      : ME ? `<div class="mini mb"><button class="btn o" id="sapps" type="button">${t("sch_my_requests")}</button></div>` : `<p class="hint mb">${t("sch_login_hint")}</p>`}
    <p class="hint" id="scount"></p><div id="slist"></div><div id="sempty" hidden>${empty(t("sch_none"))}</div>`);
   const draw = () => {
     const q = SCH.q.trim().toLowerCase();
-    const hit = s => (!SCH.cat || s.category === SCH.cat) && (!q || [s.name, s.summary, s.department, s.tags, s.name_tr, s.summary_tr, catName(s.category), s.category].join(" ").toLowerCase().includes(q));
+    const hit = s => (!SCH.cat || s.category === SCH.cat) && (!SCH.aud || (s.audience || "").split(" ").includes(SCH.aud))
+      && (!SCH.lvl || (SCH.lvl === "c" ? /Central/.test(s.level) : /Tamil Nadu/.test(s.level))) && (!SCH.fresh || isNew(s))
+      && (!q || [s.name, s.summary, s.benefit, s.department, s.tags, s.name_tr, s.summary_tr, s.benefit_tr, catName(s.category), s.category, (s.audience || "").split(" ").map(a => t("aud_" + a)).join(" ")].join(" ").toLowerCase().includes(q));
     const list = d.schemes.filter(hit);
     $("#scount").textContent = t("sch_count", { n: list.length });
-    $("#slist").innerHTML = cats.filter(c => list.some(s => s.category === c)).map(c => `<h2 class="sch-h">${catIcon(c)} ${esc(catName(c))}</h2><div class="sgrid">${list.filter(s => s.category === c).map(s =>
-      `<a class="scheme scard" href="#schemes?id=${s.id}"><span class="sch-lvl">${esc(levelName(s.level))}${s.gp_id ? " · " + esc(s.gp_name || "") : ""}</span><b class="sn">${esc(s.name_tr || s.name)}</b>${s.name_tr && s.name_tr !== s.name ? `<small class="muted">${esc(s.name)}</small>` : ""}<p class="ss">${esc(s.summary_tr || s.summary)}</p><span class="sch-go">${mine[s.id] ? sasPill(mine[s.id]) + " " : ""}<b>${t("sch_open")} →</b></span></a>`).join("")}</div>`).join("");
+    $("#slist").innerHTML = cats.filter(c => list.some(s => s.category === c)).map(c => `<h2 class="sch-h">${catIcon(c)} ${esc(catName(c))}</h2><div class="sgrid">${list.filter(s => s.category === c).map(s => schemeCard(s, mine)).join("")}</div>`).join("");
     $("#sempty").hidden = !!list.length;
   };
-  draw();
+  draw(); bindCards($("#slist"));
   let tm; $("#sq").addEventListener("input", e => { clearTimeout(tm); tm = setTimeout(() => { SCH.q = e.target.value; draw(); }, 150); });
-  $("#sc").addEventListener("change", e => { SCH.cat = e.target.value; $$("#scc .chip").forEach(b => b.classList.toggle("on", b.dataset.c === SCH.cat)); draw(); });
-  $("#scc").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; SCH.cat = b.dataset.c; $("#sc").value = SCH.cat; $$("#scc .chip").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+  $("#sc").addEventListener("change", e => { SCH.cat = e.target.value; draw(); });
+  $("#sl").addEventListener("change", e => { SCH.lvl = e.target.value; draw(); });
+  $("#sau").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
+    if (b.id === "sfr") { SCH.fresh = !SCH.fresh; b.classList.toggle("on", SCH.fresh); } else { SCH.aud = b.dataset.a; $$("#sau .chip[data-a]").forEach(x => x.classList.toggle("on", x === b)); } draw(); });
   const add = $("#sadd"); if (add) add.addEventListener("click", () => schemeEditor(null));
   const apps = $("#sapps"); if (apps) apps.addEventListener("click", () => schemeRequests());
   const hid = $("#shid"); if (hid) hid.addEventListener("click", () => {
     const b = openDlg(t("sch_hidden"), `<p class="hint">${t("sch_hidden_hint")}</p>${d.hidden.map(x => `<div class="li"><span><b>${esc(x.name)}</b><br><small>${esc(catName(x.category))}</small></span><span class="nw"><button class="btn o sm shr" data-id="${x.id}" type="button">${t("sch_restore")}</button>${ME.role === "admin" ? ` <button class="rowbtn shp" data-id="${x.id}" type="button">${t("sch_purge")}</button>` : ""}</span></div>`).join("")}`);
     b.onclick = async e => { const r = e.target.closest(".shr"), p = e.target.closest(".shp"); if (!r && !p) return; if (p && !confirm(t("confirm_remove"))) return;
       try { if (r) await api(`/api/schemes/${r.dataset.id}/restore`, { method: "POST" }); else await api(`/api/schemes/${p.dataset.id}?purge=1`, { method: "DELETE" }); dlg.close(); toast(t("saved")); render(); } catch (err) { toast(err.message, true); } }; });
-  // Other languages: names and summaries are translated a few at a time and kept on the server for everyone.
-  if (LANG !== "en") { const need = d.schemes.filter(s => !s.name_tr).map(s => s.id);
-    for (let i = 0; i < need.length; i += 12) { if (!alive()) return; let changed = false;
-      try { const r = await api("/api/schemes/translate", { method: "POST", body: { lang: LANG, ids: need.slice(i, i + 12) } });
-        r.items.forEach(x => { const s = d.schemes.find(y => y.id === x.id); if (s && x.name_tr && (x.name_tr !== s.name || x.summary_tr !== s.summary)) { s.name_tr = x.name_tr; s.summary_tr = x.summary_tr; changed = true; } }); } catch (e) { break; }
-      if (!changed) break; if (alive()) draw(); } }
+  translateSchemes(d.schemes, alive, draw);
 }
 async function schemeDetail(v, id, alive) {
   const s = await api(`/api/schemes/${id}?lang=${LANG}`); if (!alive()) return;
   const T = k => (s.tr && s.tr[k]) || s[k];
   const sec = (k, title) => s[k] ? `<div class="card mt"><h3>${title}</h3><p class="pre">${esc(T(k))}</p>${s.tr && s.tr[k] && s.tr[k] !== s[k] ? `<details><summary class="muted">${t("sch_english")}</summary><p class="pre">${esc(s[k])}</p></details>` : ""}</div>` : "";
   const a = s.my_application, open = a && !["Approved", "Rejected"].includes(a.status);
+  const why = schemeWhy(s), auds = (s.audience || "").split(" ").filter(x => SAUD.includes(x));
   v.innerHTML = page(T("name"), "", `<p><a class="btn o sm" href="#schemes">← ${t("sch_back")}</a></p>
-   <div class="card sch-top"><div class="mini"><span class="pill">${catIcon(s.category)} ${esc(catName(s.category))}</span><span class="pill">${esc(levelName(s.level))}</span>${s.gp_name ? `<span class="pill">${esc(s.gp_name)}</span>` : ""}${s.active ? "" : pill("b", t("sch_hidden"))}</div>
-     ${T("name") !== s.name ? `<p class="muted">${esc(s.name)}</p>` : ""}<p class="lead">${esc(T("summary"))}</p>${s.department ? `<p class="muted">${esc(T("department"))}</p>` : ""}
-     <div class="cta">${s.apply_url ? `<a class="btn p" href="${esc(s.apply_url)}" target="_blank" rel="noopener">${t("sch_apply")} ↗</a>` : ""}${ME && ME.role === "citizen" && !open ? `<button class="btn s" id="shelp" type="button">${t("sch_help")}</button>` : ""}${!ME ? `<a class="btn o" href="#login">${t("sch_login_help")}</a>` : ""}${s.can_edit ? `<button class="btn o" id="sedit" type="button">${t("edit")}</button><button class="btn danger" id="sdel" type="button">${t("remove")}</button>` : ""}</div>
+   <div class="card sch-top"><div class="mini"><span class="pill">${catIcon(s.category)} ${esc(catName(s.category))}</span><span class="pill">${esc(levelName(s.level))}</span>${s.gp_name ? `<span class="pill">${esc(s.gp_name)}</span>` : ""}${stPill(s.status)}${isNew(s) ? `<span class="snew">${t("sch_new")}</span>` : ""}${s.active ? "" : pill("b", t("sch_hidden"))}</div>
+     ${T("name") !== s.name ? `<p class="muted">${esc(s.name)}</p>` : ""}${s.benefit ? `<p class="sben big">✅ ${esc(T("benefit"))}</p>` : ""}<p class="lead">${esc(T("summary"))}</p>${s.department ? `<p class="muted">${esc(T("department"))}</p>` : ""}
+     ${auds.length || why.length ? `<div class="swhy">${auds.map(x => `<i>${SAUD_ICON[x]} ${esc(t("aud_" + x))}</i>`).join("")}${why.map(w => `<i>✓ ${esc(w)}</i>`).join("")}</div>` : ""}
+     ${s.status === "automatic" ? `<p class="hint">ℹ️ ${t("sst_automatic_hint")}</p>` : s.status === "announced" ? `<p class="hint">ℹ️ ${t("sst_announced_hint")}</p>` : s.status === "closed" ? `<p class="hint">ℹ️ ${t("sst_closed_hint")}</p>` : ""}
+     <div class="cta">${s.apply_url ? `<a class="btn p" href="${esc(s.apply_url)}" target="_blank" rel="noopener">${t(s.status === "automatic" ? "sch_official_site" : "sch_apply")} ↗</a>` : ""}${ME && ME.role === "citizen" && !open ? `<button class="btn s" id="shelp" type="button">${t("sch_help")}</button>` : ""}${!ME ? `<a class="btn o" href="#login">${t("sch_login_help")}</a>` : ""}${s.can_edit ? `<button class="btn o" id="sedit" type="button">${t("edit")}</button><button class="btn danger" id="sdel" type="button">${t("remove")}</button>` : ""}</div>
      ${s.apply_url ? `<p class="hint">${t("sch_official_site")}: <a href="${esc(s.apply_url)}" target="_blank" rel="noopener" class="brk">${esc(s.apply_url)}</a></p>` : ""}
      ${a ? `<div class="mine"><b>${t("sch_your_request")}:</b> ${sasPill(a.status)} <small class="muted">${esc(fDT(a.updated_at))}</small>${a.reply ? `<br>${esc(a.reply)}` : ""}</div>` : ""}
      ${s.tr && !s.tr_complete ? `<p class="hint">${t("sch_tr_partial")}</p>` : ""}</div>
@@ -1267,18 +1369,35 @@ async function schemeDetail(v, id, alive) {
   const dl = $("#sdel"); if (dl) dl.addEventListener("click", async () => { if (!confirm(t("sch_hide_q"))) return; try { await api("/api/schemes/" + id, { method: "DELETE" }); toast(t("saved")); location.hash = "schemes"; } catch (err) { toast(err.message, true); } });
 }
 function schemeEditor(s) {
-  const x = s || { name: "", category: SCH.cat || "Other", level: "Central", department: "", summary: "", benefits: "", eligibility: "", documents: "", how_to_apply: "", apply_url: "", source_url: "", tags: "", gp_id: null };
+  const x = s || { name: "", category: SCH.cat || "Other", level: "Central", department: "", summary: "", benefits: "", eligibility: "", documents: "", how_to_apply: "", apply_url: "", source_url: "", tags: "", benefit: "", audience: "", status: "open", updated_on: "", rules: {}, gp_id: null };
+  const R = x.rules || {}, A = (x.audience || "").split(" ");
   const cats = SCH.cats.includes(x.category) ? SCH.cats : SCH.cats.concat([x.category]);
   const fld = (k, lbl, ta, max) => `<label for="se_${k}">${lbl}</label>${ta ? `<textarea id="se_${k}" maxlength="${max}" rows="4">${esc(x[k] || "")}</textarea>` : `<input id="se_${k}" maxlength="${max}" value="${esc(x[k] || "")}">`}`;
+  const num = (k, lbl) => `<div><label for="sr_${k}">${lbl}</label><input id="sr_${k}" type="number" min="0" inputmode="numeric" value="${R[k] ?? ""}"></div>`;
   const b = openDlg(s ? t("sch_edit") : t("sch_add"), `<form id="sef">${fld("name", t("sch_f_name"), 0, 160)}
     <div class="g2"><div><label for="se_category">${t("category")}</label><select id="se_category">${cats.map(c => `<option value="${esc(c)}"${c === x.category ? " selected" : ""}>${esc(catName(c))}</option>`).join("")}</select></div>
-    <div><label for="se_level">${t("sch_f_level")}</label><select id="se_level">${["Central", "Tamil Nadu", "Panchayat"].map(l => `<option value="${l}"${l === x.level ? " selected" : ""}>${esc(levelName(l))}</option>`).join("")}</select></div></div>
-    ${fld("department", t("sch_f_dept"), 0, 200)}${fld("summary", t("sch_f_summary"), 1, 400)}${fld("benefits", t("sch_benefits"), 1, 3000)}${fld("eligibility", t("sch_eligibility"), 1, 3000)}${fld("documents", t("sch_documents"), 1, 1500)}${fld("how_to_apply", t("sch_how"), 1, 2000)}
+    <div><label for="se_level">${t("sch_f_level")}</label><select id="se_level">${["Central", "Tamil Nadu", "Central + Tamil Nadu", "Panchayat"].map(l => `<option value="${l}"${l === x.level ? " selected" : ""}>${esc(levelName(l))}</option>`).join("")}</select></div></div>
+    ${fld("benefit", t("sch_f_benefit"), 0, 140)}${fld("department", t("sch_f_dept"), 0, 200)}${fld("summary", t("sch_f_summary"), 1, 400)}${fld("benefits", t("sch_benefits"), 1, 3000)}${fld("eligibility", t("sch_eligibility"), 1, 3000)}${fld("documents", t("sch_documents"), 1, 1500)}${fld("how_to_apply", t("sch_how"), 1, 2000)}
     ${fld("apply_url", t("sch_f_apply"), 0, 400)}${fld("source_url", t("sch_f_source"), 0, 400)}${fld("tags", t("sch_f_tags"), 0, 300)}
+    <div class="g2"><div><label for="se_status">${t("status")}</label><select id="se_status">${["open", "automatic", "announced", "closed"].map(k => `<option value="${k}"${k === (x.status || "open") ? " selected" : ""}>${esc(t("sst_" + k))}</option>`).join("")}</select></div><div><label for="se_updated_on">${t("sch_f_updated")}</label><input id="se_updated_on" type="month" value="${esc(x.updated_on || "")}"></div></div>
+    <fieldset class="card mt"><legend>${t("sch_for_who")}</legend><div class="chips">${SAUD.map(a => `<label><input type="checkbox" class="se_aud" value="${a}"${A.includes(a) ? " checked" : ""}> ${SAUD_ICON[a]} ${esc(t("aud_" + a))}</label>`).join("")}</div></fieldset>
+    <fieldset class="card mt"><legend>${t("sch_f_rules")}</legend><p class="hint">${t("sch_f_rules_hint")}</p>
+      <div class="g2">${num("age_min", t("sch_r_age_min"))}${num("age_max", t("sch_r_age_max"))}</div><div class="g2">${num("income_max", t("sch_r_income"))}
+      <div><label for="sr_gender">${t("gender")}</label><select id="sr_gender"><option value="">${t("el_any")}</option><option value="female"${R.gender === "female" ? " selected" : ""}>${t("g_female")}</option><option value="male"${R.gender === "male" ? " selected" : ""}>${t("g_male")}</option></select></div></div>
+      <div class="g2"><div><label for="sr_area">${t("el_area")}</label><select id="sr_area"><option value="">${t("el_any")}</option><option value="rural"${R.area === "rural" ? " selected" : ""}>${t("el_rural")}</option><option value="urban"${R.area === "urban" ? " selected" : ""}>${t("el_urban")}</option></select></div>
+      <div><label>&nbsp;</label><label class="check"><input type="checkbox" id="sr_tn"${R.tn_only ? " checked" : ""}> ${t("why_tn")}</label><label class="check"><input type="checkbox" id="sr_bpl"${R.bpl ? " checked" : ""}> ${t("why_bpl")}</label></div></div>
+      <p class="hint">${t("el_occ")}</p><div class="chips">${SOCC.map(o => `<label><input type="checkbox" class="sr_occ" value="${o}"${(R.occupations || []).includes(o) ? " checked" : ""}> ${esc(t("occ_" + o))}</label>`).join("")}</div>
+      <p class="hint">${t("el_cat")}</p><div class="chips">${[["sc", "SC"], ["st", "ST"], ["obc", "BC / MBC / OBC"]].map(([c, l]) => `<label><input type="checkbox" class="sr_cat" value="${c}"${(R.categories || []).includes(c) ? " checked" : ""}> ${l}</label>`).join("")}</div></fieldset>
     <label class="check"><input type="checkbox" id="se_local"${x.gp_id ? " checked" : ""}${s && ME.role !== "admin" ? " disabled" : ""}> ${t("sch_f_local")}</label>
     <button class="btn p mt">${t("save")}</button><div class="msg" id="sem"></div></form>`, true);
   $("#sef", b).addEventListener("submit", e => { e.preventDefault();
-    const body = {}; ["name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url", "source_url", "tags"].forEach(k => { body[k] = $("#se_" + k, b).value.trim(); });
+    const body = {}; ["name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url", "source_url", "tags", "benefit", "status", "updated_on"].forEach(k => { body[k] = $("#se_" + k, b).value.trim(); });
+    body.audience = $$(".se_aud", b).filter(i => i.checked).map(i => i.value).join(" ");
+    const rules = {}; ["age_min", "age_max", "income_max"].forEach(k => { const val = $("#sr_" + k, b).value; if (val !== "") rules[k] = +val; });
+    if ($("#sr_gender", b).value) rules.gender = $("#sr_gender", b).value; if ($("#sr_area", b).value) rules.area = $("#sr_area", b).value;
+    if ($("#sr_tn", b).checked) rules.tn_only = true; if ($("#sr_bpl", b).checked) rules.bpl = true;
+    const occ = $$(".sr_occ", b).filter(i => i.checked).map(i => i.value), cat = $$(".sr_cat", b).filter(i => i.checked).map(i => i.value);
+    if (occ.length) rules.occupations = occ; if (cat.length) rules.categories = cat; body.rules = rules;
     body.panchayat_only = $("#se_local", b).checked;
     if (body.name.length < 3) return say($("#sem"), false, t("sch_v_name")); if (body.summary.length < 10) return say($("#sem"), false, t("sch_v_summary")); if (body.benefits.length < 5) return say($("#sem"), false, t("sch_v_benefits"));
     if ((body.apply_url && !/^https:\/\//.test(body.apply_url)) || (body.source_url && !/^https:\/\//.test(body.source_url))) return say($("#sem"), false, t("sch_v_url"));

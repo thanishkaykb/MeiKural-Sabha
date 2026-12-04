@@ -431,7 +431,11 @@ def _init_schema(con):
                           ("photos", "loc_source", "TEXT NOT NULL DEFAULT ''"), ("photos", "loc_accuracy", "REAL"),
                           ("photos", "auto_count", "INTEGER"), ("photos", "manual_count", "INTEGER"),
                           ("photos", "manual_note", "TEXT NOT NULL DEFAULT ''"), ("photos", "manual_by", "INTEGER"),
-                          ("photos", "manual_at", "REAL")]:
+                          ("photos", "manual_at", "REAL"),
+                          # schemes: headline benefit, who it is for, eligibility rules (JSON) for the checker, status, date
+                          ("schemes", "benefit", "TEXT NOT NULL DEFAULT ''"), ("schemes", "audience", "TEXT NOT NULL DEFAULT ''"),
+                          ("schemes", "rules", "TEXT NOT NULL DEFAULT ''"), ("schemes", "status", "TEXT NOT NULL DEFAULT 'open'"),
+                          ("schemes", "updated_on", "TEXT NOT NULL DEFAULT ''")]:
         if c not in _cols(con, table):
             con.execute(f"ALTER TABLE {table} ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT').replace('REAL', 'DOUBLE PRECISION') if IS_PG else typ}")
     con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))

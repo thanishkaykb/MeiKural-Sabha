@@ -68,7 +68,8 @@ rank grade best top worst many much number count details info information near""
 SITE_GUIDE = """ABOUT THIS WEBSITE (MeiKural Sabha, an independent citizen platform; not a government website):
 - Purpose: citizen-verified Gram Sabha meetings and Panchayat governance for Tamil Nadu village panchayats (PAI Theme 8, Good Governance).
 - Sign in: with a mobile number or email address and a password ("Sign in" page). There is no Google sign-in. Citizens register themselves and choose their village panchayat; Panchayat officials get their account from the site administrator only (Administration → Add official) and must change the temporary password at first sign-in.
-- Pages: Home; Panchayat & PAI (search any district, block or village panchayat, PAI 2.0 2023-24 and PAI 1.0 2022-23 scores, theme scores, rankings, village contacts, downloadable CSV reports); Gram Sabha (meetings of your panchayat, agenda, minutes, live room code while a meeting runs); Attendance check-in; Resolutions & budget; Works & social audit; Grievances; Health camps (with Health ReportMate, private medical reports explained in simple words); Women empowerment (schemes, helplines, Self-Help Groups); Mobile app (installable); Account; officials also have Meeting desk and Verification calls; the administrator has Administration.
+- Menu (after sign-in): Home; Panchayat (tabs: Panchayat & PAI - search any district, block or village panchayat, PAI 2.0 2023-24 and PAI 1.0 2022-23 scores, theme scores, rankings, village contacts, CSV reports; Resolutions & budget; Works & social audit); Gram Sabha (tabs: Meetings - past meetings with photos and minutes, upcoming meetings, live room code; Meeting desk for officials - schedule, assisted check-in, photo headcount, minutes, notices; Attendance check-in); Schemes & welfare (tabs: Schemes - central and Tamil Nadu schemes by category and "who it is for", "Check what I can get" eligibility checker, Citizen services links such as Aadhaar, PAN, voter ID, ration card, certificates, patta, and helplines; Health camps; My health reports (Health ReportMate); Women empowerment); Grievances; Administration (administrator only); Account and Download App at the top. Before sign-in: Sign in, Attendance check-in, Panchayat & PAI, Schemes, Mobile app.
+- Assistant: this chat answers typed or spoken questions (microphone button) in any of the 12 languages and replies in the same language, read aloud.
 - Attendance check-in: a citizen enters the room code shown at the meeting, their name, the LAST 4 DIGITS OF THEIR VOTER ID (EPIC) and their ward. Aadhaar is never asked. A person can check in only for their own ward; ward meetings admit only that ward. Officials can upload ward voter lists, which are then enforced. Photos are counted for headcount without facial recognition.
 - Grievances: choose a category (if "Other", type the category), describe the problem, optionally add a photo and location; a 4-step tracker shows Submitted → Accepted → In progress → Resolved. Women's private grievances are visible only to officials.
 - Languages: English, தமிழ் Tamil, हिन्दी Hindi, తెలుగు Telugu, ಕನ್ನಡ Kannada, മലയാളം Malayalam, বাংলা Bengali, मराठी Marathi, ગુજરાતી Gujarati, ਪੰਜਾਬੀ Punjabi, ଓଡ଼ିଆ Odia, اردو Urdu (menu at the top).
@@ -445,7 +446,8 @@ PAGE_WORDS = [  # (page, nav label key, words)
     ("meetings", "n_meetings", "meeting meetings gram sabha agenda minutes mom schedule"),
     ("grievance", "n_grievance", "grievance complaint complain problem issue water road light drainage"),
     ("health", "n_health", "health camp camps medical report reportmate doctor"),
-    ("women", "n_women", "women woman shg self help scheme schemes helpline magalir"),
+    ("schemes", "n_schemes", "scheme schemes yojana subsidy pension loan scholarship eligible eligibility apply benefit aadhaar pan ration certificate patta"),
+    ("women", "n_women", "women woman shg self help helpline magalir"),
     ("records", "n_records", "resolution resolutions budget fund funds money expenditure"),
     ("works", "n_works", "work works audit social mgnregs construction"),
     ("login", "n_login", "login sign register account password otp email mobile"),
@@ -461,16 +463,147 @@ def suggest_pages(text):
 
 
 # ---------------------------------------------------------------- AI answer
-SYSTEM = """You are the help assistant of the MeiKural Sabha website. Answer the visitor's question using ONLY the FACTS below.
-Rules:
-- Never invent names, numbers, dates, phone numbers or places. If the FACTS do not contain the answer, say plainly that this website does not have that information yet, and, if useful, which page or official source could have it.
-- Answer exactly what was asked and nothing else: if the question asks for one fact (a secretary, a score, a count), give that fact in one or two sentences. Do not describe other facts unless asked. No preamble, no closing offer.
-- Reply in {lang}. Keep place names recognisable (you may write them in {lang} script with the English spelling in brackets once).
-- When numbers come from PAI, mention the year (PAI 2.0 = 2023-24, PAI 1.0 = 2022-23). "Recorded on this site" figures only cover what officials and citizens entered here.
-- Never reveal or guess private details of citizens. Officials' names and designations and the village contacts in the FACTS are public.
-- If the question is unrelated to this website, Tamil Nadu panchayats or local governance, say briefly that you can only help with this website and panchayat information.
-- If several places match a name, list them (with block and district) and ask which one.
-- Plain text only, no markdown tables, no headings."""
+SYSTEM = """You are the MeiKural Sabha Assistant, a friendly helper on the MeiKural Sabha website (Tamil Nadu village panchayats).
+LANGUAGE: Reply in the same language the visitor used in their latest QUESTION. If they wrote an Indian language in Latin letters
+(for example Tamil typed in English letters), reply in that language's own script. Only if you cannot tell, reply in {lang}.
+WHAT TO ANSWER:
+1. This website, village panchayats, PAI scores, rankings, meetings, officials and counts: use ONLY the FACTS. Never invent local
+   names, numbers, phone numbers or dates. If the FACTS lack it, say this website does not have it yet and where it may be found.
+2. Government schemes: use the SCHEMES in the FACTS first (what you get, who can apply, how to apply, official website). Say the
+   official website is final because rules change. You may add well-known facts about a scheme that is not in the list.
+3. Anything else (general knowledge, how to do something, farming, health basics, education, money, maths, definitions, greetings,
+   small talk): answer helpfully and accurately from your own knowledge. For medical, legal or money decisions give general
+   information and suggest a doctor, lawyer or the right office. In an emergency, give 112 (police/any emergency) or 108 (ambulance).
+STYLE: Answer exactly what was asked, briefly (usually 2 to 6 sentences, or a short numbered list for steps). Plain text: no tables,
+no headings, no markdown symbols. Keep place and scheme names recognisable (you may add the English name in brackets once).
+When numbers come from PAI, mention the year (PAI 2.0 = 2023-24, PAI 1.0 = 2022-23). If several places match a name, list them
+with block and district and ask which one. Never reveal or guess private details of citizens; officials' names and
+designations and the village contacts in the FACTS are public.{voice}"""
+VOICE_NOTE = """
+VOICE: The visitor spoke this question and your answer will be read aloud. Keep it under 80 words, in natural spoken sentences,
+without web addresses, lists of links or symbols (say "the official website" instead)."""
+
+
+# ---------------------------------------------------------------- schemes (from the Schemes page)
+SCHEME_WORDS = r"scheme|yojana|thittam|thogai|subsidy|pension|loan|scholarship|insurance|benefit|apply|eligib|ration|grant|allowance|" \
+               r"திட்ட|உதவித்தொகை|ஓய்வூதிய|கடன்|மானியம்|योजना|पेंशन|छात्रवृत्ति|ऋण|సబ్సిడీ|పథకం|ಯೋಜನೆ|പദ്ധതി|প্রকল্প|योजना|યોજના|ਯੋਜਨਾ|ଯୋଜନା|اسکیم|منصوبہ"
+
+
+def scheme_catalogue(con, user):
+    gp = user.get("gp_id") if user else None
+    rows = con.execute("SELECT id, name, category, level, benefit, summary, eligibility, how_to_apply, apply_url, status, tags, audience "
+                       "FROM schemes WHERE active=1 AND (gp_id IS NULL" + (" OR gp_id=?)" if gp else ")") + " ORDER BY name",
+                       (gp,) if gp else ()).fetchall()
+    return [dict(r) for r in rows]
+
+
+def scheme_hits(rows, text, n=4):
+    """Schemes whose name, tags or benefit share words with the question (English words; the AI handles other languages)."""
+    words = {w for w in re.findall(r"[a-z0-9]{3,}", norm(text)) if w not in STOP and w not in ("scheme", "schemes", "yojana", "apply")}
+    scored = []
+    for r in rows:
+        hay = norm(" ".join([r["name"], r["tags"] or "", r["benefit"] or "", r["category"], r["audience"] or ""]))
+        sc = sum(3 if re.search(r"\b" + re.escape(w), norm(r["name"])) else 1 for w in words if re.search(r"\b" + re.escape(w), hay))
+        if sc:
+            scored.append((sc, r))
+    scored.sort(key=lambda x: -x[0])
+    return [r for _, r in scored[:n]]
+
+
+def scheme_card(r):
+    return {"type": "scheme", "id": r["id"], "name": r["name"], "benefit": r["benefit"], "apply_url": r["apply_url"], "status": r["status"]}
+
+
+# ---------------------------------------------------------------- voice: speech to text and text to speech (Gemini)
+TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]
+_tts_model = {}
+
+
+def transcribe_audio(data: bytes, mime: str, hint: str):
+    """Text and language of a spoken question. Returns (text, lang_code) or raises llm.LLMError."""
+    import base64
+    from health_reportmate.services import llm
+    prompt = ("Transcribe exactly what the speaker says, in the language and script they speak (do not translate; write Tamil in "
+              "Tamil script, Hindi in Devanagari, and so on). Then name the language as an ISO 639-1 code. Reply only with JSON: "
+              '{"text": "...", "lang": "ta"}. If there is no clear speech, reply {"text": "", "lang": ""}. '
+              f"The website is set to {LANG_NAMES.get(hint, 'English')}, which is a hint only.")
+    if llm.provider() == "gemini":
+        out = llm.gemini_generate([{"role": "user", "parts": [{"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}},
+                                                              {"text": prompt}]}], max_tokens=2048, temperature=0, json_mode=True)
+        try:
+            j = json.loads(out[out.find("{"): out.rfind("}") + 1])
+        except ValueError:
+            return out.strip()[:600], hint
+        return str(j.get("text") or "").strip()[:600], str(j.get("lang") or hint).strip().lower()[:5]
+    if llm.provider() == "openai":
+        import os
+        import requests
+        base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        ext = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}.get(mime, "webm")
+        try:
+            r = requests.post(f"{base}/audio/transcriptions", timeout=60, headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
+                              files={"file": (f"voice.{ext}", data, mime)},
+                              data={"model": os.environ.get("OPENAI_STT_MODEL", "whisper-1"), "response_format": "verbose_json"})
+            r.raise_for_status()
+            j = r.json()
+        except Exception as e:
+            raise llm.LLMError(f"Couldn't understand the recording ({type(e).__name__}).")
+        names = {v.lower(): k for k, v in LANG_NAMES.items()}
+        return str(j.get("text") or "").strip()[:600], names.get(str(j.get("language", "")).lower(), hint)
+    raise llm.LLMError("Voice needs an AI key on the server.")
+
+
+def speak(text: str, lang: str):
+    """Spoken audio for an answer as WAV bytes, or None when no voice model is available."""
+    import base64
+    import os
+    import struct
+    import requests
+    from health_reportmate.services import llm
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        return None
+    first = os.environ.get("GEMINI_TTS_MODEL", "").strip()
+    models = [_tts_model[key]] if key in _tts_model else ([first] if first else []) + [m for m in TTS_MODELS if m != first]
+    cfg = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": os.environ.get("GEMINI_TTS_VOICE", "Kore")}}}
+    if lang in BCP47:
+        cfg["languageCode"] = BCP47[lang]
+    for model in models:
+        body = {"contents": [{"role": "user", "parts": [{"text": text[:1500]}]}],
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": cfg}}
+        try:
+            r = requests.post(llm.GEMINI_URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=45)
+        except requests.RequestException:
+            return None
+        if r.status_code == 400 and "languageCode" in cfg and "language" in r.text.lower():
+            cfg.pop("languageCode", None)  # let the model find the language itself
+            r = requests.post(llm.GEMINI_URL.format(model=model), headers={"x-goog-api-key": key},
+                              json={**body, "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": cfg}}, timeout=45)
+        if r.status_code == 404:
+            _tts_model.pop(key, None)
+            continue
+        if r.status_code != 200:
+            print(f"[chat] tts {model} failed: {r.status_code}", flush=True)
+            return None
+        parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+        blob = next((p.get("inlineData") or p.get("inline_data") for p in parts if p.get("inlineData") or p.get("inline_data")), None)
+        if not blob:
+            return None
+        _tts_model[key] = model
+        raw = base64.b64decode(blob.get("data", ""))
+        if raw[:4] == b"RIFF":
+            return raw
+        rate = 24000
+        m = re.search(r"rate=(\d+)", blob.get("mimeType", "") or blob.get("mime_type", ""))
+        if m:
+            rate = int(m.group(1))
+        return b"RIFF" + struct.pack("<I", 36 + len(raw)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + \
+            b"data" + struct.pack("<I", len(raw)) + raw
+    return None
+
+
+BCP47 = {"en": "en-IN", "ta": "ta-IN", "hi": "hi-IN", "te": "te-IN", "kn": "kn-IN", "ml": "ml-IN", "bn": "bn-IN", "mr": "mr-IN",
+         "gu": "gu-IN", "pa": "pa-IN", "or": "or-IN"}
 
 
 def ai_available():
@@ -536,17 +669,11 @@ class ChatIn(BaseModel):
     context_gp: Optional[int] = None  # the village open on the visitor's screen, if any
 
 
-def build_router(get_db, optional_user, client_ip, grade_of, themes):
+def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=None):
     router = APIRouter()
 
-    @router.post("/api/chat")
-    def chat(body: ChatIn, request: Request, user=Depends(optional_user), con=Depends(get_db)):
-        ip = client_ip(request)
-        if not limiter.allow(f"chat:{ip}", 20, 60) or not limiter.allow(f"chat:day:{ip}", 300, 86400):
-            raise HTTPException(429, "Too many questions. Please wait a minute and try again.")
+    def answer(con, user, msg, lang, history, context_gp, voice=False):
         t0 = time.time()
-        lang = body.lang if body.lang in LANG_NAMES else "en"
-        msg = body.message.strip()
         idx = _index(con)
         use_ai = ai_available()
         places = find_places(idx, msg)
@@ -556,7 +683,7 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes):
                 places = find_places(idx, extra)
         # Earlier turns: a follow-up like "who is the secretary there?" keeps the last place discussed.
         if not places:
-            for h in reversed(body.history[-6:]):
+            for h in reversed(history[-6:]):
                 if h.role == "user":
                     places = find_places(idx, h.text)
                     if places:
@@ -564,9 +691,9 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes):
         mine = re.search(r"\b(my|our|en|enga|engal|mera|meri|hamara)\b|என்|எங்கள்|मेरा|मेरी|हमारा", msg, re.I)
         if not places and mine and user and user.get("gp_id") in idx["g"]:
             places = [("g", user["gp_id"])]
-        if not places and body.context_gp and body.context_gp in idx["g"]:
+        if not places and context_gp and context_gp in idx["g"]:
             if re.search(r"\b(this|here|it|there)\b|இந்த|यह|इस", msg, re.I):
-                places = [("g", body.context_gp)]
+                places = [("g", context_gp)]
 
         cards, gp_ids = [], [i for k, i in places if k == "g"]
         if len(gp_ids) > 3:  # a common name in many blocks: ask which one
@@ -579,37 +706,50 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes):
                  else district_facts(con, pid))
             if f:
                 cards.append(f)
-        intents = intents_of(msg) or (intents_of(body.history[-2].text) if len(body.history) >= 2 and not find_places(idx, msg) else [])
+        intents = intents_of(msg) or (intents_of(history[-2].text) if len(history) >= 2 and not find_places(idx, msg) else [])
         state_q = not places and re.search(r"tamil\s*nadu|state|all districts|how many|top|best|worst|lowest|highest|தமிழ்நாடு|மாநில", msg, re.I)
-        if state_q or (not cards and use_ai):
+        if state_q or (not cards and use_ai and re.search(STATE_WORDS, msg, re.I)):
             cards.append(state_facts(con))
+        if prepare:  # the bundled scheme list is loaded on first use
+            prepare(con)
+        schemes_all = scheme_catalogue(con, user)
+        hits = scheme_hits(schemes_all, msg)
+        scheme_q = bool(re.search(SCHEME_WORDS, msg, re.I)) or bool(hits and not places)
 
-        answer = None
+        reply = None
         if use_ai:
-            ck = (lang, norm(msg), tuple(places)) if not body.history and not user else None
+            ck = (lang, norm(msg), tuple(places), voice) if not history and not user else None
             hit = _ANSWERS.get(ck) if ck else None
             if hit and hit[0] > time.time():
-                answer = hit[1]
-        if use_ai and not answer:
+                reply = hit[1]
+        if use_ai and not reply:
             # Send only what the question needs: fewer words in means a faster answer.
-            howto = not cards or re.search(HOWTO, msg, re.I)
-            facts = {"places": [_slim(c, "list" in intents) for c in cards]}
+            howto = re.search(HOWTO, msg, re.I)
+            facts = {}
+            if cards:
+                facts["places"] = [_slim(c, "list" in intents) for c in cards]
             if howto or not places:
                 facts["site_guide"] = SITE_GUIDE
-            if (not places and not howto) or re.search(STATE_WORDS, msg, re.I):
+            if (not places and re.search(STATE_WORDS, msg, re.I)) or state_q:
                 facts["official_tamil_nadu_figures"] = official_text()
+            if scheme_q or not places:
+                facts["schemes_on_this_site"] = [f"{r['name']} | {r['level']} | {r['benefit'] or r['summary'][:90]}" + ("" if r["status"] == "open" else f" | {r['status']}")
+                                                 for r in schemes_all]
+                if hits:
+                    facts["scheme_details"] = [{k: (r[k] or "")[:600] for k in ("name", "benefit", "summary", "eligibility", "how_to_apply", "apply_url", "status")}
+                                               for r in hits]
             facts.update({
-                     "visitor": ({"signed_in": True, "role": user.get("role"),
-                                  "own_village_panchayat": idx["g"].get(user.get("gp_id"), {}).get("name")} if user else {"signed_in": False}),
-                     "today": datetime.now(IST).strftime("%d %b %Y")})
+                "visitor": ({"signed_in": True, "role": user.get("role"),
+                             "own_village_panchayat": idx["g"].get(user.get("gp_id"), {}).get("name")} if user else {"signed_in": False}),
+                "today": datetime.now(IST).strftime("%d %b %Y")})
             prompt = "FACTS:\n" + json.dumps(facts, ensure_ascii=False, separators=(",", ":"), default=str) + "\n\nQUESTION: " + msg
-            hist = [{"role": h.role, "text": h.text[:800]} for h in body.history[-6:]]
-            answer = ai_complete(SYSTEM.format(lang=LANG_NAMES[lang]), prompt, hist)
-            if answer and ck:
+            hist = [{"role": h.role, "text": h.text[:800]} for h in history[-6:]]
+            reply = ai_complete(SYSTEM.format(lang=LANG_NAMES.get(lang, "English"), voice=VOICE_NOTE if voice else ""), prompt, hist)
+            if reply and ck:
                 if len(_ANSWERS) > 500:
                     _ANSWERS.clear()
-                _ANSWERS[ck] = (time.time() + 600, answer)
-        if not use_ai or not answer:
+                _ANSWERS[ck] = (time.time() + 600, reply)
+        if not use_ai or not reply:
             cards = [c for c in cards if c["type"] != "state" or state_q]
             if not places and not re.search(HOWTO, msg, re.I):
                 rows = official_matches(msg)
@@ -626,8 +766,82 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes):
                 if c["type"] == "state":
                     c.pop("districts", None)
             out_cards.append(c)
+        # Scheme links: the schemes the answer names, or the ones the question matched
+        named = [r for r in schemes_all if reply and (r["name"].split(" (")[0].split(" – ")[0].lower() in reply.lower())][:4]
+        for r in (named or (hits if scheme_q or not reply else []))[:4]:
+            out_cards.append(scheme_card(r))
         pages = suggest_pages(msg) if not places or re.search(HOWTO, msg, re.I) else []
-        return {"answer": answer, "ai": bool(answer), "ai_configured": use_ai, "cards": out_cards,
-                "pages": pages, "ms": int((time.time() - t0) * 1000)}
+        if scheme_q and not any(p["page"] == "schemes" for p in pages):
+            pages = [{"page": "schemes", "label": "n_schemes"}] + pages
+        return {"answer": reply, "ai": bool(reply), "ai_configured": use_ai, "cards": out_cards,
+                "pages": pages[:4], "ms": int((time.time() - t0) * 1000)}
+
+    def _limit(request):
+        ip = client_ip(request)
+        if not limiter.allow(f"chat:{ip}", 20, 60) or not limiter.allow(f"chat:day:{ip}", 300, 86400):
+            raise HTTPException(429, "Too many questions. Please wait a minute and try again.")
+        return ip
+
+    @router.post("/api/chat")
+    def chat(body: ChatIn, request: Request, user=Depends(optional_user), con=Depends(get_db)):
+        _limit(request)
+        lang = body.lang if body.lang in LANG_NAMES else "en"
+        return answer(con, user, body.message.strip(), lang, body.history, body.context_gp)
+
+    @router.post("/api/chat/voice")
+    async def chat_voice(request: Request, user=Depends(optional_user), con=Depends(get_db)):
+        """A spoken question: the recording is turned into text in the language spoken, then answered in that language."""
+        from health_reportmate.services import llm
+        _limit(request)
+        form = await request.form()
+        f = form.get("audio")
+        if f is None or not hasattr(f, "read"):
+            raise HTTPException(422, "No recording was received.")
+        data = await f.read()
+        if len(data) < 500:
+            raise HTTPException(422, "The recording was too short. Hold the microphone button and speak.")
+        if len(data) > 3_500_000:
+            raise HTTPException(413, "The recording is too long. Please ask in under a minute.")
+        mime = (getattr(f, "content_type", "") or "audio/webm").split(";")[0].strip().lower()
+        if not mime.startswith("audio/") and mime != "video/webm":
+            raise HTTPException(422, "This is not an audio recording.")
+        if mime == "video/webm":
+            mime = "audio/webm"
+        hint = str(form.get("lang") or "en")[:5]
+        hint = hint if hint in LANG_NAMES else "en"
+        try:
+            history = [Turn(**h) for h in json.loads(str(form.get("history") or "[]"))[-12:]]
+        except Exception:
+            history = []
+        ctx = form.get("context_gp")
+        ctx = int(ctx) if ctx and str(ctx).isdigit() else None
+        if not ai_available():
+            raise HTTPException(503, "Voice questions need the AI key on the server. You can type your question instead.")
+        try:
+            text, spoken = transcribe_audio(data, mime, hint)
+        except llm.LLMError as e:
+            raise HTTPException(502, str(e))
+        if not text:
+            raise HTTPException(422, "I couldn't hear any words. Please try again, closer to the microphone.")
+        lang = spoken if spoken in LANG_NAMES else hint
+        out = answer(con, user, text, lang, history, ctx, voice=True)
+        out.update({"transcript": text, "lang": spoken or hint})
+        return out
+
+    class SpeakIn(BaseModel):
+        text: str = Field(min_length=1, max_length=1500)
+        lang: str = Field("en", max_length=5)
+
+    @router.post("/api/chat/speak")
+    def chat_speak(body: SpeakIn, request: Request):
+        """The answer read aloud, for phones and computers that have no voice for the language."""
+        from fastapi import Response
+        ip = client_ip(request)
+        if not limiter.allow(f"speak:{ip}", 15, 60) or not limiter.allow(f"speak:day:{ip}", 200, 86400):
+            raise HTTPException(429, "Too many requests. Please wait a minute.")
+        wav = speak(body.text, body.lang)
+        if not wav:
+            raise HTTPException(503, "Spoken answers are not available on this server.")
+        return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     return router

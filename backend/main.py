@@ -245,7 +245,7 @@ async def guard(request: Request, call_next):
     err = config_error()
     # The village directory is public, read-only and shipped with the app, so it keeps working (from a temporary
     # copy) even before a database is connected; everything that stores data needs the real database.
-    if err and path.startswith("/api/") and path not in ("/api/health", "/api/chat") and not (
+    if err and path.startswith("/api/") and path not in ("/api/health", "/api/chat", "/api/chat/voice", "/api/chat/speak") and not (
             request.method == "GET" and path.startswith(PUBLIC_LOCATION_PATHS)):
         return JSONResponse({"detail": err}, status_code=503)
     if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-sp-request") != "1":
@@ -2889,7 +2889,12 @@ SCHEME_CATEGORIES = ["Agriculture & farmers", "Housing, water & sanitation", "He
                      "Jobs & skills", "Business & self-employment", "Pensions & social security", "Banking & insurance",
                      "Food & ration", "Energy & LPG", "Persons with disabilities", "Other"]
 SCHEME_FIELDS = ("name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url",
-                 "source_url", "tags")
+                 "source_url", "tags", "benefit", "audience", "status", "updated_on")
+SCHEME_STATUSES = ["open", "automatic", "announced", "closed"]
+SCHEME_AUDIENCE = ["farmer", "women", "student", "youth", "elderly", "disability", "worker", "poor", "sc_st", "business", "children", "fisher",
+                   "everyone"]
+RULE_KEYS = {"age_min": int, "age_max": int, "income_max": int, "gender": str, "area": str, "tn_only": bool, "bpl": bool,
+             "occupations": list, "categories": list}
 APP_STATUSES = ["Submitted", "In review", "Documents needed", "Forwarded", "Approved", "Rejected"]
 _schemes_seeded = {"done": False}
 
@@ -2911,15 +2916,27 @@ def seed_schemes(con):
         _schemes_seeded["done"] = True
         return
     data = json.loads(raw.decode("utf-8"))
-    have = {r["slug"] for r in con.execute("SELECT slug FROM schemes WHERE slug<>''")}
+    have = {r["slug"]: r for r in con.execute("SELECT id, slug, updated_by FROM schemes WHERE slug<>''")}
     now = time.time()
+    cols = ("name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url",
+            "source_url", "tags", "benefit", "audience", "rules", "status", "updated_on")
     for x in data["schemes"]:
-        if x["slug"] in have:
-            continue
-        con.execute("INSERT INTO schemes(gp_id,slug,name,category,level,department,summary,benefits,eligibility,documents,how_to_apply,apply_url,"
-                    "source_url,tags,active,created_at,updated_at) VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
-                    (x["slug"], x["name"], x["category"], x["level"], x["department"], x["summary"], x["benefits"], x["eligibility"],
-                     x["documents"], x["how_to_apply"], x["apply_url"], x["source_url"], x.get("tags", ""), now, now))
+        vals = [json.dumps(x.get("rules") or {}, separators=(",", ":")) if k == "rules" else x.get(k, "" if k != "status" else "open")
+                for k in cols]
+        old = have.get(x["slug"])
+        if old is None:
+            con.execute(f"INSERT INTO schemes(gp_id,slug,{','.join(cols)},active,created_at,updated_at) VALUES(NULL,?,{','.join('?' * len(cols))},1,?,?)",
+                        (x["slug"], *vals, now, now))
+        elif old["updated_by"] is None:  # a newer version of a bundled scheme nobody here has edited: bring it up to date
+            con.execute(f"UPDATE schemes SET {', '.join(k + '=?' for k in cols)}, updated_at=? WHERE id=?", (*vals, now, old["id"]))
+    try:  # translations made in advance, so scheme names, summaries and benefits show in every language without waiting
+        bundled = json.loads((db.PAI_DIR / "schemes_tr.json").read_text(encoding="utf-8"))
+        for lang, pairs in bundled.items():
+            for src, dst in pairs.items():
+                k = hashlib.sha1(src.encode("utf-8")).hexdigest()
+                con.execute("INSERT OR IGNORE INTO text_tr(lang,src_hash,text) VALUES(?,?,?)", (lang, k, dst))
+    except (OSError, ValueError):
+        pass
     con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schemes_seed',?)", (stamp,))
     con.execute("UPDATE settings SET value=? WHERE key='schemes_seed'", (stamp,))
     con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schemes_checked_on',?)", (data.get("checked_on", ""),))
@@ -2992,7 +3009,37 @@ class SchemeIn(BaseModel):
     apply_url: str = Field(default="", max_length=400)
     source_url: str = Field(default="", max_length=400)
     tags: str = Field(default="", max_length=300)
+    benefit: str = Field(default="", max_length=140)
+    audience: str = Field(default="", max_length=200)
+    status: Literal["open", "automatic", "announced", "closed"] = "open"
+    updated_on: str = Field(default="", max_length=10)
+    rules: dict = Field(default_factory=dict)
     panchayat_only: bool = False
+
+    @field_validator("audience")
+    @classmethod
+    def _aud(cls, v):
+        return " ".join(a for a in (v or "").split() if a in SCHEME_AUDIENCE)
+
+    @field_validator("rules")
+    @classmethod
+    def _rules(cls, v):
+        out = {}
+        for k, typ in RULE_KEYS.items():
+            if k in (v or {}) and v[k] not in (None, "", []):
+                x = v[k]
+                if typ is int:
+                    x = int(x)
+                    if not 0 <= x <= 100000000:
+                        raise ValueError(f"{k} is out of range")
+                elif typ is bool:
+                    x = bool(x)
+                elif typ is list:
+                    x = [str(i)[:20] for i in x][:12]
+                else:
+                    x = str(x)[:20]
+                out[k] = x
+        return out
 
     @field_validator("apply_url", "source_url")
     @classmethod
@@ -3008,15 +3055,19 @@ def list_schemes(lang: str = "en", user=Depends(optional_user), con=Depends(get_
     seed_schemes(con)
     where, args = _scheme_scope(user)
     rows = [dict(r) for r in con.execute(
-        "SELECT s.id, s.gp_id, s.name, s.category, s.level, s.department, s.summary, s.apply_url, s.tags, s.updated_at, g.name gp_name "
+        "SELECT s.id, s.gp_id, s.name, s.category, s.level, s.department, s.summary, s.apply_url, s.tags, s.updated_at, s.benefit, s.audience, "
+        "s.rules, s.status, s.updated_on, g.name gp_name "
         f"FROM schemes s LEFT JOIN gps g ON g.id=s.gp_id WHERE {where} ORDER BY s.category, s.name", args)]
-    out = {"schemes": rows, "categories": SCHEME_CATEGORIES, "checked_on": db.get_setting(con, "schemes_checked_on", lambda: ""),
+    for r in rows:
+        r["rules"] = _rules_of(r["rules"])
+    out = {"schemes": rows, "categories": SCHEME_CATEGORIES, "audience": SCHEME_AUDIENCE, "statuses": SCHEME_STATUSES, "checked_on": db.get_setting(con, "schemes_checked_on", lambda: ""),
            "can_edit": bool(user and user["role"] in ("official", "admin"))}
     if lang != "en" and lang.isalpha() and len(lang) == 2:  # already translated names / summaries only (fast); the page asks for the rest
         key = lambda t: hashlib.sha1(t.encode("utf-8")).hexdigest()  # noqa: E731
         have = {r["src_hash"]: r["text"] for r in con.execute("SELECT src_hash, text FROM text_tr WHERE lang=?", (lang,))}
         for r in rows:
             r["name_tr"] = have.get(key(r["name"])); r["summary_tr"] = have.get(key(r["summary"]))
+            r["benefit_tr"] = have.get(key(r["benefit"])) if r["benefit"] else None
     if user and user["role"] in ("official", "admin"):
         out["hidden"] = [dict(r) for r in con.execute(
             "SELECT s.id, s.name, s.category, s.gp_id FROM schemes s WHERE s.active=0" + ("" if user["role"] == "admin" else " AND (s.gp_id IS NULL OR s.gp_id=?)")
@@ -3035,9 +3086,10 @@ def translate_schemes(body: dict, request: Request, user=Depends(optional_user),
     if not limiter.allow("str:" + client_ip(request), 120, 600):
         raise HTTPException(429, "Too many requests. Wait a minute.")
     rows = [_scheme_row(con, user, i) for i in ids]
-    texts = [t for r in rows for t in (r["name"], r["summary"])]
+    texts = [t for r in rows for t in (r["name"], r["summary"], r["benefit"] or r["name"])]
     tr, _ = translate_texts(con, texts, lang)
-    return {"items": [{"id": r["id"], "name_tr": tr[2 * k], "summary_tr": tr[2 * k + 1]} for k, r in enumerate(rows)]}
+    return {"items": [{"id": r["id"], "name_tr": tr[3 * k], "summary_tr": tr[3 * k + 1], "benefit_tr": tr[3 * k + 2] if r["benefit"] else None}
+                      for k, r in enumerate(rows)]}
 
 
 @app.get("/api/schemes/{sid}")
@@ -3045,9 +3097,10 @@ def scheme_detail(sid: int, lang: str = "en", user=Depends(optional_user), con=D
     seed_schemes(con)
     r = dict(_scheme_row(con, user, sid))
     if lang != "en" and lang.isalpha() and len(lang) == 2:
-        keys = ["name", "summary", "benefits", "eligibility", "documents", "how_to_apply", "department"]
+        keys = ["name", "summary", "benefits", "eligibility", "documents", "how_to_apply", "department", "benefit"]
         tr, complete = translate_texts(con, [r[k] for k in keys], lang)
         r["tr"] = dict(zip(keys, tr)); r["tr_complete"] = complete
+    r["rules"] = _rules_of(r["rules"])
     r["can_edit"] = bool(user and user["role"] in ("official", "admin"))
     if user:
         a = con.execute("SELECT id, status, reply, note, created_at, updated_at FROM scheme_applications WHERE scheme_id=? AND user_id=? ORDER BY id DESC LIMIT 1",
@@ -3057,9 +3110,18 @@ def scheme_detail(sid: int, lang: str = "en", user=Depends(optional_user), con=D
     return r
 
 
+def _rules_of(raw):
+    try:
+        v = json.loads(raw) if raw else {}
+        return v if isinstance(v, dict) else {}
+    except ValueError:
+        return {}
+
+
 def _scheme_values(body: SchemeIn):
     v = body.model_dump()
-    for k in ("name", "category", "level", "department", "tags"):
+    v["rules"] = json.dumps(v.get("rules") or {}, separators=(",", ":"))
+    for k in ("name", "category", "level", "department", "tags", "benefit", "updated_on"):
         v[k] = _clean(v[k])
     for k in ("summary", "benefits", "eligibility", "documents", "how_to_apply"):
         v[k] = v[k].strip()
@@ -3075,9 +3137,11 @@ def add_scheme(body: SchemeIn, request: Request, user=Depends(official), con=Dep
         raise HTTPException(409, "Choose your village panchayat first (Panchayat page).")
     now = time.time()
     sid = con.execute("INSERT INTO schemes(gp_id,slug,name,category,level,department,summary,benefits,eligibility,documents,how_to_apply,apply_url,"
-                      "source_url,tags,active,created_by,updated_by,created_at,updated_at) VALUES(?,'',?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)",
+                      "source_url,tags,benefit,audience,rules,status,updated_on,active,created_by,updated_by,created_at,updated_at) "
+                      "VALUES(?,'',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)",
                       (gp, v["name"], v["category"], v["level"], v["department"], v["summary"], v["benefits"], v["eligibility"], v["documents"],
-                       v["how_to_apply"], v["apply_url"], v["source_url"], v["tags"], user["id"], user["id"], now, now)).lastrowid
+                       v["how_to_apply"], v["apply_url"], v["source_url"], v["tags"], v["benefit"], v["audience"], v["rules"], v["status"],
+                       v["updated_on"], user["id"], user["id"], now, now)).lastrowid
     audit(con, request, user, "scheme_added", v["name"], gp)
     return {"id": sid}
 
@@ -3090,9 +3154,10 @@ def edit_scheme(sid: int, body: SchemeIn, request: Request, user=Depends(officia
     if user["role"] == "admin":
         gp = user["gp_id"] if body.panchayat_only and user["gp_id"] else None
     con.execute("UPDATE schemes SET name=?, category=?, level=?, department=?, summary=?, benefits=?, eligibility=?, documents=?, how_to_apply=?, "
-                "apply_url=?, source_url=?, tags=?, gp_id=?, updated_by=?, updated_at=? WHERE id=?",
+                "apply_url=?, source_url=?, tags=?, benefit=?, audience=?, rules=?, status=?, updated_on=?, gp_id=?, updated_by=?, updated_at=? WHERE id=?",
                 (v["name"], v["category"], v["level"], v["department"], v["summary"], v["benefits"], v["eligibility"], v["documents"],
-                 v["how_to_apply"], v["apply_url"], v["source_url"], v["tags"], gp, user["id"], time.time(), sid))
+                 v["how_to_apply"], v["apply_url"], v["source_url"], v["tags"], v["benefit"], v["audience"], v["rules"], v["status"],
+                 v["updated_on"], gp, user["id"], time.time(), sid))
     audit(con, request, user, "scheme_edited", v["name"], r["gp_id"])
     return {"ok": True}
 
@@ -3501,7 +3566,8 @@ def _hrm_status():
 
 # ---------------------------------------------------------------- site assistant (round chat button on every page)
 from chatbot import build_router as chat_router  # noqa: E402
-app.include_router(chat_router(get_db=get_db, optional_user=optional_user, client_ip=client_ip, grade_of=grade_of, themes=THEMES))
+app.include_router(chat_router(get_db=get_db, optional_user=optional_user, client_ip=client_ip, grade_of=grade_of, themes=THEMES,
+                               prepare=seed_schemes))
 
 
 # ---------------------------------------------------------------- Health ReportMate (citizen medical reports module)

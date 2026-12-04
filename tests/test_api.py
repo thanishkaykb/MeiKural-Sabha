@@ -544,3 +544,24 @@ def test_schemes_notices_photo_check_and_admin_tools():
     assert a.delete(f"/api/admin/users/{me}", headers=H).status_code in (400, 403, 409)
     assert a.delete(f"/api/admin/users/{uid}", headers=H).status_code == 200
     assert login(C(), "9876500181", "Secret123").status_code == 401
+
+
+def test_scheme_rules_status_and_audience():
+    s = C().get("/api/schemes").json()
+    assert len(s["schemes"]) >= 60 and "closed" in s["statuses"] and "farmer" in s["audience"]
+    for x in s["schemes"]:
+        assert x["benefit"] and x["status"] in s["statuses"] and isinstance(x["rules"], dict), x["name"]
+    assert any(x["updated_on"] >= "2025-01" for x in s["schemes"])  # latest schemes are marked new
+    kisan = next(x for x in s["schemes"] if x["name"].startswith("PM-KISAN"))
+    assert "farmer" in kisan["audience"].split()
+    gp = a_gp(C(), 16)
+    o = official(gp, "9876500190")
+    body = {"name": "Goat grant", "category": s["categories"][0], "summary": "Goats for widows.", "benefits": "Two goats", "benefit": "Two goats free",
+            "audience": "women poor bogus", "status": "open", "updated_on": "2026-11",
+            "rules": {"gender": "female", "age_min": "18", "income_max": 120000, "bogus": 1}}
+    sid = o.post("/api/schemes", json=body, headers=H).json()["id"]
+    d = o.get(f"/api/schemes/{sid}").json()
+    assert d["benefit"] == "Two goats free" and d["audience"] == "women poor"
+    assert d["rules"] == {"gender": "female", "age_min": 18, "income_max": 120000}
+    assert o.post("/api/schemes", json={**body, "status": "maybe"}, headers=H).status_code == 422
+    assert o.post("/api/schemes", json={**body, "rules": {"age_min": -4}}, headers=H).status_code == 422
