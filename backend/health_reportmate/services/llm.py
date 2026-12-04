@@ -49,32 +49,58 @@ def _explain(status, body):
     return f"Gemini returned an error ({status})."
 
 
+def _gen_config(model, base, thinking_level, thinking_budget):
+    """generationConfig for one model. Gemini 3 and later take a thinking *level* and ignore or refuse the old
+    sampling settings; Gemini 2.x takes a thinking *budget* (0 = answer straight away)."""
+    cfg = dict(base)
+    old = model.startswith("gemini-2")
+    if not old:
+        cfg.pop("temperature", None)
+    if thinking_budget is not None and old:
+        cfg["thinkingConfig"] = {"thinkingBudget": thinking_budget}
+    elif thinking_level:
+        cfg["thinkingConfig"] = {"thinkingBudget": 0 if thinking_level == "low" else 2048} if old else {"thinkingLevel": thinking_level}
+    return cfg
+
+
 def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key=None, json_mode=False, thinking_budget=None,
-                    timeout=90, deadline=None):
-    """Call Gemini, trying current models in order. Returns text; raises LLMError with a readable message."""
+                    timeout=90, deadline=None, thinking_level=None, search=False, models=None):
+    """Call Gemini, trying current models in order. Returns text; raises LLMError with a readable message.
+    thinking_level="low" keeps answers fast (real-time chat); search=True lets the model check Google Search
+    for facts it is unsure of (current events, general knowledge)."""
     key = key or os.environ.get("GEMINI_API_KEY")
-    body = {"contents": contents,
-            # newer Gemini models "think" first and that uses output tokens, so leave generous room
-            "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}}
+    base = {"temperature": temperature, "maxOutputTokens": max_tokens}
     if json_mode:
-        body["generationConfig"]["responseMimeType"] = "application/json"
-    if thinking_budget is not None:  # 0 = answer without a thinking step (faster; used by the site chat assistant)
-        body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": thinking_budget}
-    if system:
-        body["system_instruction"] = {"parts": [{"text": system}]}
-    candidates = [_working_model[key]] if key in _working_model else _gemini_candidates()
+        base["responseMimeType"] = "application/json"
+    candidates = models or ([_working_model[key]] if key in _working_model else _gemini_candidates())
     last = "No Gemini model responded."
     for model in candidates:
         if deadline and time.time() > deadline - 3:  # the caller (a web request) cannot wait any longer
             raise LLMError("Gemini is busy right now. Try again in a few seconds.")
-        for attempt in range(2):
+        body = {"contents": contents, "generationConfig": _gen_config(model, base, thinking_level, thinking_budget)}
+        if system:
+            body["system_instruction"] = {"parts": [{"text": system}]}
+        if search:
+            body["tools"] = [{"google_search": {}}]
+        plain = False
+        for attempt in range(3):
             try:
                 left = timeout if not deadline else max(3, min(timeout, deadline - time.time()))
                 r = requests.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=left)
+            except requests.Timeout:
+                raise LLMError("Gemini is busy right now. Try again in a few seconds.")
             except requests.RequestException:
                 raise LLMError("Couldn't reach Gemini. Check the internet connection and try again.")
             if r.status_code == 503 and attempt == 0 and not (deadline and time.time() > deadline - 6):
-                time.sleep(2)
+                time.sleep(1)
+                continue
+            # A setting this model doesn't accept (thinking, temperature, search): ask again with the plain request.
+            if r.status_code == 400 and not plain and "api key" not in r.text.lower() and "api_key" not in r.text.lower():
+                print(f"[llm] {model} refused the settings ({r.text[:160]}); retrying plainly", flush=True)
+                plain = True
+                body["generationConfig"] = {"maxOutputTokens": max_tokens * (1 if thinking_level is None else 3),
+                                            **({"responseMimeType": "application/json"} if json_mode else {})}
+                body.pop("tools", None)
                 continue
             break
         if r.status_code == 404:                       # model retired or not available to this key: try the next
@@ -92,7 +118,8 @@ def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key
         text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
         if not text:
             raise LLMError("Gemini returned an empty answer. Try again, or use a clearer photo.")
-        _working_model[key] = model
+        if not models:
+            _working_model[key] = model
         return text
     raise LLMError(last + " The administrator can set GEMINI_MODEL to a current model from ai.google.dev/gemini-api/docs/models.")
 
