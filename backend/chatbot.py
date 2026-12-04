@@ -334,6 +334,27 @@ def official_items():
     if w:
         out.append(row("Women elected representatives in rural local bodies",
                        f"{w['share_pct']}%: {w['vp_presidents']:,} village panchayat presidents, {w['ward_members']:,} ward members", w["src"]))
+    st = d.get("state_stats")
+    if st:
+        out += [row(a, b, st["src"]) for a, b in st.get("tn", [])]
+        out += [row(f"India: {a}", b, st["src"]) for a, b in st.get("india", [])]
+        out.append(row("Tamil Nadu rural local body elections", st["election"], st["src"]))
+    f15 = d.get("finance", {}).get("fc15_state")
+    if f15:
+        out.append(row("15th Finance Commission grants to Tamil Nadu rural local bodies, 2020-26",
+                       f"₹{f15['total']:,.2f} crore ({f15['share_pct']}% of India); 2024-25: ₹{f15['release_2024_25']:,.2f} crore released of ₹{f15['alloc_2024_25']:,.2f} crore", f15["src"]))
+        out.append(row("14th Finance Commission grants to Tamil Nadu panchayats, 2015-20", f"₹{f15['fc14_total']:,.2f} crore ({f15['fc14_share_pct']}% of India)", f15["src"]))
+    tn = gs.get("lpgs_tn")
+    if tn:
+        out.append(row("Why people in Tamil Nadu miss Gram Sabha (national study)",
+                       "; ".join(f"{a} {b}%" for a, b, _ in tn["barriers"][:4]), tn["src"]))
+        out.append(row("What Tamil Nadu respondents want to improve Gram Sabha participation",
+                       "; ".join(f"{a} {b}%" for a, b in tn["measures"][:4]), tn["src"]))
+        out.append(row("Cost of a Gram Sabha meeting in Tamil Nadu", tn["cost"], tn["src"]))
+    nat = gs.get("lpgs_national")
+    if nat:
+        out += [row(f"Gram Sabha national study: {a}", f"{b}% of respondents", nat["src"]) for a, b in nat["kpis"]]
+        out.append(row("Notice given before Gram Sabha meetings (national study)", "; ".join(f"{a} {b}%" for a, b in nat["notice"]), nat["src"]))
     return out
 
 
