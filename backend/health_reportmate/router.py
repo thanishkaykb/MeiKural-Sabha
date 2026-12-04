@@ -64,10 +64,8 @@ def create_router(get_db, current_user, client_ip):
             raise HTTPException(503, err)
 
     def citizen(request: Request, user=Depends(current_user), con=Depends(get_db)):
-        """The signed-in MeiKural Sabha citizen. Officials and administrators are refused on purpose."""
-        if user["role"] != "citizen":
-            raise HTTPException(403, "Health ReportMate holds personal medical records and is available only to citizen accounts. "
-                                     "Panchayat officials and administrators have no access to anyone's medical reports.")
+        """The signed-in person, keeping their OWN medical records. Every account (citizen, official or administrator) sees only
+        its own reports and family members: an official or the administrator never gets anyone else's medical records."""
         ready()
         return user
 

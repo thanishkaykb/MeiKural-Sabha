@@ -49,7 +49,8 @@ def _explain(status, body):
     return f"Gemini returned an error ({status})."
 
 
-def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key=None, json_mode=False, thinking_budget=None):
+def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key=None, json_mode=False, thinking_budget=None,
+                    timeout=90, deadline=None):
     """Call Gemini, trying current models in order. Returns text; raises LLMError with a readable message."""
     key = key or os.environ.get("GEMINI_API_KEY")
     body = {"contents": contents,
@@ -64,12 +65,15 @@ def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key
     candidates = [_working_model[key]] if key in _working_model else _gemini_candidates()
     last = "No Gemini model responded."
     for model in candidates:
+        if deadline and time.time() > deadline - 3:  # the caller (a web request) cannot wait any longer
+            raise LLMError("Gemini is busy right now. Try again in a few seconds.")
         for attempt in range(2):
             try:
-                r = requests.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=90)
+                left = timeout if not deadline else max(3, min(timeout, deadline - time.time()))
+                r = requests.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=left)
             except requests.RequestException:
                 raise LLMError("Couldn't reach Gemini. Check the internet connection and try again.")
-            if r.status_code == 503 and attempt == 0:
+            if r.status_code == 503 and attempt == 0 and not (deadline and time.time() > deadline - 6):
                 time.sleep(2)
                 continue
             break

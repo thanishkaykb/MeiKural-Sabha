@@ -43,7 +43,8 @@ function trErr(m, status) {
 async function api(path, o = {}) {
   const opt = { method: o.method || "GET", credentials: "same-origin", headers: { "X-SP-Request": "1" } };
   if (o.form) opt.body = o.form; else if (o.body !== undefined) { opt.body = JSON.stringify(o.body); opt.headers["Content-Type"] = "application/json"; }
-  let r; try { r = await fetch(path, opt); } catch (e) { throw new Error(navigator.onLine ? t("err_server") : t("err_offline")); }
+  let tm = null; if (o.timeout) { const ac = new AbortController(); opt.signal = ac.signal; tm = setTimeout(() => ac.abort(), o.timeout); }
+  let r; try { r = await fetch(path, opt); } catch (e) { const x = new Error(e.name === "AbortError" ? t("err_timeout") : navigator.onLine ? t("err_server") : t("err_offline")); x.status = e.name === "AbortError" ? 408 : 0; throw x; } finally { if (tm) clearTimeout(tm); }
   let d = null; try { d = await r.json(); } catch (e) {}
   if (!r.ok) {
     if (r.status === 401 && ME && !path.startsWith("/api/auth/")) { ME = null; go("login"); }
@@ -55,6 +56,20 @@ async function api(path, o = {}) {
 }
 const say = (el, ok, html) => { if (!el) return; el.className = "msg show " + (ok ? "ok" : "b"); el.innerHTML = html; };
 let toastT; const toast = (m, bad) => { const e = $("#toast"); e.textContent = m; e.className = "toast" + (bad ? " b" : ""); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 3800); };
+// Downloads (reports, CSV lists): fetched first, so a server error shows a message instead of saving an empty or broken file.
+document.addEventListener("click", async ev => {
+  const a = ev.target.closest && ev.target.closest("a[download][href^='/api/']"); if (!a || ev.ctrlKey || ev.metaKey) return;
+  ev.preventDefault(); if (a.classList.contains("loading")) return;
+  a.classList.add("loading");
+  try {
+    let r; try { r = await fetch(a.getAttribute("href"), { credentials: "same-origin", headers: { "X-SP-Request": "1" } }); } catch (e) { throw new Error(navigator.onLine ? t("err_server") : t("err_offline")); }
+    if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch (e) {} throw new Error(m ? trErr(String(m), r.status) : t("err_generic") + " (HTTP " + r.status + ")"); }
+    const blob = await r.blob(); if (blob.size < 20) throw new Error(t("dl_empty"));
+    const cd = r.headers.get("content-disposition") || ""; const m = cd.match(/filename="?([^";]+)"?/);
+    const u = URL.createObjectURL(blob), x = document.createElement("a"); x.href = u; x.download = (m && m[1]) || a.getAttribute("download") || "report.csv";
+    document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast(t("dl_done"));
+  } catch (e) { toast(e.message, true); } finally { a.classList.remove("loading"); }
+});
 async function busy(el, fn) { el.classList.add("loading"); try { return await fn(); } finally { el.classList.remove("loading"); } }
 const pill = (c, s) => `<span class="pill ${c}">${esc(s)}</span>`;
 const bar = (p, col) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, p || 0))}%${col ? ";background:" + col : ""}"></i></div>`;
@@ -201,7 +216,7 @@ const ROUTES = {
   records: { render: pgRecords, nav: "n_records", icon: "doc" }, works: { render: pgWorks, nav: "n_works", icon: "build" },
   grievance: { render: pgGrievance, nav: "n_grievance", icon: "chat" }, health: { render: pgHealth, nav: "n_health", icon: "heart" },
   women: { render: pgWomen, nav: "n_women", icon: "women" },
-  hrm: { citizen: true, render: pgHealthReports, nav: "n_hrm", icon: "pulse" },  // Health camps → My health reports (health_inapp.js)
+  hrm: { render: pgHealthReports, nav: "n_hrm", icon: "pulse" },  // Health camps → My health reports (health_inapp.js)
   desk: { official: true, render: pgDesk, nav: "n_desk", icon: "desk" }, schemes: { pub: true, render: pgSchemes, nav: "n_schemes", icon: "gift" },
   admin: { admin: true, render: pgAdmin, nav: "n_admin", icon: "shield" }, app: { pub: true, render: pgApp, nav: "n_app", icon: "phone2" },
   account: { render: pgAccount, nav: "n_account", icon: "shield" }, verify: { pub: true, render: pgVerify, nav: "verify_title" },
@@ -628,7 +643,7 @@ function drawGp(box, d) {
     <div class="card"><h3>${t("villages_in_block", { b: esc(g.block) })}</h3><div id="blk" class="scroll" style="max-height:420px;overflow-y:auto"></div></div></div>
    <div class="card mt"><h3>${t("district_summary", { d: esc(g.district) })}</h3><div id="dsum"></div></div><div id="offp"></div>
    <div class="card mt"><h3>${t("download_reports")}</h3><p class="hint">${t("download_reports_sub")}</p><div class="cta">
-     <a class="btn p sm" href="/api/reports/pai.csv?scope=gp&id=${g.id}" download>${ic("doc")}${esc(g.name)} · CSV</a><button class="btn o sm noprint" type="button" onclick="window.print()">${ic("doc")}${t("print")} · PDF</button>
+     <a class="btn p sm" href="/api/reports/pai.csv?scope=gp&id=${g.id}" download>${ic("doc")}${t("report_gp_full", { g: esc(g.name) })}</a><button class="btn o sm noprint" type="button" onclick="window.print()">${ic("doc")}${t("print")} · PDF</button>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=block&id=${g.block_id}" download>${ic("doc")}${t("report_block", { b: esc(g.block) })}</a>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=district&id=${g.district_id}" download>${ic("doc")}${t("report_district", { d: esc(g.district) })}</a>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=state" download>${ic("doc")}${t("report_state", { s: esc(tv(g.state)) })}</a></div></div>
@@ -927,12 +942,13 @@ async function grievanceDetail(v, ref, alive) {
 
 // ------------------------------------------------------------------ health camps (past, today, upcoming; family registration)
 let CAMPTAB = "upcoming";
+const hrCta = () => `<div class="card hrcta"><div><h3>🩺 ${t("hr_cta_title")}</h3><p class="hint">${t("hr_cta_sub")}</p></div><div class="cta"><a class="btn p" href="#hrm?v=add">⬆️ ${t("hr_cta_up")}</a><a class="btn o" href="#hrm?v=trends">📈 ${t("hr_cta_charts")}</a><a class="btn o" href="#hrm?v=family">👪 ${t("hr_cta_family")}</a></div></div>`;
 async function pgHealth(v, alive) {
   await hrLoadText(); if (!alive()) return;
-  if (!ME.gp) { v.innerHTML = page(t("n_health"), "", `${healthTabs("camps")}${hrCampPrograms()}<div class="card"><p>${t("need_gp")}</p><a class="btn p" href="#panchayat">${t("choose_gp")}</a></div>`); return; }
+  if (!ME.gp) { v.innerHTML = page(t("n_health"), "", `${healthTabs("camps")}${hrCta()}${hrCampPrograms()}<div class="card"><p>${t("need_gp")}</p><a class="btn p" href="#panchayat">${t("choose_gp")}</a></div>`); return; }
   const d = await api("/api/camps"); if (!alive()) return;
   const off = ME.role !== "citizen", list = d.camps.filter(c => c.when === CAMPTAB).sort((a, b) => CAMPTAB === "past" ? b.starts_at - a.starts_at : a.starts_at - b.starts_at);
-  v.innerHTML = page(t("n_health"), t("health_sub"), `${healthTabs("camps")}<div id="hvd"></div>${hrCampPrograms()}<div class="tabs inline">${["today", "upcoming", "past"].map(x => `<button data-w="${x}" aria-selected="${CAMPTAB === x}">${t("camp_" + x)} (${d.camps.filter(c => c.when === x).length})</button>`).join("")}</div>
+  v.innerHTML = page(t("n_health"), t("health_sub"), `${healthTabs("camps")}${hrCta()}<div id="hvd"></div>${hrCampPrograms()}<div class="tabs inline">${["today", "upcoming", "past"].map(x => `<button data-w="${x}" aria-selected="${CAMPTAB === x}">${t("camp_" + x)} (${d.camps.filter(c => c.when === x).length})</button>`).join("")}</div>
     ${off ? `<details class="card mb mt"><summary><b>${t("add_camp")}</b></summary><form id="cf" class="mt"><div class="g2"><div><label for="c_t">${t("camp_name")}</label><input id="c_t" maxlength="120"></div><div><label for="c_y">${t("camp_type")}</label><select id="c_y">${d.types.map(x => `<option value="${esc(x)}">${esc(tv(x))}</option>`).join("")}</select></div></div>
       <div class="g2"><div><label for="c_o">${t("organiser")}</label><input id="c_o" maxlength="120" placeholder="${esc(t("organiser_ph"))}"></div><div><label for="c_v">${t("venue")}</label><input id="c_v" maxlength="160"></div></div>
       <div class="g3"><div><label for="c_s">${t("starts")}</label><input id="c_s" type="datetime-local"></div><div><label for="c_d">${t("duration_min")}</label><input id="c_d" inputmode="numeric" value="240"></div><div><label for="c_c">${t("capacity")}</label><input id="c_c" inputmode="numeric"></div></div>
@@ -1285,8 +1301,8 @@ async function pgSchemes(v, alive) {
   const tabs = `<div class="ptabs" role="tablist">${[["", "📋 " + t("sch_tab_all")], ["check", "🎯 " + t("sch_tab_check")], ["services", "🪪 " + t("sch_tab_services")]].map(([k, l]) => `<a role="tab" class="tab${tab === k ? " on" : ""}" href="#schemes${k ? "?tab=" + k : ""}" aria-selected="${tab === k}">${l}</a>`).join("")}</div>`;
   const auds = SAUD.filter(a => d.schemes.some(s => (s.audience || "").split(" ").includes(a)));
   if (tab === "services") {
-    v.innerHTML = page(t("n_schemes"), t("svc_sub"), tabs + `<div class="sgrid">${SERVICES.map(([k, ic, u]) => `<a class="scard svc" href="${u}" target="_blank" rel="noopener"><b class="sn">${ic} ${esc(t("svc_" + k + "_n"))}</b><p class="ss">${esc(t("svc_" + k + "_d"))}</p><span class="sch-go"><small class="muted brk">${esc(u.replace(/^https:\/\//, "").replace(/\/$/, ""))}</small><b>${t("svc_open")} ↗</b></span></a>`).join("")}</div>
-      <h2 class="sch-h">☎️ ${t("helplines")}</h2><div class="hlgrid">${HELPLINES.map(([n, k]) => `<a class="hl" href="tel:${n}"><b>${n.length > 8 ? n.replace(/^(\d{4})(\d{3})(\d+)$/, "$1-$2-$3") : n}</b><span>${esc(t(k))}</span></a>`).join("")}</div>
+    v.innerHTML = page(t("n_schemes"), t("svc_sub"), tabs + `<div class="sgrid">${SERVICES.map(([k, ic, u]) => `<a class="scheme scard svc" href="${u}" target="_blank" rel="noopener"><b class="sn">${ic} ${esc(t("svc_" + k + "_n"))}</b><p class="ss">${esc(t("svc_" + k + "_d"))}</p><span class="sch-go"><small class="muted brk">${esc(u.replace(/^https:\/\//, "").replace(/\/$/, ""))}</small><b>${t("svc_open")} ↗</b></span></a>`).join("")}</div>
+      <h2 class="sch-h">☎️ ${t("helplines")}</h2><div class="hlgrid">${HELPLINES.map(([n, k]) => `<a class="hlc" href="tel:${n}"><b>${n.length > 8 ? n.replace(/^(\d{4})(\d{3})(\d+)$/, "$1-$2-$3") : n}</b><span>${esc(t(k))}</span></a>`).join("")}</div>
       <p class="hint mt">${t("svc_note")}</p>`);
     return;
   }
@@ -1295,22 +1311,32 @@ async function pgSchemes(v, alive) {
     if (ME && !F.gender && ME.gender && ME.gender !== "other") F.gender = ME.gender;
     const sel = (k, opts) => `<select id="el_${k}"><option value="">${t("el_any")}</option>${opts.map(([v2, l]) => `<option value="${v2}"${String(F[k] ?? "") === String(v2) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     const incomes = [[50000, t("el_inc_1")], [72000, t("el_inc_2")], [120000, t("el_inc_3")], [180000, t("el_inc_4")], [250000, t("el_inc_5")], [500000, t("el_inc_6")], [800000, t("el_inc_7")], [1500000, t("el_inc_8")]];
-    v.innerHTML = page(t("n_schemes"), t("el_sub"), tabs + `<div class="g2 elg"><form class="card" id="elf"><h3>🎯 ${t("el_title")}</h3><p class="hint">${t("el_hint")}</p>
-      <div class="g2"><div><label for="el_age">${t("age")}</label><input id="el_age" type="number" min="0" max="120" inputmode="numeric" value="${esc(F.age ?? "")}"></div><div><label for="el_gender">${t("gender")}</label>${sel("gender", [["female", t("g_female")], ["male", t("g_male")], ["other", t("g_other")]])}</div></div>
-      <div class="g2"><div><label for="el_tn">${t("el_tn")}</label>${sel("tn", [["yes", t("el_yes")], ["no", t("el_no")]])}</div><div><label for="el_area">${t("el_area")}</label>${sel("area", [["rural", t("el_rural")], ["urban", t("el_urban")]])}</div></div>
-      <div class="g2"><div><label for="el_income">${t("el_income")}</label>${sel("income", incomes)}</div><div><label for="el_bpl">${t("el_bpl")}</label>${sel("bpl", [["yes", t("el_yes")], ["no", t("el_no")]])}</div></div>
-      <div class="g2"><div><label for="el_occ">${t("el_occ")}</label>${sel("occ", SOCC.map(o => [o, t("occ_" + o)]))}</div><div><label for="el_cat">${t("el_cat")}</label>${sel("cat", [["general", t("el_general")], ["obc", "BC / MBC / OBC"], ["sc", "SC"], ["st", "ST"]])}</div></div>
+    const LBL = { age: k => t("age") + ": " + F.age, gender: () => t("g_" + F.gender), tn: () => t("el_tn") + " " + t(F.tn === "yes" ? "el_yes" : "el_no"),
+      area: () => t(F.area === "rural" ? "el_rural" : "el_urban"), income: () => (incomes.find(x => String(x[0]) === String(F.income)) || ["", ""])[1],
+      bpl: () => "PHH/AAY: " + t(F.bpl === "yes" ? "el_yes" : "el_no"), occ: () => t("occ_" + F.occ), cat: () => F.cat === "general" ? t("el_general") : F.cat.toUpperCase() };
+    v.innerHTML = page(t("n_schemes"), t("el_sub"), tabs + `<form class="card" id="elf"><h3>🎯 ${t("el_title")}</h3><p class="hint">${t("el_hint")}</p>
+      <div class="elgrid"><div><label for="el_age">${t("age")}</label><input id="el_age" type="number" min="0" max="120" inputmode="numeric" value="${esc(F.age ?? "")}"></div><div><label for="el_gender">${t("gender")}</label>${sel("gender", [["female", t("g_female")], ["male", t("g_male")], ["other", t("g_other")]])}</div>
+      <div><label for="el_tn">${t("el_tn")}</label>${sel("tn", [["yes", t("el_yes")], ["no", t("el_no")]])}</div><div><label for="el_area">${t("el_area")}</label>${sel("area", [["rural", t("el_rural")], ["urban", t("el_urban")]])}</div>
+      <div><label for="el_income">${t("el_income")}</label>${sel("income", incomes)}</div><div><label for="el_bpl">${t("el_bpl")}</label>${sel("bpl", [["yes", t("el_yes")], ["no", t("el_no")]])}</div>
+      <div><label for="el_occ">${t("el_occ")}</label>${sel("occ", SOCC.map(o => [o, t("occ_" + o)]))}</div><div><label for="el_cat">${t("el_cat")}</label>${sel("cat", [["general", t("el_general")], ["obc", "BC / MBC / OBC"], ["sc", "SC"], ["st", "ST"]])}</div></div>
       <div class="mini mt"><button class="btn p">${t("el_go")}</button><button class="btn o" type="button" id="elr">${t("el_reset")}</button></div><p class="hint mt">${t("el_private")}</p></form>
-      <div id="elres"></div></div>`);
-    const show = () => {
+      <div class="card elsum" id="elsum" hidden></div><div id="elres"></div>`);
+    let shown = false;
+    const show = (animate) => {
+      if (!shown) return;
       const list = d.schemes.filter(s => schemeMatch(s, F));
-      $("#elres").innerHTML = `<div class="card elhead"><h3>${t("el_found", { n: list.length, all: d.schemes.length })}</h3><p class="hint">${t("el_disclaimer")}</p></div>` +
-        (list.length ? `<div class="sgrid one">${list.map(s => schemeCard(s, mine).replace('<span class="sch-go">', `<span class="swhy">${schemeWhy(s).map(w => `<i>✓ ${esc(w)}</i>`).join("") || `<i>✓ ${esc(t("why_all"))}</i>`}</span><span class="sch-go">`)).join("")}</div>` : empty(t("el_none")));
+      $("#elsum").innerHTML = `<div class="elsumrow"><div><b>${t("el_your_answers")}</b><div class="saud">${Object.keys(F).map(k => `<i>${esc(LBL[k] ? LBL[k]() : F[k])}</i>`).join("")}</div></div><button class="btn o sm" type="button" id="eled">✏️ ${t("el_edit")}</button></div>`;
+      $("#eled").onclick = () => { $("#elf").hidden = false; $("#elsum").hidden = true; $("#elres").innerHTML = ""; shown = false; $("#elf").scrollIntoView({ behavior: "smooth", block: "start" }); };
+      $("#elres").innerHTML = `<div class="elhead"><h3>${t("el_found", { n: list.length, all: d.schemes.length })}</h3><p class="hint">${t("el_disclaimer")}</p></div>` +
+        (list.length ? `<div class="sgrid elcards">${list.map((s, i) => schemeCard(s, mine).replace('class="scheme scard"', `class="scheme scard${animate ? " pop" : ""}"${animate ? ` style="animation-delay:${Math.min(i, 24) * 90}ms"` : ""}`)
+          .replace('<span class="sch-go">', `<span class="swhy">${schemeWhy(s).map(w => `<i>✓ ${esc(w)}</i>`).join("") || `<i>✓ ${esc(t("why_all"))}</i>`}</span><span class="sch-go">`)).join("")}</div>` : empty(t("el_none")));
     };
-    $("#elf").addEventListener("submit", e => { e.preventDefault(); F = {}; ["age", "gender", "tn", "area", "income", "bpl", "occ", "cat"].forEach(k => { const x = $("#el_" + k).value; if (x !== "") F[k] = x; }); store.set("sp_elig", F); show(); $("#elres").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    $("#elf").addEventListener("submit", e => { e.preventDefault(); F = {}; ["age", "gender", "tn", "area", "income", "bpl", "occ", "cat"].forEach(k => { const x = $("#el_" + k).value; if (x !== "") F[k] = x; });
+      if (!Object.keys(F).length) { toast(t("el_need_one"), true); return; }
+      store.set("sp_elig", F); shown = true; $("#elf").hidden = true; $("#elsum").hidden = false; show(true); $("#elsum").scrollIntoView({ behavior: "smooth", block: "start" }); });
     $("#elr").addEventListener("click", () => { store.set("sp_elig", {}); render(); });
-    bindCards($("#elres")); show();
-    translateSchemes(d.schemes, alive, show);
+    bindCards($("#elres"));
+    translateSchemes(d.schemes, alive, () => show(false));
     return;
   }
   v.innerHTML = page(t("n_schemes"), t("sch_sub"), tabs + `

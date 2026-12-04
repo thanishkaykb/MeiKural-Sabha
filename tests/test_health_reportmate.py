@@ -285,9 +285,11 @@ def test_no_access_for_other_citizens_officials_or_admin():
     assert other.post("/api/hrm/chat", json={"member_id": om["id"], "report_id": rid, "message": "hi"}, headers=H).status_code == 404
     assert add_text(other, BLOOD_JAN, m["id"]).status_code == 404                           # can't file into someone else's profile
     o, adm = official(gp, f"96{int(time.time()) % 100000000:08d}")
-    for client in (o, adm):
-        for url in ("/api/hrm/me", "/api/hrm/reports", f"/api/hrm/reports/{rid}", "/api/hrm/members", "/api/hrm/dashboard"):
-            assert client.get(url).status_code == 403, url
+    for client in (o, adm):  # officials and the administrator keep only their own records: never a citizen's
+        for url in (f"/api/hrm/reports/{rid}", f"/api/hrm/reports/{rid}/original", f"/api/hrm/trends?member_id={m['id']}"):
+            assert client.get(url).status_code == 404, url
+        assert client.get("/api/hrm/reports").json() == []
+        assert all(x["id"] != m["id"] for x in client.get("/api/hrm/members").json())
     assert owner.get(f"/api/hrm/reports/{rid}").status_code == 200
     # nothing medical reaches the shared (admin-visible) audit log or public statistics
     log = str(adm.get("/api/admin/audit").json())
