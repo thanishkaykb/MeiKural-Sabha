@@ -295,6 +295,20 @@ CREATE TABLE IF NOT EXISTS suggestions(
 CREATE TABLE IF NOT EXISTS suggestion_votes(
   suggestion_id INTEGER NOT NULL REFERENCES suggestions(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(suggestion_id, user_id));
+CREATE TABLE IF NOT EXISTS schemes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER REFERENCES gps(id) ON DELETE CASCADE, slug TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL, category TEXT NOT NULL, level TEXT NOT NULL DEFAULT 'Central', department TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '', benefits TEXT NOT NULL DEFAULT '', eligibility TEXT NOT NULL DEFAULT '',
+  documents TEXT NOT NULL DEFAULT '', how_to_apply TEXT NOT NULL DEFAULT '', apply_url TEXT NOT NULL DEFAULT '',
+  source_url TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id), updated_by INTEGER REFERENCES users(id), created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS scheme_applications(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, scheme_id INTEGER NOT NULL REFERENCES schemes(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, gp_id INTEGER REFERENCES gps(id),
+  note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'Submitted', reply TEXT NOT NULL DEFAULT '',
+  created_at REAL NOT NULL, updated_at REAL NOT NULL, updated_by INTEGER REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS text_tr(
+  lang TEXT NOT NULL, src_hash TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(lang, src_hash));
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, user_id INTEGER, gp_id INTEGER, action TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '');
@@ -410,9 +424,16 @@ def _init_schema(con):
     con.executescript(pg_schema() if IS_PG else SCHEMA)
     # Meeting record kept by officials (people / officials who attended), additive.
     for table, c, typ in [("meetings", "attended_count", "INTEGER"), ("meetings", "officials_count", "INTEGER"),
-                          ("meetings", "officials_present", "TEXT NOT NULL DEFAULT ''")]:
+                          ("meetings", "officials_present", "TEXT NOT NULL DEFAULT ''"),
+                          # notices: optional event time, so the site shows "Upcoming event" until it has passed
+                          ("announcements", "event_at", "REAL"),
+                          # photo headcount: where the location came from, the official's checked count and reason
+                          ("photos", "loc_source", "TEXT NOT NULL DEFAULT ''"), ("photos", "loc_accuracy", "REAL"),
+                          ("photos", "auto_count", "INTEGER"), ("photos", "manual_count", "INTEGER"),
+                          ("photos", "manual_note", "TEXT NOT NULL DEFAULT ''"), ("photos", "manual_by", "INTEGER"),
+                          ("photos", "manual_at", "REAL")]:
         if c not in _cols(con, table):
-            con.execute(f"ALTER TABLE {table} ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT') if IS_PG else typ}")
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {c} {typ.replace('INTEGER', 'BIGINT').replace('REAL', 'DOUBLE PRECISION') if IS_PG else typ}")
     con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
     con.execute("UPDATE settings SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
     load_pai(con, in_tx=IS_PG)

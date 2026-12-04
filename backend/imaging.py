@@ -6,7 +6,7 @@ import io
 from datetime import datetime
 
 import numpy as np
-from PIL import Image, ImageFilter, ImageOps, ExifTags
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ExifTags
 
 from db import IST
 
@@ -80,8 +80,33 @@ class PhotoError(ValueError):
     pass
 
 
-def analyse(data: bytes, meeting_start: float, meeting_end: float, existing, taken_hint=None, venue=None):
-    """existing: iterable of (id, sha256, dhash). Returns (jpeg_bytes, report dict)."""
+def _font(size):
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # very old Pillow
+        return ImageFont.load_default()
+
+
+def stamp(img: Image.Image, lines) -> Image.Image:
+    """Burn the count, time and place into a dark strip under the photo, so a saved or shared copy still shows them."""
+    w = img.width
+    size = max(14, w // 55)
+    f = _font(size)
+    pad = size // 2
+    h = pad * 2 + len(lines) * (size + pad // 2)
+    out = Image.new("RGB", (w, img.height + h), (20, 12, 14))
+    out.paste(img, (0, 0))
+    d = ImageDraw.Draw(out)
+    y = img.height + pad
+    for i, ln in enumerate(lines):
+        d.text((pad, y), ln, fill=(255, 214, 102) if i == 0 else (255, 255, 255), font=f)
+        y += size + pad // 2
+    return out
+
+
+def analyse(data: bytes, meeting_start: float, meeting_end: float, existing, taken_hint=None, venue=None, device=None, label=""):
+    """existing: iterable of (id, sha256, dhash). device: (lat, lng, accuracy_m) from the uploader's phone, used when the
+    photo itself has no GPS. label: panchayat name for the stamp. Returns (jpeg_bytes, report dict)."""
     if not data:
         raise PhotoError("The file is empty.")
     if len(data) > MAX_BYTES:
@@ -117,6 +142,11 @@ def analyse(data: bytes, meeting_start: float, meeting_end: float, existing, tak
         flags.append("No camera timestamp")
     elif not (meeting_start - 30 * 60 <= taken <= meeting_end + 30 * 60):
         flags.append("Timestamp outside meeting time")
+    loc_source, acc = ("photo", None) if gps else ("", None)
+    if not gps and device and device[0] is not None and device[1] is not None and -90 <= device[0] <= 90 and -180 <= device[1] <= 180:
+        gps, loc_source, acc = (round(device[0], 6), round(device[1], 6)), "device", device[2]
+    if not gps:
+        flags.append("No location")
     dist = None
     if gps and venue and None not in venue:
         dist = distance_m(gps, venue)
@@ -147,11 +177,16 @@ def analyse(data: bytes, meeting_start: float, meeting_end: float, existing, tak
             img.paste(img.crop(region).filter(ImageFilter.GaussianBlur(max(4, (x2 - x1) / 6))), region)
 
     img.thumbnail((1600, 1600))
+    import time as _t
+    when = datetime.fromtimestamp(taken if taken else _t.time(), IST).strftime("%d %b %Y, %I:%M %p IST")
+    where = f"{gps[0]:.5f}, {gps[1]:.5f}" + (" (phone location)" if loc_source == "device" else " (photo GPS)") if gps else "Location not available"
+    img = stamp(img, [f"{count} people counted automatically", f"{when}{'' if taken else ' (upload time)'}",
+                      f"{where}{' · ' + label if label else ''}"])
     out = io.BytesIO()
     img.save(out, "JPEG", quality=85)  # re-encoding strips EXIF, including GPS
     return out.getvalue(), {
         "width": w, "height": h, "brightness": round(bright, 1), "sharpness": round(sharp, 1),
         "taken_at": taken, "lat": gps[0] if gps else None, "lng": gps[1] if gps else None,
         "distance_m": round(dist) if dist is not None else None, "sha256": sha, "dhash": dh, "flags": flags,
-        "count": count, "boxes": boxes, "model": detector.MODEL_NAME,
+        "count": count, "boxes": boxes, "model": detector.MODEL_NAME, "loc_source": loc_source, "loc_accuracy": acc,
     }

@@ -202,14 +202,15 @@ const ROUTES = {
   grievance: { render: pgGrievance, nav: "n_grievance", icon: "chat" }, health: { render: pgHealth, nav: "n_health", icon: "heart" },
   women: { render: pgWomen, nav: "n_women", icon: "women" },
   hrm: { citizen: true, render: pgHealthReports, nav: "n_hrm", icon: "pulse" },  // Health camps → My health reports (health_inapp.js)
-  desk: { official: true, render: pgDesk, nav: "n_desk", icon: "desk" }, calls: { official: true, render: pgCalls, nav: "n_calls", icon: "phone" },
+  desk: { official: true, render: pgDesk, nav: "n_desk", icon: "desk" }, schemes: { pub: true, render: pgSchemes, nav: "n_schemes", icon: "gift" },
   admin: { admin: true, render: pgAdmin, nav: "n_admin", icon: "shield" }, app: { pub: true, render: pgApp, nav: "n_app", icon: "phone2" },
   account: { render: pgAccount, nav: "n_account", icon: "shield" }, verify: { pub: true, render: pgVerify, nav: "verify_title" },
   forgot: { pub: true, render: pgForgot, nav: "forgot_title" }, reset: { pub: true, render: pgReset, nav: "reset_title" },
 };
-const NAV_IN = ["home", "panchayat", "meetings", "checkin", "records", "works", "grievance", "health", "women", "desk", "calls", "admin", "app"];
-const NAV_OUT = ["login", "checkin", "panchayat", "app"];
-const ICONS = { home: '<path d="M3 11 12 4l9 7v9H3z"/>', home2: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>', build: '<path d="M2 20h20M5 20V8l7-4 7 4v12"/><path d="M9 20v-5h6v5"/>', chat: '<path d="M4 5h16v11H8l-4 4z"/>', heart: '<path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z"/>', women: '<circle cx="12" cy="8" r="4"/><path d="M12 12v9M9 18h6"/>', desk: '<path d="M3 7h18v10H3z"/><path d="M7 21h10M12 17v4"/>', phone: '<path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', phone2: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', login: '<path d="M15 3h4v18h-4M10 17l5-5-5-5M15 12H3"/>', pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>' };
+// Officials and the administrator: Home, Panchayat & PAI, Gram Sabha, Meeting desk, Attendance, then the rest.
+const NAV_IN = ["home", "panchayat", "meetings", "desk", "checkin", "schemes", "records", "works", "grievance", "health", "women", "admin", "app"];
+const NAV_OUT = ["login", "checkin", "panchayat", "schemes", "app"];
+const ICONS = { gift: '<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1zm0 0c2-4 6-4 6-1s-6 1-6 1z"/>', home: '<path d="M3 11 12 4l9 7v9H3z"/>', home2: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>', doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>', build: '<path d="M2 20h20M5 20V8l7-4 7 4v12"/><path d="M9 20v-5h6v5"/>', chat: '<path d="M4 5h16v11H8l-4 4z"/>', heart: '<path d="M12 21s-8-5-8-11a5 5 0 0 1 8-3 5 5 0 0 1 8 3c0 6-8 11-8 11z"/>', women: '<circle cx="12" cy="8" r="4"/><path d="M12 12v9M9 18h6"/>', desk: '<path d="M3 7h18v10H3z"/><path d="M7 21h10M12 17v4"/>', phone: '<path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>', phone2: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>', login: '<path d="M15 3h4v18h-4M10 17l5-5-5-5M15 12H3"/>', pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>' };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
 function allowed(n) { const r = ROUTES[n]; if (!r) return false; if (r.pub) return true; if (!ME) return false; if (r.admin) return ME.role === "admin"; if (r.official) return ME.role !== "citizen"; if (r.citizen) return ME.role === "citizen"; return true; }
 function go(n) { if (location.hash.split("?")[0] !== "#" + n || location.hash.includes("?")) location.hash = n; else render(); }
@@ -217,7 +218,7 @@ function current() { const h = location.hash.replace(/^#/, "").split("?")[0]; re
 function buildNav() {
   const list = (ME ? NAV_IN : NAV_OUT).filter(allowed);
   $("#navList").innerHTML = list.map(n => `<li><a href="${ROUTES[n].href || "#" + n}" data-r="${n}">${esc(t(ROUTES[n].nav || "n_login"))}</a></li>`).join("");
-  const mob = ME ? ["home", "meetings", "checkin", "grievance", "panchayat"] : ["login", "checkin", "panchayat", "app"];
+  const mob = ME ? (ME.role === "citizen" ? ["home", "meetings", "checkin", "schemes", "grievance"] : ["home", "meetings", "desk", "checkin", "schemes"]) : ["login", "checkin", "panchayat", "schemes", "app"];
   $("#bnav").innerHTML = mob.map(n => `<a href="#${n}" data-r="${n}">${ic(ROUTES[n].icon || "login")}<span>${esc(t(ROUTES[n].nav || "n_login"))}</span></a>`).join("");
   $("#userBox").hidden = !ME;
   if (ME) { $("#uName").textContent = ME.name; $("#uRole").textContent = t("role_" + ME.role) + (ME.designation ? " · " + tv(ME.designation) : ""); $("#uGp").textContent = ME.gp ? ME.gp.name + ", " + ME.gp.block : t("no_gp"); }
@@ -235,9 +236,45 @@ async function render() {
   window.scrollTo(0, 0);
   const gated = ME && ME.needs_email_verification && !ROUTES[n].pub && n !== "account";
   try { if (gated) verifyGate(v); else await ROUTES[n].render(v, () => id === renderId); } catch (e) { if (id === renderId) v.innerHTML = `<div class="wrap band"><div class="msg show b">${esc(e.message)}</div></div>`; }
+  if (id === renderId) { adminGpBar(v, n); const ng = $("#ngpk", v); if (ng) picker(ng, setWorkingGp, null); }
   document.title = t(ROUTES[n].nav || "n_login") + " · " + t("brand_name");
   $("#main").focus({ preventScroll: true });
-  codeWatch();
+  codeWatch(); noticeWatch();
+}
+
+// ------------------------------------------------------------------ administrator: works on any panchayat. A bar on every
+// panchayat page shows which one and lets the administrator switch in one step.
+const GP_ROUTES = ["home", "meetings", "records", "works", "grievance", "health", "women", "desk", "schemes"];
+async function setWorkingGp(id) {
+  try { ME = (await api("/api/auth/me", { method: "PATCH", body: { gp_id: id } })).user; if (dlg.open) dlg.close(); NB.at = 0; SELMEET = null; store.set("sp_selmeet", null); toast(t("saved")); render(); } catch (e) { toast(e.message, true); }
+}
+function adminGpBar(v, n) {
+  if (!ME || ME.role !== "admin" || !ME.gp || !GP_ROUTES.includes(n)) return;
+  const bar = document.createElement("div"); bar.className = "admbar";
+  bar.innerHTML = `<div class="wrap"><span>${ic("shield")}<span>${t("adm_working")}: <b>${esc(ME.gp.name + ", " + ME.gp.block + ", " + ME.gp.district)}</b></span></span><button class="btn o sm" type="button">${t("adm_change_gp")}</button></div>`;
+  v.prepend(bar);
+  $("button", bar).addEventListener("click", () => { const b = openDlg(t("adm_change_gp"), `<p class="hint">${t("working_gp_hint")}</p><div id="apk"></div>`);
+    picker($("#apk", b), setWorkingGp, { id: ME.gp.id, block_id: ME.gp.block_id, district_id: ME.gp.district_id }); });
+}
+
+// ------------------------------------------------------------------ notices: a banner when someone opens the site
+// (upcoming event / new notice from their Panchayat). Closing one hides it on this device.
+let NB = { at: 0, list: [], uid: null };
+async function noticeWatch() {
+  if (!ME || !ME.gp || ME.needs_email_verification) { const b = $("#ntBanner"); if (b) b.remove(); return; }
+  if (Date.now() - NB.at > 120000 || NB.uid !== ME.id + ":" + ME.gp.id) {
+    try { NB.list = (await api("/api/notices/active")).notices; NB.at = Date.now(); NB.uid = ME.id + ":" + ME.gp.id; } catch (e) { return; }
+  }
+  const seen = store.get("sp_nseen", []), now = Date.now() / 1000;
+  const list = NB.list.filter(x => !seen.includes(x.id));
+  let box = $("#ntBanner");
+  if (!list.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement("section"); box.id = "ntBanner"; box.className = "ntb"; box.setAttribute("role", "status"); const nv = $("nav.main"); nv.after(box); }
+  box.setAttribute("aria-label", t("notices"));
+  box.innerHTML = `<div class="wrap">${list.slice(0, 3).map(x => `<div class="ntb-i"><span class="ntb-k">${x.event_at && x.event_at > now ? "📅 " + t("nb_upcoming") : "🔔 " + t("nb_new")}</span>
+    <div class="ntb-b"><b>${esc(x.title)}</b>${x.event_at ? ` · <span class="nw">${esc(fDT(x.event_at))}</span>` : ""}${x.body ? `<br><small>${esc(x.body.slice(0, 260))}${x.body.length > 260 ? "…" : ""}</small>` : ""}<br><small class="muted">${esc([x.by_name, x.by_designation ? tv(x.by_designation) : ""].filter(Boolean).join(", "))}${x.by_name ? " · " : ""}${esc(fDT(x.created_at))}</small></div>
+    <button class="ntb-x" type="button" data-id="${x.id}" aria-label="${esc(t("nb_dismiss"))}" title="${esc(t("nb_dismiss"))}">×</button></div>`).join("")}${list.length > 3 ? `<a class="ntb-more" href="#home">${t("nb_more", { n: list.length - 3 })}</a>` : ""}</div>`;
+  box.onclick = e => { const b = e.target.closest(".ntb-x"); if (!b) return; store.set("sp_nseen", seen.concat(+b.dataset.id).slice(-300)); noticeWatch(); };
 }
 
 // ------------------------------------------------------------------ big attendance code: opens by itself on officials' and
@@ -287,7 +324,9 @@ function drawBigCode() {
 }
 window.addEventListener("hashchange", render);
 const page = (title, sub, body, actions = "") => `<section class="band"><div class="wrap"><div class="phead"><div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</div>${actions}</div>${body}</div></section>`;
-const needGp = () => page(t((ROUTES[current()] && ROUTES[current()].nav) || "n_home"), "", `<div class="card"><p>${t("need_gp")}</p><a class="btn p" href="#panchayat">${t("choose_gp")}</a></div>`);
+const needGp = () => page(t((ROUTES[current()] && ROUTES[current()].nav) || "n_home"), "", ME && ME.role === "admin"
+  ? `<div class="card"><h3>${t("adm_pick_title")}</h3><p class="hint">${t("adm_pick_hint")}</p><div id="ngpk"></div></div>`
+  : `<div class="card"><p>${t("need_gp")}</p><a class="btn p" href="#panchayat">${t("choose_gp")}</a></div>`);
 
 // ------------------------------------------------------------------ login (two portals)
 async function pgLogin(v) {
@@ -443,9 +482,9 @@ async function pgHome(v) {
      <p>${t("home_sub", { gp: esc(g.name) })}</p><div class="cta"><a class="btn s" href="#checkin">${t("n_checkin")}</a><a class="btn o light" href="#grievance">${t("raise_grievance")}</a></div></div>
      <a class="scorecard" href="#panchayat"><small>${t("pai_overall")} · 2023-24</small><div class="big" style="color:${scoreCol(g.pai2)}">${num(g.pai2)}</div>${g.grade ? pill(gradeCls(g.grade.grade), gradeLbl(g.grade)) : ""}
        ${g.governance ? `<div class="gov"><span>${t("theme7")}</span><b>${num(g.governance[0])}</b></div>` : ""}<span class="more">${t("see_pai")} →</span></a></div></section>
-   <section class="band"><div class="wrap">${(d.notices || []).length ? `<div class="card mb notice-card"><h3>${t("notices")}</h3>${d.notices.map(x => `<div class="li"><span><b>${esc(x.title)}</b>${x.body ? `<br><small>${esc(x.body).replace(/\n/g, "<br>")}</small>` : ""}<br><small class="muted">${esc(fDT(x.created_at))}</small></span>${x.meeting_id ? `<a class="btn o sm" href="#meetings">${t("meeting")}</a>` : ""}</div>`).join("")}</div>` : ""}${kpiRow("", kpiIf(d.my_open_grievances, t("my_open_grievances")), kpiIf(d.camps_upcoming, t("camps_upcoming")), kpiIf(d.works, t("works_tracked")), off ? kpiIf(d.open_grievances, t("open_grievances_gp")) + kpiIf(d.pending_calls, t("pending_calls")) : "")}
+   <section class="band"><div class="wrap">${(d.notices || []).length ? `<div class="card mb notice-card"><h3>${t("notices")}</h3>${d.notices.map(x => `<div class="li"><span><b>${esc(x.title)}</b>${x.body ? `<br><small>${esc(x.body).replace(/\n/g, "<br>")}</small>` : ""}<br><small class="muted">${x.event_at ? "📅 " + esc(fDT(x.event_at)) + " · " : ""}${esc(fDT(x.created_at))}</small></span>${x.meeting_id ? `<a class="btn o sm" href="#meetings">${t("meeting")}</a>` : ""}</div>`).join("")}</div>` : ""}${kpiRow("", kpiIf(d.my_open_grievances, t("my_open_grievances")), kpiIf(d.camps_upcoming, t("camps_upcoming")), kpiIf(d.works, t("works_tracked")), off ? kpiIf(d.open_grievances, t("open_grievances_gp")) : "")}
      <div class="g2"><div class="card notice-card"><h3>${t("next_meeting")}</h3>${n ? `<div class="date">${esc(fDT(n.starts_at))}</div>${n.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<p><b>${esc(mT(n))}</b><br>${esc(n.venue)}${n.ward ? " · " + t("ward") + " " + esc(n.ward) : ""}</p>${n.agenda_items.length ? `<p class="hint">${n.agenda_items.map(x => esc(tv(x))).join(" · ")}</p>` : ""}<a class="btn o sm" href="#meetings">${t("details")}</a>` : `<div id="nxs"></div>`}</div>
-     <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "records", "works", "health"].concat(["women", "app"], off ? ["desk", "calls"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div><div id="offh"></div></div></section>`;
+     <div class="card"><h3>${t("quick_links")}</h3><div class="tiles">${["meetings", "schemes", "records", "works", "health"].concat(["women", "app"], off ? ["desk"] : []).map(r => `<a class="tile" href="${ROUTES[r].href || "#" + r}"><i>${ic(ROUTES[r].icon)}</i><b>${esc(t(ROUTES[r].nav))}</b></a>`).join("")}</div></div></div><div id="offh"></div></div></section>`;
   fillOff("#offh", d => offGS(d, true));
   if (!n) offData().then(d => { const x = d && d.available && d.gram_sabha.next, el = $("#nxs"); if (!el) return;
     el.innerHTML = x ? `<div class="date">${esc(fDate(new Date(x.date + "T10:00:00+05:30").getTime() / 1000))}</div><p><b>${esc(tv(x.occasion))} – ${t("gs_statutory_one")}</b><br><small class="muted">${t("gs_statutory_hint")}</small></p>` : "";
@@ -606,12 +645,21 @@ async function pgMeetings(v, alive) {
     <p class="hint">${t("local_kpi_note")}</p>` : ""}<div id="offgs"></div>
     <div class="card mt" style="padding:0;overflow:hidden"${ms.length ? "" : " hidden"}><div class="scroll"><table class="stack"><thead><tr><th>${t("date")}</th><th>${t("meeting")}</th><th class="n">${t("checkins")}</th><th class="n">${t("photo_count")}</th><th class="n">${t("women")}</th><th>${t("quorum")}</th><th>${t("integrity")}</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click" data-id="${m.id}" tabindex="0"><td>${esc(fDate(m.starts_at))} ${m.status === "live" ? `<span class="live">${t("live")}</span>` : m.status === "upcoming" ? pill("w", t("upcoming")) : ""}</td><td>${esc(mT(m))}</td><td class="n">${m.checkins}</td><td class="n">${m.photo_estimate ?? ""}</td><td class="n">${m.women}</td><td>${m.status === "upcoming" || !m.quorum ? "" : m.quorum_met ? pill("ok", t("met")) : pill("b", t("not_met"))}</td><td>${m.integrity == null ? "" : riskPill(m.integrity)}</td></tr>`).join("")}</tbody></table></div></div>
+    ${pastMeetings(ms.filter(m => m.status !== "upcoming"))}
     <div class="card mt" id="sug"></div>`);
+  const pm = $("#pastm", v); if (pm) { loadPhotos(pm); bindPhotos(pm, () => render()); pm.addEventListener("click", e => { const b = e.target.closest(".pmo"); if (b) { SELMEET = +b.dataset.id; render(); } }); }
   $("tbody", v).addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) { SELMEET = +tr.dataset.id; render(); } });
   $("tbody", v).addEventListener("keydown", e => { const tr = e.target.closest("tr[data-id]"); if (tr && e.key === "Enter") { SELMEET = +tr.dataset.id; render(); } });
   suggestionsBox($("#sug"), up);
   fillOff("#offgs", d => offGS(d), alive);
 }
+// Past meetings on the Gram Sabha page: photos (with count, time and place) and the minutes, without opening each one.
+const pastMeetings = past => `<div class="card mt"><h3>${t("past_meetings")}</h3><p class="hint">${t("past_meetings_sub")}</p>${past.length ? `<div class="pastm" id="pastm">${past.map(m => `<article class="pm">
+  <div class="pm-h"><div><b>${esc(mT(m))}</b> ${m.status === "live" ? `<span class="live">${t("live")}</span>` : ""}<br><small class="muted">${esc(fDT(m.starts_at))}${m.venue ? " · " + esc(m.venue) : ""}${m.ward ? " · " + t("ward") + " " + esc(m.ward) : ""}</small></div><button class="btn o sm pmo" data-id="${m.id}" type="button">${t("details")}</button></div>
+  <div class="mini pm-k"><span>${t("checkins")}: <b>${m.checkins}</b></span>${m.photo_estimate != null ? `<span>${t("photo_count")}: <b>${m.photo_estimate}</b></span>` : ""}${m.attended_count != null ? `<span>${t("attended_count")}: <b>${m.attended_count}</b></span>` : ""}<span>${t("women")}: <b>${m.women}</b></span></div>
+  ${(m.photos || []).length ? `<div class="thumbs">${m.photos.map(p => `<figure><img data-pid="${p.id}" data-thumb="1" alt="${esc(t("proof_photos"))}"><figcaption>${photoCap(p)}</figcaption></figure>`).join("")}</div>` : `<p class="hint">${t("no_photos_yet")}</p>`}
+  <h4 class="mt">${t("mom")}</h4>${m.has_mom ? `${m.mom_excerpt ? `<div class="momtext">${esc(m.mom_excerpt)}</div>` : ""}<div class="mini mt">${m.mom_name ? `<a class="btn o sm" href="/api/meetings/${m.id}/mom/file">${t("download")} ${esc(m.mom_name)}</a>` : ""}${m.mom_long ? `<button class="btn o sm pmo" data-id="${m.id}" type="button">${t("read_full")}</button>` : ""}</div>` : `<p class="hint">${t("mom_none")}</p>`}
+  </article>`).join("")}</div>` : empty(t("no_past_meetings"))}</div>`;
 const riskPill = s => s >= 75 ? pill("ok", t("risk_low") + " · " + s) : s >= 55 ? pill("w", t("risk_medium") + " · " + s) : pill("b", t("risk_high") + " · " + s);
 async function suggestionsBox(box, m) {
   if (!box) return;
@@ -634,12 +682,12 @@ async function meetingDetail(v, id, alive) {
     <p><button class="btn o sm" id="back" type="button">← ${t("back")}</button> ${ME.role !== "citizen" && m.status !== "completed" ? `<a class="btn p sm" href="#desk" id="runIt">${t("run_meeting")}</a>` : ""}</p>
     <div class="g2"><div class="card"><h3>${t("details")}</h3><dl class="dl">${m.ward ? `<dt>${t("ward")}</dt><dd>${esc(m.ward)}</dd>` : ""}${m.chairperson ? `<dt>${t("chairperson")}</dt><dd>${esc(m.chairperson)}</dd>` : ""}${m.departments ? `<dt>${t("departments")}</dt><dd>${esc(m.departments)}</dd>` : ""}<dt>${t("quorum")}</dt><dd>${m.quorum || ""}</dd><dt>${t("notice")}</dt><dd>${num(Math.max(0, m.notice_days), 1)} ${t("days")}</dd>${m.created_by ? `<dt>${t("created_by")}</dt><dd>${esc(m.created_by)}</dd>` : ""}${m.attended_count != null ? `<dt>${t("attended_count")}</dt><dd><b>${m.attended_count}</b></dd>` : ""}${m.officials_count != null ? `<dt>${t("officials_count")}</dt><dd><b>${m.officials_count}</b></dd>` : ""}${m.officials_present ? `<dt>${t("officials_present")}</dt><dd>${esc(m.officials_present)}</dd>` : ""}</dl>
        <h4>${t("agenda")}</h4>${m.agenda_items.length ? `<ol>${m.agenda_items.map(x => `<li>${esc(tv(x))}</li>`).join("")}</ol>` : empty(t("none_recorded"))}${m.agenda_notes ? `<p>${esc(m.agenda_notes)}</p>` : ""}</div>
-     <div class="card"><h3>${t("verification")}</h3>${m.status === "upcoming" ? empty(t("report_after_start")) : `<div class="gauge"><div class="ring" style="--v:${i.score || 0};--c:${scoreCol(i.score)}"><div><b>${i.score ?? ""}</b><small>/100</small></div></div><div class="rows" style="flex:1"><div class="r"><span>${t("checkins")}</span>${bar(100 * m.checkins / max)}<b>${m.checkins}</b></div><div class="r"><span>${t("photo_count")}</span>${bar(100 * (m.photo_estimate || 0) / max, "var(--sf)")}<b>${m.photo_estimate ?? ""}</b></div><div class="r"><span>${t("women")}</span>${bar(100 * m.women / max, "#c0567a")}<b>${m.women}</b></div><div class="r"><span>${t("verified_calls")}</span>${bar(m.checkins ? 100 * m.verified / m.checkins : 0, "var(--ok)")}<b>${m.verified}</b></div></div></div>
+     <div class="card"><h3>${t("verification")}</h3>${m.status === "upcoming" ? empty(t("report_after_start")) : `<div class="gauge"><div class="ring" style="--v:${i.score || 0};--c:${scoreCol(i.score)}"><div><b>${i.score ?? ""}</b><small>/100</small></div></div><div class="rows" style="flex:1"><div class="r"><span>${t("checkins")}</span>${bar(100 * m.checkins / max)}<b>${m.checkins}</b></div><div class="r"><span>${t("photo_count")}</span>${bar(100 * (m.photo_estimate || 0) / max, "var(--sf)")}<b>${m.photo_estimate ?? ""}</b></div><div class="r"><span>${t("women")}</span>${bar(100 * m.women / max, "#c0567a")}<b>${m.women}</b></div></div></div>
        <ul class="reasons">${i.reasons.map(r => `<li class="${r.level}">${esc(r.text)}</li>`).join("")}</ul><p class="demo">${esc(i.note || "")}</p>`}</div></div>
     <div class="g2 mt"><div class="card"><h3>${t("atr")}${m.previous ? ` (${esc(fDate(m.previous.starts_at))})` : ""}</h3>${resT(m.action_taken)}<h3 class="mt">${t("resolutions_passed")}</h3>${resT(m.resolutions)}</div>
      <div class="card"><h3>${t("mom")}</h3>${m.has_mom ? `${m.mom_name ? `<p><a class="btn p sm" href="/api/meetings/${m.id}/mom/file">${t("download")} ${esc(m.mom_name)}</a></p>` : ""}${m.mom_text ? `<div class="momtext">${esc(m.mom_text)}</div>` : ""}` : empty(t("mom_none"))}</div></div>
-    ${m.photos.length ? `<div class="card mt"><h3>${t("proof_photos")}</h3><div class="thumbs">${m.photos.map(p => `<figure><img data-pid="${p.id}" alt=""><figcaption><b>${p.person_count} ${t("people")}</b></figcaption></figure>`).join("")}</div></div>` : ""}`);
-  $$("img[data-pid]", v).forEach(async img => { try { const r = await fetch("/api/photos/" + img.dataset.pid, { credentials: "same-origin" }); if (r.ok) img.src = URL.createObjectURL(await r.blob()); } catch (e) {} });
+    ${m.photos.length ? `<div class="card mt" id="mdph"><h3>${t("proof_photos")}</h3><div class="thumbs">${m.photos.map(p => `<figure><img data-pid="${p.id}" data-thumb="1" alt="${esc(t("proof_photos"))}"><figcaption>${photoCap(p)}${photoActs(p)}</figcaption></figure>`).join("")}</div></div>` : ""}`);
+  loadPhotos(v); const mdph = $("#mdph", v); if (mdph) bindPhotos(mdph, () => render());
   store.set("sp_selmeet", id);
   $("#back").addEventListener("click", () => { SELMEET = null; store.set("sp_selmeet", null); render(); });
   const ri = $("#runIt"); if (ri) ri.addEventListener("click", () => { DESKMEET = m.id; });
@@ -659,7 +707,7 @@ async function pgCheckin(v) {
       return `<form id="sf"><label for="c3">${t("voter_last4")}</label><input id="c3" class="code-in" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" value="${esc(D.last4)}"><p class="hint">${t("voter_hint")}</p>
         <label for="c3w">${t("your_ward")}</label>${W.length ? `<select id="c3w"${mw ? " disabled" : ""}><option value="">${t("choose")}</option>${W.map(w => `<option value="${esc(w)}"${w === D.ward ? " selected" : ""}>${t("ward")} ${esc(w)}</option>`).join("")}</select>` : `<input id="c3w" maxlength="20" inputmode="numeric" value="${esc(D.ward)}"${mw ? " disabled" : ""}>`}
         ${mw ? `<p class="hint"><b>${t("ward_only", { w: esc(mw) })}</b></p>` : ""}${S.meeting.voter_list ? `<p class="hint">${t("voter_list_on")}</p>` : ""}<button class="btn p wide mt">${t("next")}</button><div class="msg" id="sm"></div></form>`; },
-    4: () => `<form id="sf"><label for="c4">${t("phone_number")}</label><input id="c4" type="tel" inputmode="numeric" maxlength="10" value="${esc(D.mobile)}"><label>${t("whose_phone")}</label><div class="seg">${["own", "family", "borrowed"].map(o => `<label><input type="radio" name="co" value="${o}" ${D.owner === o ? "checked" : ""}> ${t("phone_" + o)}</label>`).join("")}</div><p class="hint">${t("call_note")}</p>
+    4: () => `<form id="sf"><label for="c4">${t("phone_number")}</label><input id="c4" type="tel" inputmode="numeric" maxlength="10" value="${esc(D.mobile)}"><label>${t("whose_phone")}</label><div class="seg">${["own", "family", "borrowed"].map(o => `<label><input type="radio" name="co" value="${o}" ${D.owner === o ? "checked" : ""}> ${t("phone_" + o)}</label>`).join("")}</div>
          <div class="confirm"><b>${t("confirm")}</b><br>${esc(D.name)} · ${t("g_" + D.gender)} · ${t("ward")} ${esc(D.ward)} · ${t("voter_id")} XXXXXX${esc(D.last4)}</div><button class="btn s wide">${t("submit_checkin")}</button><div class="msg" id="sm"></div></form>`,
   };
   const draw = () => { mark(); body.innerHTML = steps[S.step](); const f = $("#sf"); if (S.step === 2 && D.gender) { const r = f.querySelector(`input[value=${D.gender}]`); if (r) r.checked = true; }
@@ -671,7 +719,7 @@ async function pgCheckin(v) {
       else { D.mobile = $("#c4").value.trim(); D.owner = (f.querySelector("input[name=co]:checked") || {}).value || "own"; if (!MOB.test(D.mobile)) return say(m, false, t("v_mobile"));
         busy(f, async () => { try { const r = await api("/api/checkin", { method: "POST", body: { token: S.token, name: D.name, voter_last4: D.last4, ward: D.ward, gender: D.gender, mobile: D.mobile, phone_owner: D.owner } });
           $$("#stp li").forEach(li => li.classList.add("done"));
-          body.innerHTML = `<div class="receipt"><div class="tick">✓</div><h3>${t("checked_in")}</h3><p><b>${esc(r.name)}</b> · ${t("ward")} ${esc(r.ward)} · ${t("voter_id")} ${esc(r.masked_voter_id)}<br>${esc(mT({ kind: r.kind, occasion: r.occasion, title: r.meeting }))}<br>${esc(fDT(r.at))}</p><p class="big2">${esc(r.receipt)}</p><p class="hint">${t("call_note")}</p><button class="btn o" id="another" type="button">${t("checkin_another")}</button></div>`;
+          body.innerHTML = `<div class="receipt"><div class="tick">✓</div><h3>${t("checked_in")}</h3><p><b>${esc(r.name)}</b> · ${t("ward")} ${esc(r.ward)} · ${t("voter_id")} ${esc(r.masked_voter_id)}<br>${esc(mT({ kind: r.kind, occasion: r.occasion, title: r.meeting }))}<br>${esc(fDT(r.at))}</p><p class="big2">${esc(r.receipt)}</p><button class="btn o" id="another" type="button">${t("checkin_another")}</button></div>`;
           $("#another").addEventListener("click", () => { S.step = 2; D.name = ""; D.last4 = ""; D.gender = ""; draw(); }); loadMine(); } catch (err) { say(m, false, esc(err.message)); if (err.message && /expired|room code/i.test(err.message)) { S.step = 1; setTimeout(draw, 1500); } } }); }
     }); };
   const loadMine = async () => { if (!ME) return; try { const c = (await api("/api/checkin/mine")).checkins; $("#mya").innerHTML = c.length ? c.map(x => `<div class="li"><span><b>${esc(mT(x))}</b><br><small>${esc(x.name)} · ${esc(fDT(x.created_at))}</small></span>${pill(x.verify_status === "verified" ? "ok" : x.verify_status === "pending" ? "w" : "b", t("vs_" + x.verify_status))}</div>`).join("") : `<ol class="plain"><li>${t("how1")}</li><li>${t("how2")}</li><li>${t("how3")}</li><li>${t("how4")}</li></ol>`; if (!c.length) { const h = $("#mya").previousElementSibling; if (h) h.textContent = t("how_it_works"); } } catch (e) {} };
@@ -965,7 +1013,7 @@ async function pgDesk(v, alive) {
       <div class="hint" id="m_nt"></div><div class="mini mt"><button class="btn o sm" type="button" id="m_geo">${t("use_location")}</button><span class="hint" id="m_gt">${t("venue_location_hint")}</span></div>
       <button class="btn p mt">${t("create_meeting")}</button><div class="msg" id="mm"></div></form></div>
     <div class="card mt" id="ntc"><h3>${t("nt_title")}</h3><p class="hint">${t("nt_hint")}</p><div class="g2"><form id="ntf"><label for="nt_m">${t("nt_meeting")}</label><select id="nt_m"><option value="">${t("nt_no_meeting")}</option>${ms.filter(m => m.ends_at > Date.now() / 1000).map(m => `<option value="${m.id}">${esc(fDT(m.starts_at))} · ${esc(mT(m))}</option>`).join("")}</select>
-      <label for="nt_t">${t("nt_subject")}</label><input id="nt_t" maxlength="160"><label for="nt_b">${t("nt_message")}</label><textarea id="nt_b" maxlength="1500"></textarea><label class="check"><input type="checkbox" id="nt_e"> ${t("nt_email")}</label><button class="btn p mt">${t("nt_send")}</button><div class="msg" id="ntm"></div></form>
+      <label for="nt_t">${t("nt_subject")}</label><input id="nt_t" maxlength="160"><label for="nt_b">${t("nt_message")}</label><textarea id="nt_b" maxlength="1500"></textarea><label for="nt_ev">${t("nt_event_at")}</label><input id="nt_ev" type="datetime-local"><div class="hint">${t("nt_event_hint")}</div><label class="check"><input type="checkbox" id="nt_e" checked> ${t("nt_email")}</label><div class="hint" id="nt_info"></div><button class="btn p mt">${t("nt_send")}</button><div class="msg" id="ntm"></div></form>
       <div><h4>${t("nt_list")}</h4><div id="ntl">${t("loading")}</div></div></div></div>
     <div class="card mt" id="vroll"><h3>${t("voter_roll")}</h3><p class="hint">${t("voter_roll_sub")}</p><div id="vrl">${t("loading")}</div>
       <form id="vrf" class="mini mt"><input id="vr_f" type="file" accept=".csv,text/csv" aria-label="${esc(t("voter_roll"))}"><button class="btn o sm">${t("upload")}</button></form><div class="msg" id="vrm"></div></div>`);
@@ -974,14 +1022,18 @@ async function pgDesk(v, alive) {
   loadRoll();
   const waText = x => "https://wa.me/?text=" + encodeURIComponent(x.title + (x.body ? "\n\n" + x.body : ""));
   const loadNotices = async () => { try { const r = await api("/api/announcements"); if (!alive()) return;
-      $("#ntl").innerHTML = r.announcements.length ? r.announcements.map(x => `<div class="li"><span><b>${esc(x.title)}</b>${x.body ? `<br><small>${esc(x.body).replace(/\n/g, "<br>")}</small>` : ""}<br><small class="muted">${esc(fDT(x.created_at))}${x.by_name ? " · " + esc(x.by_name) : ""}${x.emailed ? " · " + t("nt_emailed", { n: x.emailed }) : ""}</small></span><span class="nw"><a class="btn o sm" href="${waText(x)}" target="_blank" rel="noopener">${t("nt_whatsapp")}</a> <button class="rowbtn ntd" data-id="${x.id}" type="button">${t("remove")}</button></span></div>`).join("") : empty(t("nt_none")); } catch (e) { $("#ntl").innerHTML = ""; } };
+      $("#nt_info").innerHTML = r.email_available ? t("nt_email_info", { n: num(r.email_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_email_off")}</span>`;
+      $("#ntl").innerHTML = r.announcements.length ? r.announcements.map(x => `<div class="li"><span><b>${esc(x.title)}</b>${x.body ? `<br><small>${esc(x.body).replace(/\n/g, "<br>")}</small>` : ""}<br><small class="muted">${x.event_at ? "📅 " + esc(fDT(x.event_at)) + " · " : ""}${esc(fDT(x.created_at))}${x.by_name ? " · " + esc(x.by_name) : ""}${x.emailed ? " · " + t("nt_emailed", { n: x.emailed }) : ""}</small></span><span class="nw"><a class="btn o sm" href="${waText(x)}" target="_blank" rel="noopener">${t("nt_whatsapp")}</a> <button class="rowbtn ntd" data-id="${x.id}" type="button">${t("remove")}</button></span></div>`).join("") : empty(t("nt_none")); } catch (e) { $("#ntl").innerHTML = ""; } };
   loadNotices();
   $("#nt_m").addEventListener("change", e => { const m = ms.find(x => String(x.id) === e.target.value); if (!m) return;
-    $("#nt_t").value = mT(m) + " – " + fDT(m.starts_at);
+    $("#nt_t").value = mT(m) + " – " + fDT(m.starts_at); $("#nt_ev").value = toLocal(m.starts_at);
     $("#nt_b").value = [mT(m), fDT(m.starts_at), m.venue, (m.agenda_items || []).map(x => tv(x)).join(", ")].filter(Boolean).join("\n"); });
   $("#ntf").addEventListener("submit", e => { e.preventDefault(); const m = $("#nt_m").value;
-    busy(e.target, async () => { try { const r = await api("/api/announcements", { method: "POST", body: { title: $("#nt_t").value.trim(), body: $("#nt_b").value.trim(), meeting_id: m ? +m : null, email: $("#nt_e").checked } });
-      say($("#ntm"), true, t("nt_sent") + (r.emailed ? " " + t("nt_emailed", { n: r.emailed }) : "")); $("#nt_t").value = ""; $("#nt_b").value = ""; $("#nt_m").value = ""; loadNotices(); } catch (err) { say($("#ntm"), false, esc(err.message)); } }); });
+    const ev = fromLocal($("#nt_ev").value);
+    busy(e.target, async () => { try { const r = await api("/api/announcements", { method: "POST", body: { title: $("#nt_t").value.trim(), body: $("#nt_b").value.trim(), meeting_id: m ? +m : null, email: $("#nt_e").checked, event_at: isNaN(ev) ? null : ev } });
+      say($("#ntm"), true, t("nt_sent") + " " + t("nt_banner_note") + (r.emailed ? " " + t("nt_emailed", { n: r.emailed }) : "") + (r.failed ? " " + t("nt_failed", { n: r.failed }) : "")
+        + ($("#nt_e").checked && !r.email_available ? `<br><span style="color:var(--warn)">${t("nt_email_off")}</span>` : $("#nt_e").checked && !r.recipients ? "<br>" + t("nt_no_recipients") : ""));
+      $("#nt_t").value = ""; $("#nt_b").value = ""; $("#nt_m").value = ""; $("#nt_ev").value = ""; NB.at = 0; loadNotices(); noticeWatch(); } catch (err) { say($("#ntm"), false, esc(err.message)); } }); });
   $("#ntc").addEventListener("click", async e => { const b = e.target.closest(".ntd"); if (!b || !confirm(t("confirm_remove"))) return; try { await api("/api/announcements/" + b.dataset.id, { method: "DELETE" }); loadNotices(); } catch (err) { toast(err.message, true); } });
   $("#vrf").addEventListener("submit", e => { e.preventDefault(); const f = $("#vr_f").files[0]; if (!f) return; const fd = new FormData(); fd.append("file", f);
     busy(e.target, async () => { try { const r = await api("/api/voter-roll", { method: "POST", form: fd }); say($("#vrm"), true, t("roll_added", { n: num(r.added, 0), s: num(r.skipped, 0) })); loadRoll(); } catch (err) { say($("#vrm"), false, esc(err.message)); } }); });
@@ -997,6 +1049,26 @@ async function pgDesk(v, alive) {
   $("#dm").addEventListener("change", e => { DESKMEET = +e.target.value; render(); });
   if (DESKMEET) liveBox($("#live"), DESKMEET, alive);
 }
+// Each meeting photo shows its count (and the official's checked count), when it was taken and where.
+const photoCap = p => `<b>${p.person_count} ${t("people")}</b>${p.manual_count != null && p.auto_count !== p.manual_count ? ` <small class="muted">(${t("ph_auto_was", { n: p.auto_count })})</small>` : ""}`
+  + `<br><small>🕒 ${esc(fDT(p.taken_at || p.uploaded_at))}${p.taken_at ? "" : " (" + t("ph_upload_time") + ")"}</small>`
+  + `<br><small>📍 ${p.lat != null ? `${Number(p.lat).toFixed(5)}, ${Number(p.lng).toFixed(5)} · ${mapLink(p.lat, p.lng)}${p.loc_source === "device" ? " · " + t("ph_loc_phone") : ""}` : t("ph_loc_none")}</small>`
+  + (p.manual_note ? `<br><small class="muted">✔ ${esc(p.manual_note)}</small>` : "");
+const photoActs = p => ME && ME.role !== "citizen" ? `<div class="mini"><button class="rowbtn pcnt" type="button" data-id="${p.id}" data-n="${p.person_count}">${t("ph_check")}</button><button class="rowbtn pdel" type="button" data-id="${p.id}">${t("remove")}</button></div>` : "";
+function loadPhotos(root) {
+  $$("img[data-pid]", root).forEach(async img => { if (img.src) return; try { const r = await fetch("/api/photos/" + img.dataset.pid + (img.dataset.thumb ? "?thumb=1" : ""), { credentials: "same-origin" }); if (r.ok) img.src = URL.createObjectURL(await r.blob()); } catch (e) {} });
+}
+function bindPhotos(root, reload) {
+  root.addEventListener("click", async e => {
+    const im = e.target.closest("img[data-pid]"), c = e.target.closest(".pcnt"), d = e.target.closest(".pdel");
+    if (im) { const b = openDlg(t("proof_photos"), `<img class="gimg" alt="" id="bigph">`, true); try { const r = await fetch("/api/photos/" + im.dataset.pid, { credentials: "same-origin" }); if (r.ok) $("#bigph", b).src = URL.createObjectURL(await r.blob()); } catch (er) {} return; }
+    if (c) { const b = openDlg(t("ph_check"), `<form id="pcf"><p class="hint">${t("ph_check_hint")}</p><label for="pc_n">${t("ph_right_count")}</label><input id="pc_n" inputmode="numeric" value="${esc(c.dataset.n)}"><label for="pc_r">${t("ph_reason")}</label><input id="pc_r" maxlength="300"><button class="btn p mt">${t("save")}</button><div class="msg" id="pcm"></div></form>`);
+      $("#pcf", b).addEventListener("submit", ev => { ev.preventDefault(); const n = parseInt($("#pc_n").value, 10), r = $("#pc_r").value.trim(); if (!(n >= 0)) return say($("#pcm"), false, t("ph_bad_count")); if (r.length < 3) return say($("#pcm"), false, t("ph_need_reason"));
+        busy(ev.target, async () => { try { await api(`/api/photos/${c.dataset.id}/count`, { method: "PATCH", body: { count: n, note: r } }); dlg.close(); toast(t("saved")); reload(); } catch (err) { say($("#pcm"), false, esc(err.message)); } }); }); return; }
+    if (d) { if (!confirm(t("confirm_remove"))) return; try { await api("/api/photos/" + d.dataset.id, { method: "DELETE" }); toast(t("saved")); reload(); } catch (err) { toast(err.message, true); } }
+  });
+}
+function getPos2() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy || 0) }), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 }); }); }
 async function liveBox(box, id, alive) {
   const m = await api("/api/meetings/" + id); if (!alive()) return;
   const live = m.status === "live", started = m.status !== "upcoming";
@@ -1004,7 +1076,7 @@ async function liveBox(box, id, alive) {
     <div class="kpis mt">${kpi(m.checkins, t("checkins"))}${kpi(m.women, t("women"))}${kpiIf(m.photo_estimate, t("photo_count"))}${kpiIf(m.quorum, t("quorum"))}</div>
     ${live ? `<details class="mt" open><summary><b>${t("assisted_desk")}</b></summary><form id="dk" class="mt"><div class="g3"><div><label for="d_n">${t("name_aadhaar")}</label><input id="d_n" maxlength="80"></div><div><label for="d_l">${t("voter_last4")}</label><input id="d_l" inputmode="numeric" maxlength="4"></div><div><label for="d_w">${t("ward")}</label><input id="d_w" maxlength="20" value="${esc(m.ward || "")}"${m.ward ? " readonly" : ""}></div></div><div class="g2"><div><label for="d_m">${t("phone_number")}</label><input id="d_m" inputmode="numeric" maxlength="10"></div><div><label for="d_g">${t("gender")}</label><select id="d_g"><option value="">${t("choose")}</option><option value="female">${t("g_female")}</option><option value="male">${t("g_male")}</option><option value="other">${t("g_other")}</option></select></div></div><button class="btn p mt">${t("record_attendance")}</button><div class="msg" id="dkm"></div></form></details>` : ""}
     ${started ? `<details class="mt" open><summary><b>${t("photos_auto")}</b></summary><p class="hint">${t("photos_auto_hint")}</p><form id="ph"><input id="p_f" type="file" accept="image/jpeg,image/png" capture="environment"><button class="btn p mt">${t("upload_count")}</button><div class="msg" id="phm"></div></form><canvas id="pc" class="pcanvas" hidden></canvas>
-      <div class="thumbs">${m.photos.map(p => `<figure><img data-pid="${p.id}" alt=""><figcaption><b>${p.person_count} ${t("people")}</b>${p.lat != null ? " · " + mapLink(p.lat, p.lng) : ""}<br>${p.flags.length ? p.flags.map(f => pill("w", f)).join(" ") : pill("ok", t("checks_passed"))}</figcaption></figure>`).join("")}</div></details>
+      <div class="thumbs" id="dkth">${m.photos.map(p => `<figure><img data-pid="${p.id}" data-thumb="1" alt=""><figcaption>${photoCap(p)}<br>${p.flags.length ? p.flags.map(f => pill("w", tv(f))).join(" ") : pill("ok", t("checks_passed"))}${photoActs(p)}</figcaption></figure>`).join("")}</div></details>
      <details class="mt" open><summary><b>${t("rec_title")}</b></summary><p class="hint">${t("rec_hint")}</p><form id="rcf"><div class="g2"><div><label for="rc_a">${t("attended_count")}</label><input id="rc_a" inputmode="numeric" value="${m.attended_count ?? ""}"></div><div><label for="rc_o">${t("officials_count")}</label><input id="rc_o" inputmode="numeric" value="${m.officials_count ?? ""}"></div></div><label for="rc_n">${t("officials_present")}</label><input id="rc_n" maxlength="600" value="${esc(m.officials_present || "")}"><button class="btn p mt">${t("save")}</button><div class="msg" id="rcm"></div></form></details>
      <details class="mt"><summary><b>${t("mom_upload")}</b></summary><form id="mo" class="mt"><label for="mo_f">${t("mom_file")}</label><input id="mo_f" type="file" accept=".pdf,.doc,.docx"><label for="mo_t">${t("mom_paste")}</label><textarea id="mo_t" rows="6">${esc(m.mom_text || "")}</textarea>${m.mom_name ? `<p class="hint">${t("current_file")}: <a href="/api/meetings/${m.id}/mom/file">${esc(m.mom_name)}</a></p>` : ""}<button class="btn p">${t("save")}</button><div class="msg" id="mom"></div></form></details>` : ""}
     <div class="card soft mt" id="sgm2"></div>`;
@@ -1012,10 +1084,12 @@ async function liveBox(box, id, alive) {
     $("#dk").addEventListener("submit", e => { e.preventDefault(); const mm = $("#dkm"), b = { name: $("#d_n").value.trim(), voter_last4: $("#d_l").value.trim(), ward: $("#d_w").value.trim(), mobile: $("#d_m").value.trim(), gender: $("#d_g").value };
       if (b.name.length < 2) return say(mm, false, t("v_name")); if (!/^\d{4}$/.test(b.voter_last4)) return say(mm, false, t("v_last4")); if (!b.ward) return say(mm, false, t("v_ward")); if (!MOB.test(b.mobile)) return say(mm, false, t("v_mobile")); if (!b.gender) return say(mm, false, t("v_gender"));
       busy(e.target, async () => { try { const r = await api(`/api/meetings/${id}/desk`, { method: "POST", body: b }); say(mm, true, t("recorded") + " " + esc(r.receipt)); e.target.reset(); } catch (err) { say(mm, false, esc(err.message)); } }); }); }
-  $$("img[data-pid]", box).forEach(async img => { try { const r = await fetch("/api/photos/" + img.dataset.pid, { credentials: "same-origin" }); if (r.ok) img.src = URL.createObjectURL(await r.blob()); } catch (e) {} });
+  loadPhotos(box); const dkth = $("#dkth", box); if (dkth) bindPhotos(dkth, () => liveBox(box, id, alive));
   const ph = $("#ph"); if (ph) ph.addEventListener("submit", e => { e.preventDefault(); const f = $("#p_f").files[0], mm = $("#phm"); if (!f) return say(mm, false, t("v_file"));
-    busy(e.target, async () => { try { say(mm, true, t("counting")); const small = await shrink(f); const fd = new FormData(); fd.append("file", small, "photo.jpg"); if (f.lastModified) fd.append("taken_hint", String(f.lastModified / 1000));
-      const r = await api(`/api/meetings/${id}/photos`, { method: "POST", form: fd }); say(mm, !r.flags.length, `<b>${t("headcount")}: ${r.person_count}</b> · ${esc(r.model)}${r.flags.length ? "<br>" + r.flags.map(esc).join(", ") : ""}`); drawBoxes(f, r); } catch (err) { say(mm, false, esc(err.message)); } }); });
+    busy(e.target, async () => { try { say(mm, true, t("counting")); const [small, pos] = await Promise.all([shrink(f), getPos2()]); const fd = new FormData(); fd.append("file", small, "photo.jpg"); if (f.lastModified) fd.append("taken_hint", String(f.lastModified / 1000));
+      if (pos) { fd.append("lat", String(pos.lat)); fd.append("lng", String(pos.lng)); fd.append("accuracy", String(pos.acc)); }
+      const r = await api(`/api/meetings/${id}/photos`, { method: "POST", form: fd }); say(mm, !r.flags.length, `<b>${t("headcount")}: ${r.person_count}</b> · ${esc(r.model)}<br>${photoCap(r)}${r.flags.length ? "<br>" + r.flags.map(x => esc(tv(x))).join(", ") : ""}`); drawBoxes(f, r);
+      setTimeout(() => { if (alive() && document.body.contains(box)) liveBox(box, id, alive); }, 6000); } catch (err) { say(mm, false, esc(err.message)); } }); });
   const rcf = $("#rcf"); if (rcf) rcf.addEventListener("submit", e => { e.preventDefault(); const n = x => { const v = $(x).value.trim(); return v === "" ? null : parseInt(v, 10); };
     busy(e.target, async () => { try { await api(`/api/meetings/${id}/record`, { method: "PATCH", body: { attended_count: n("#rc_a"), officials_count: n("#rc_o"), officials_present: $("#rc_n").value.trim() } }); say($("#rcm"), true, t("saved")); } catch (err) { say($("#rcm"), false, esc(err.message)); } }); });
   const mo = $("#mo"); if (mo) mo.addEventListener("submit", e => { e.preventDefault(); const fd = new FormData(), f = $("#mo_f").files[0], tx = $("#mo_t").value.trim(); if (!f && !tx) return say($("#mom"), false, t("v_mom")); if (f) fd.append("file", f); fd.append("text", tx);
@@ -1025,22 +1099,8 @@ async function liveBox(box, id, alive) {
   else $("#sgm2").remove();
 }
 async function shrink(file) { if (file.size <= 3.5 * 1024 * 1024) return file; try { const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); return await new Promise(res => cv.toBlob(b => res(b || file), "image/jpeg", 0.88)); } catch (e) { return file; } }
-async function drawBoxes(file, r) { try { const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), cv = $("#pc"); const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)); cv.width = bmp.width * k; cv.height = bmp.height * k; const g = cv.getContext("2d"); g.drawImage(bmp, 0, 0, cv.width, cv.height); const sx = cv.width / r.width, sy = cv.height / r.height; g.lineWidth = 2; g.strokeStyle = "#22c55e"; r.boxes.forEach(b => g.strokeRect(b[0] * sx, b[1] * sy, (b[2] - b[0]) * sx, (b[3] - b[1]) * sy)); g.fillStyle = "rgba(0,0,0,.65)"; g.fillRect(8, 8, 190, 34); g.fillStyle = "#fff"; g.font = "bold 18px sans-serif"; g.fillText(t("headcount") + ": " + r.person_count, 16, 31); cv.hidden = false; } catch (e) {} }
-
-// ------------------------------------------------------------------ verification calls (day after the meeting)
-async function pgCalls(v, alive) {
-  if (!ME.gp) { v.innerHTML = needGp(); return; }
-  const f = store.get("sp_cf", { meeting: "", status: "pending" });
-  const d = await api(`/api/calls?status=${encodeURIComponent(f.status)}${f.meeting ? "&meeting_id=" + f.meeting : ""}`); if (!alive()) return;
-  const ST = ["pending", "verified", "not_attended", "unreachable", "wrong_number"];
-  v.innerHTML = page(t("n_calls"), t("calls_sub"), `<div class="mini mb"><select id="cm" aria-label="${t("meeting")}"><option value="">${t("all_meetings")}</option>${d.meetings.map(m => `<option value="${m.id}"${String(m.id) === String(f.meeting) ? " selected" : ""}>${esc(fDate(m.starts_at))} · ${esc(mT(m))}</option>`).join("")}</select><select id="cs" aria-label="${t("status")}"><option value="">${t("all_status")}</option>${ST.map(s => `<option value="${s}"${s === f.status ? " selected" : ""}>${t("vs_" + s)}</option>`).join("")}</select></div>
-    <div class="card" style="padding:0;overflow:hidden"><div class="scroll"><table class="stack"><thead><tr><th>${t("name")}</th><th>${t("phone_number")}</th><th>${t("meeting")}</th><th>${t("status")}</th><th>${t("outcome")}</th></tr></thead><tbody>${d.calls.map(c => `<tr><td><b>${esc(c.name)}</b><br><small class="muted">${esc(c.id_masked)}${c.ward ? " · " + t("ward") + " " + esc(c.ward) : ""} · ${t("g_" + c.gender)} · ${t("phone_" + c.phone_owner)}</small></td><td><a class="btn s sm" href="tel:${esc(c.mobile)}">${ic("phone")}${esc(c.mobile)}</a></td><td>${esc(c.title)}<br><small class="muted">${esc(fDate(c.ends_at))}</small></td><td>${pill(c.verify_status === "verified" ? "ok" : c.verify_status === "pending" ? "w" : "b", t("vs_" + c.verify_status))}${c.verify_note ? `<br><small>${esc(c.verify_note)}</small>` : ""}</td>
-      <td><div class="mini">${["verified", "not_attended", "unreachable", "wrong_number"].map(s => `<button class="btn ${s === "verified" ? "p" : "o"} sm vb" data-id="${c.id}" data-s="${s}" type="button">${t("vs_" + s)}</button>`).join("")}</div></td></tr>`).join("") || `<tr><td colspan="5">${empty(t("no_calls"))}</td></tr>`}</tbody></table></div></div><p class="demo">${t("calls_note")}</p>`);
-  $("#cm").addEventListener("change", e => { store.set("sp_cf", { ...f, meeting: e.target.value }); render(); });
-  $("#cs").addEventListener("change", e => { store.set("sp_cf", { ...f, status: e.target.value }); render(); });
-  v.addEventListener("click", async e => { const b = e.target.closest(".vb"); if (!b) return; const note = b.dataset.s === "verified" ? "" : (window.prompt ? (window.prompt(t("call_note_q")) || "") : "");
-    try { await api(`/api/checkins/${b.dataset.id}/verify`, { method: "PATCH", body: { status: b.dataset.s, note } }); toast(t("saved")); render(); } catch (err) { toast(err.message, true); } });
-}
+async function drawBoxes(file, r) { try { const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), cv = $("#pc"); const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)); cv.width = bmp.width * k; cv.height = bmp.height * k; const g = cv.getContext("2d"); g.drawImage(bmp, 0, 0, cv.width, cv.height); const sx = cv.width / r.width, sy = cv.height / r.height; g.lineWidth = 2; g.strokeStyle = "#22c55e"; r.boxes.forEach(b => g.strokeRect(b[0] * sx, b[1] * sy, (b[2] - b[0]) * sx, (b[3] - b[1]) * sy)); const ln = [t("headcount") + ": " + r.person_count, fDT(r.taken_at || r.uploaded_at || Date.now() / 1000), r.lat != null ? Number(r.lat).toFixed(5) + ", " + Number(r.lng).toFixed(5) : t("ph_loc_none")];
+  g.fillStyle = "rgba(0,0,0,.65)"; g.fillRect(8, 8, 300, 74); g.fillStyle = "#fff"; g.font = "bold 18px sans-serif"; g.fillText(ln[0], 16, 31); g.font = "14px sans-serif"; g.fillText(ln[1], 16, 52); g.fillText(ln[2], 16, 72); cv.hidden = false; } catch (e) {} }
 
 // ------------------------------------------------------------------ administration
 let ADMTAB = store.get("sp_admtab", "meet"), ADMGP = store.get("sp_admgp", null);
@@ -1060,44 +1120,180 @@ async function adminOverview(alive) {
     docs: () => tbl([t("category"), t("title"), t("year"), t("uploaded")], d.documents.map(x => `<tr>${gpc(x)}<td>${esc(x.category)}</td><td><a href="/api/documents/${x.id}">${ic("doc")}${esc(x.title)}</a></td><td>${esc(x.year || "")}</td><td class="nw">${esc(fDate(x.uploaded_at))}</td></tr>`).join(""), 4),
     works: () => tbl([t("work_name"), t("scheme"), t("status"), t("progress"), t("spent")], d.works.map(w => `<tr>${gpc(w)}<td><b>${esc(w.name)}</b></td><td>${esc(w.scheme || "")}</td><td>${t("ws_" + w.status)}</td><td style="min-width:90px">${bar(w.progress, "var(--gr)")}<small>${w.progress}%</small></td><td class="n">${rupees(w.spent)} / ${rupees(w.sanctioned)}</td></tr>`).join(""), 5),
   };
-  const names = { meet: t("n_meetings"), att: t("att_checkins"), grv: t("n_grievance"), res: t("tab_res"), bud: t("tab_bud"), docs: t("tab_docs"), works: t("n_works") };
+  tabs.nts = () => tbl([t("date"), t("nt_subject"), t("by"), t("nt_emailed_col")], d.notices.map(x => `<tr>${gpc(x)}<td class="nw">${esc(fDT(x.created_at))}${x.event_at ? `<br><small>📅 ${esc(fDT(x.event_at))}</small>` : ""}</td><td><b>${esc(x.title)}</b>${x.body ? `<br><small>${esc(x.body.slice(0, 200))}</small>` : ""}</td><td>${esc(x.by_name || "")}</td><td class="n">${x.emailed}</td></tr>`).join(""), 4);
+  tabs.sapp = () => tbl([t("date"), t("n_schemes"), t("citizen"), t("status")], d.scheme_apps.map(x => `<tr>${gpc(x)}<td class="nw">${esc(fDT(x.created_at))}</td><td><b>${esc(x.scheme)}</b>${x.note ? `<br><small>${esc(x.note)}</small>` : ""}</td><td>${esc(x.citizen)}</td><td>${sasPill(x.status)}${x.reply ? `<br><small>${esc(x.reply)}</small>` : ""}</td></tr>`).join(""), 4);
+  tabs.camps = () => tbl([t("date"), t("title"), t("venue"), t("status")], d.camps.map(x => `<tr>${gpc(x)}<td class="nw">${esc(fDT(x.starts_at))}</td><td><b>${esc(x.title)}</b><br><small>${esc(tv(x.camp_type))}</small></td><td>${esc(x.venue)}</td><td>${x.cancelled ? pill("b", t("cancelled")) : x.starts_at > Date.now() / 1000 ? pill("w", t("upcoming")) : pill("ok", t("held"))}</td></tr>`).join(""), 4);
+  const names = { meet: t("n_meetings"), att: t("att_checkins"), grv: t("n_grievance"), res: t("tab_res"), bud: t("tab_bud"), docs: t("tab_docs"), works: t("n_works"), nts: t("notices"), sapp: t("sch_requests"), camps: t("n_health") };
   // Only tabs and counts that have something in them.
-  const has = { meet: d.meetings.length, att: d.checkins.length, grv: d.grievances.length, res: d.resolutions.length, bud: d.budget.length + d.funds.length, docs: d.documents.length, works: d.works.length };
+  const has = { meet: d.meetings.length, att: d.checkins.length, grv: d.grievances.length, res: d.resolutions.length, bud: d.budget.length + d.funds.length, docs: d.documents.length, works: d.works.length, nts: d.notices.length, sapp: d.scheme_apps.length, camps: d.camps.length };
   const keys = Object.keys(tabs).filter(k => has[k]);
   if (!keys.includes(ADMTAB)) ADMTAB = keys[0];
   box.innerHTML = `${d.scope ? `<p><b>${esc(d.scope.name)}</b> · ${esc(d.scope.block)}, ${esc(d.scope.district)}</p>` : ""}
-    ${kpiRow("", kpiIf(T.meetings_held, t("meetings_held")), kpiIf(T.checkins, t("checkins")), T.checkins ? kpi(Math.round(100 * T.women / T.checkins) + "%", t("women_share")) : "", kpiIf(T.grievances_open, t("open_grievances_gp")), kpiIf(T.grievances_resolved, t("gs_Resolved")), kpiIf(T.resolutions, t("tab_res")), kpiIf(T.documents, t("tab_docs")), kpiIf(T.works, t("n_works")), kpiIf(T.citizens, t("role_citizen")))}
+    ${kpiRow("", kpiIf(T.meetings_held, t("meetings_held")), kpiIf(T.checkins, t("checkins")), T.checkins ? kpi(Math.round(100 * T.women / T.checkins) + "%", t("women_share")) : "", kpiIf(T.grievances_open, t("open_grievances_gp")), kpiIf(T.grievances_resolved, t("gs_Resolved")), kpiIf(T.resolutions, t("tab_res")), kpiIf(T.documents, t("tab_docs")), kpiIf(T.works, t("n_works")), kpiIf(T.citizens, t("role_citizen")), kpiIf(T.notices, t("notices")), kpiIf(T.scheme_requests, t("sch_requests")))}
     ${keys.length ? "" : empty(t("nothing_yet"))}<div class="tabs inline adm-tabs"${keys.length ? "" : " hidden"}>${keys.map(k => `<button data-at="${k}" aria-selected="${ADMTAB === k}">${esc(names[k])}</button>`).join("")}</div><div class="mt">${ADMTAB ? tabs[ADMTAB]() : ""}</div>`;
   $$("[data-at]", box).forEach(b => b.addEventListener("click", () => { ADMTAB = b.dataset.at; store.set("sp_admtab", ADMTAB); adminOverview(alive); }));
   box.onclick = e => { const r = e.target.closest(".agr"); if (r) { SELGRV = r.dataset.ref; store.set("sp_selgrv", SELGRV); go("grievance"); } };
 }
 async function pgAdmin(v, alive) {
-  const q = store.get("sp_aq", { q: "", role: "" });
-  const [u, a] = await Promise.all([api(`/api/admin/users?q=${encodeURIComponent(q.q)}&role=${q.role}`), api("/api/admin/audit")]); if (!alive()) return;
+  const q = store.get("sp_aq", { q: "", role: "" }), aq = store.get("sp_auq", "");
+  const [u, a, hl] = await Promise.all([api(`/api/admin/users?q=${encodeURIComponent(q.q)}&role=${q.role}`), api("/api/admin/audit?q=" + encodeURIComponent(aq)),
+    api("/api/health").catch(() => ({})), authCfg()]); if (!alive()) return;
+  const cfg = AUTHCFG || {};
   const DES = ["Special Officer", "Village Panchayat President", "Vice President", "Panchayat Secretary", "Block Development Officer", "Ward Member", "Other"];
-  v.innerHTML = page(t("n_admin"), t("admin_sub"), `<div class="g2"><form class="card" id="of"><h3>${t("create_official")}</h3><label for="o_n">${t("full_name")}</label><input id="o_n" maxlength="80"><label for="o_m">${t("mobile")}</label><input id="o_m" inputmode="numeric" maxlength="10">
-      <div class="g2"><div><label for="o_d">${t("designation")}</label><select id="o_d">${DES.map(x => `<option value="${x}">${esc(tv(x))}</option>`).join("")}</select></div><div><label for="o_r">${t("role")}</label><select id="o_r"><option value="official">${t("role_official")}</option><option value="admin">${t("role_admin")}</option></select></div></div>
-      <h4 class="mt">${t("village_panchayat")}</h4><div id="opk"></div><label for="o_p">${t("temp_password")}</label><input id="o_p" maxlength="64"><div class="hint">${t("temp_pw_hint")}</div><button class="btn p mt">${t("create")}</button><div class="msg" id="om"></div></form>
-     <div class="card"><h3>${t("my_working_gp")}</h3><p class="hint">${ME.gp ? esc(ME.gp.name + ", " + ME.gp.block + ", " + ME.gp.district) : t("no_gp")}</p><p class="hint">${t("working_gp_hint")}</p><div id="wpk"></div></div></div>
+  const desOpts = sel => DES.concat(sel && !DES.includes(sel) ? [sel] : []).map(x => `<option value="${esc(x)}"${x === sel ? " selected" : ""}>${esc(tv(x))}</option>`).join("");
+  const st = (ok, yes, no) => `<li><span>${ok ? "✅" : "⚠️"} ${esc(ok ? yes : no)}</span></li>`;
+  v.innerHTML = page(t("n_admin"), t("admin_sub2"), `
+    <div class="g2"><div class="card"><h3>${t("my_working_gp")}</h3><p><b>${ME.gp ? esc(ME.gp.name + ", " + ME.gp.block + ", " + ME.gp.district) : t("no_gp")}</b></p><p class="hint">${t("working_gp_hint")}</p><div id="wpk"></div></div>
+     <div class="card"><h3>${t("adm_status")}</h3><ul class="facts">${st(hl.ok, t("adm_st_db_ok", { d: hl.database || "" }), (hl.problem || t("adm_st_db_bad")))}${st(hl.headcount_model, t("adm_st_ai_ok"), t("adm_st_ai_bad"))}${st(cfg.email, t("adm_st_mail_ok"), t("adm_st_mail_bad"))}${st(hl.admin_password_set, t("adm_st_pw_ok"), t("adm_st_pw_bad"))}</ul>
+       ${hl.locations ? `<p class="hint">${t("adm_st_loc", { d: num(hl.locations.districts, 0), b: num(hl.locations.blocks, 0), g: num(hl.locations.gram_panchayats, 0) })}</p>` : ""}</div></div>
+    ${allBoxes()}
+    <form class="card mt" id="of"><h3>${t("create_official")}</h3><p class="hint">${t("create_official_hint")}</p><div class="g2"><div><label for="o_n">${t("full_name")}</label><input id="o_n" maxlength="80"></div><div><label for="o_m">${t("mobile")}</label><input id="o_m" inputmode="numeric" maxlength="10"></div></div>
+      <div class="g3"><div><label for="o_e">${t("email_optional")}</label><input id="o_e" type="email" maxlength="254"></div><div><label for="o_d">${t("designation")}</label><select id="o_d">${desOpts("")}</select></div><div><label for="o_r">${t("role")}</label><select id="o_r"><option value="official">${t("role_official")}</option><option value="admin">${t("role_admin")}</option></select></div></div>
+      <h4 class="mt">${t("village_panchayat")}</h4><div id="opk"></div><label for="o_p">${t("temp_password")}</label><div class="mini"><input id="o_p" maxlength="64" style="flex:1 1 220px"><button class="btn o sm" type="button" id="o_g">${t("adm_gen_pw")}</button></div><div class="hint">${t("temp_pw_hint")}</div><button class="btn p mt">${t("create")}</button><div class="msg" id="om"></div></form>
     <div class="card mt" id="aov"><h3>${t("adm_overview")}</h3><p class="hint">${t("adm_overview_sub")}</p><div class="mini mb"><label class="check"><input type="checkbox" id="aov_all"${ADMGP ? "" : " checked"}> ${t("all_gps")}</label></div><div id="aovpk"${ADMGP ? "" : " hidden"}></div><div id="aovb" class="mt">${t("loading")}</div></div>
-    <div class="card mt"><h3>${t("users")}</h3><div class="mini mb"><input id="uq" value="${esc(q.q)}" placeholder="${esc(t("search_users"))}" aria-label="${esc(t("search_users"))}"><select id="ur" aria-label="${t("role")}"><option value="">${t("all_roles")}</option>${["citizen", "official", "admin"].map(r => `<option value="${r}"${r === q.role ? " selected" : ""}>${t("role_" + r)}</option>`).join("")}</select><button class="btn o sm" id="ugo" type="button">${t("search")}</button></div>
-      <div class="scroll"><table class="stack"><thead><tr><th>${t("name")}</th><th>${t("mobile")}</th><th>${t("village_panchayat")}</th><th>${t("role")}</th><th>${t("account")}</th></tr></thead><tbody>${u.users.map(x => `<tr><td><b>${esc(x.name)}</b>${x.designation ? `<br><small class="muted">${esc(tv(x.designation))}</small>` : ""}</td><td>${esc(x.mobile)}</td><td>${x.gp ? esc(x.gp) + `<br><small class="muted">${esc(x.block)}, ${esc(x.district)}</small>` : ""}</td>
+    <div class="card mt"><h3>${t("users")} <small class="muted">(${u.users.length})</small></h3><div class="mini mb"><input id="uq" value="${esc(q.q)}" placeholder="${esc(t("search_users2"))}" aria-label="${esc(t("search_users2"))}"><select id="ur" aria-label="${t("role")}"><option value="">${t("all_roles")}</option>${["citizen", "official", "admin"].map(r => `<option value="${r}"${r === q.role ? " selected" : ""}>${t("role_" + r)}</option>`).join("")}</select><button class="btn o sm" id="ugo" type="button">${t("search")}</button><a class="btn o sm" href="/api/admin/users.csv?q=${encodeURIComponent(q.q)}&role=${q.role}" download>${ic("doc")}${t("download_csv")}</a></div>
+      <div class="scroll" style="max-height:560px;overflow-y:auto"><table class="stack"><thead><tr><th>${t("name")}</th><th>${t("contact")}</th><th>${t("village_panchayat")}</th><th>${t("role")}</th><th>${t("account")}</th></tr></thead><tbody>${u.users.map(x => `<tr><td><b>${esc(x.name)}</b>${x.designation ? `<br><small class="muted">${esc(tv(x.designation))}</small>` : ""}<br><small class="muted">${t("joined")} ${esc(fDate(x.created_at))}${x.last_login ? " · " + t("last_login") + " " + esc(fDate(x.last_login)) : ""}</small></td><td>${esc(x.mobile)}${x.email ? `<br><small>${esc(x.email)}</small>` : ""}</td><td>${x.gp ? esc(x.gp) + `<br><small class="muted">${esc(x.block)}, ${esc(x.district)}</small>` : ""}${x.ward ? `<br><small>${t("ward")} ${esc(x.ward)}</small>` : ""}</td>
         <td>${x.id === ME.id ? t("role_" + x.role) : `<select class="ar" data-id="${x.id}" aria-label="${t("role")}">${["citizen", "official", "admin"].map(r => `<option value="${r}"${r === x.role ? " selected" : ""}>${t("role_" + r)}</option>`).join("")}</select>`}</td>
-        <td>${x.id === ME.id ? "" : `<button class="btn o sm aa" data-id="${x.id}" data-on="${x.active ? 0 : 1}" type="button">${x.active ? t("disable") : t("enable")}</button> <button class="rowbtn ap" data-id="${x.id}" type="button">${t("reset_password")}</button>`}${x.locked_until > Date.now() / 1000 ? " " + pill("b", t("locked")) : ""}</td></tr>`).join("")}</tbody></table></div></div>
-    <div class="card mt"><h3>${t("audit_log")}</h3><div class="scroll" style="max-height:440px;overflow-y:auto"><table><thead><tr><th>${t("time")}</th><th>${t("user")}</th><th>${t("action")}</th><th>${t("detail")}</th><th>${t("village_panchayat")}</th><th>IP</th></tr></thead><tbody>${a.audit.map(x => `<tr><td class="nw">${esc(fDT(x.at))}</td><td>${esc(x.name || "")}</td><td>${esc(x.action.replace(/_/g, " "))}</td><td>${esc(x.detail)}</td><td>${esc(x.gp || "")}</td><td>${esc(x.ip)}</td></tr>`).join("")}</tbody></table></div></div>`);
-  const opk = picker($("#opk"), () => {});
+        <td class="nw">${x.id === ME.id ? pill("ok", t("you")) : `<button class="btn o sm ae" data-id="${x.id}" type="button">${t("edit")}</button> <button class="btn o sm aa" data-id="${x.id}" data-on="${x.active ? 0 : 1}" type="button">${x.active ? t("disable") : t("enable")}</button><br><button class="rowbtn ap" data-id="${x.id}" type="button">${t("reset_password")}</button> <button class="rowbtn ad" data-id="${x.id}" type="button">${t("delete")}</button>`}${x.locked_until > Date.now() / 1000 ? " " + pill("b", t("locked")) : ""}${x.active ? "" : " " + pill("b", t("disabled"))}</td></tr>`).join("") || `<tr><td colspan="5">${empty(t("nothing_yet"))}</td></tr>`}</tbody></table></div></div>
+    <div class="card mt"><h3>${t("audit_log")}</h3><div class="mini mb"><input id="auq" value="${esc(aq)}" placeholder="${esc(t("search_audit"))}" aria-label="${esc(t("search_audit"))}"><button class="btn o sm" id="aug" type="button">${t("search")}</button><a class="btn o sm" href="/api/admin/audit.csv?q=${encodeURIComponent(aq)}" download>${ic("doc")}${t("download_csv")}</a></div><div class="scroll" style="max-height:440px;overflow-y:auto"><table><thead><tr><th>${t("time")}</th><th>${t("user")}</th><th>${t("action")}</th><th>${t("detail")}</th><th>${t("village_panchayat")}</th><th>IP</th></tr></thead><tbody>${a.audit.map(x => `<tr><td class="nw">${esc(fDT(x.at))}</td><td>${esc(x.name || "")}</td><td>${esc(x.action.replace(/_/g, " "))}</td><td>${esc(x.detail)}</td><td>${esc(x.gp || "")}</td><td>${esc(x.ip)}</td></tr>`).join("") || `<tr><td colspan="6">${empty(t("nothing_yet"))}</td></tr>`}</tbody></table></div></div>`);
+  const opk = picker($("#opk"), () => {}, ME.gp ? { id: ME.gp.id, block_id: ME.gp.block_id, district_id: ME.gp.district_id } : null);
   adminOverview(alive);
   picker($("#aovpk"), id => { ADMGP = { id }; store.set("sp_admgp", ADMGP); adminOverview(alive); }, null);
   $("#aov_all").addEventListener("change", e => { $("#aovpk").hidden = e.target.checked; if (e.target.checked) { ADMGP = null; store.set("sp_admgp", null); adminOverview(alive); } });
-  picker($("#wpk"), async id => { try { ME = (await api("/api/auth/me", { method: "PATCH", body: { gp_id: id } })).user; toast(t("saved")); render(); } catch (e) { toast(e.message, true); } }, ME.gp ? { id: ME.gp.id, block_id: ME.gp.block_id, district_id: ME.gp.district_id } : null);
-  $("#of").addEventListener("submit", e => { e.preventDefault(); const b = { name: $("#o_n").value.trim(), mobile: $("#o_m").value.trim(), designation: $("#o_d").value, role: $("#o_r").value, gp_id: opk.get(), password: $("#o_p").value };
-    if (!MOB.test(b.mobile)) return say($("#om"), false, t("v_mobile")); if (b.role === "official" && !b.gp_id) return say($("#om"), false, t("v_village"));
-    busy(e.target, async () => { try { await api("/api/admin/officials", { method: "POST", body: b }); toast(t("saved")); render(); } catch (err) { say($("#om"), false, esc(err.message)); } }); });
+  picker($("#wpk"), setWorkingGp, ME.gp ? { id: ME.gp.id, block_id: ME.gp.block_id, district_id: ME.gp.district_id } : null);
+  const genPw = () => "Sabha" + Math.random().toString(36).slice(2, 6) + (Math.floor(Math.random() * 90) + 10) + "#";
+  $("#o_g").addEventListener("click", () => { $("#o_p").value = genPw(); });
+  $("#of").addEventListener("submit", e => { e.preventDefault(); const b = { name: $("#o_n").value.trim(), mobile: $("#o_m").value.trim(), email: $("#o_e").value.trim(), designation: $("#o_d").value, role: $("#o_r").value, gp_id: opk.get(), password: $("#o_p").value };
+    if (b.name.length < 2) return say($("#om"), false, t("v_name")); if (!MOB.test(b.mobile)) return say($("#om"), false, t("v_mobile")); if (b.role === "official" && !b.gp_id) return say($("#om"), false, t("v_village")); if (!b.password) return say($("#om"), false, t("adm_need_pw"));
+    busy(e.target, async () => { try { await api("/api/admin/officials", { method: "POST", body: b });
+      openDlg(t("adm_created"), `<p>${t("adm_created_hint")}</p><dl class="kv"><dt>${t("name")}</dt><dd>${esc(b.name)}</dd><dt>${t("mobile")}</dt><dd class="mono">${esc(b.mobile)}</dd><dt>${t("temp_password")}</dt><dd class="mono big2">${esc(b.password)}</dd><dt>${t("portal")}</dt><dd>${t(b.role === "admin" ? "portal_admin" : "portal_official")}</dd></dl>`);
+      dlg.addEventListener("close", () => render(), { once: true }); } catch (err) { say($("#om"), false, esc(err.message)); } }); });
   $("#ugo").addEventListener("click", () => { store.set("sp_aq", { q: $("#uq").value.trim(), role: $("#ur").value }); render(); });
+  $("#uq").addEventListener("keydown", e => { if (e.key === "Enter") $("#ugo").click(); });
+  $("#aug").addEventListener("click", () => { store.set("sp_auq", $("#auq").value.trim()); render(); });
+  $("#auq").addEventListener("keydown", e => { if (e.key === "Enter") $("#aug").click(); });
   v.addEventListener("change", async e => { const s = e.target.closest(".ar"); if (!s) return; try { await api("/api/admin/users/" + s.dataset.id, { method: "PATCH", body: { role: s.value } }); toast(t("saved")); } catch (err) { toast(err.message, true); render(); } });
-  v.addEventListener("click", async e => { const b = e.target.closest(".aa"), p = e.target.closest(".ap");
-    try { if (b) { await api("/api/admin/users/" + b.dataset.id, { method: "PATCH", body: { active: b.dataset.on === "1" } }); render(); }
-      if (p) { const r = await api(`/api/admin/users/${p.dataset.id}/reset-password`, { method: "POST" }); openDlg(t("reset_password"), `<p>${t("temp_pw_given")}</p><p class="big2 mono">${esc(r.temporary_password)}</p><p class="hint">${t("temp_pw_hint")}</p>`); } } catch (err) { toast(err.message, true); } });
+  v.addEventListener("click", async e => { const b = e.target.closest(".aa"), p = e.target.closest(".ap"), ed = e.target.closest(".ae"), del = e.target.closest(".ad");
+    try { if (b) { await api("/api/admin/users/" + b.dataset.id, { method: "PATCH", body: { active: b.dataset.on === "1" } }); toast(t("saved")); render(); }
+      if (p) { if (!confirm(t("adm_reset_q"))) return; const r = await api(`/api/admin/users/${p.dataset.id}/reset-password`, { method: "POST" }); openDlg(t("reset_password"), `<p>${t("temp_pw_given")}</p><p class="big2 mono">${esc(r.temporary_password)}</p><p class="hint">${t("temp_pw_hint")}</p>`); }
+      if (del) { const x = u.users.find(y => String(y.id) === del.dataset.id); if (!confirm(t("adm_delete_q", { n: x ? x.name : "" }))) return; await api("/api/admin/users/" + del.dataset.id, { method: "DELETE" }); toast(t("saved")); render(); }
+      if (ed) { const x = u.users.find(y => String(y.id) === ed.dataset.id); if (!x) return;
+        const box = openDlg(t("adm_edit_user"), `<form id="euf"><div class="g2"><div><label for="eu_n">${t("full_name")}</label><input id="eu_n" maxlength="80" value="${esc(x.name)}"></div><div><label for="eu_m">${t("mobile")}</label><input id="eu_m" inputmode="numeric" maxlength="10" value="${esc(x.mobile)}"></div></div>
+          <div class="g2"><div><label for="eu_e">${t("email_optional")}</label><input id="eu_e" type="email" maxlength="254" value="${esc(x.email || "")}"></div><div><label for="eu_w">${t("ward")}</label><input id="eu_w" maxlength="20" value="${esc(x.ward || "")}"></div></div>
+          ${x.role !== "citizen" ? `<label for="eu_d">${t("designation")}</label><select id="eu_d">${desOpts(x.designation)}</select>` : ""}
+          <h4 class="mt">${t("village_panchayat")}</h4><p class="hint">${x.gp ? esc(x.gp + ", " + x.block + ", " + x.district) : t("no_gp")}</p><div id="eupk"></div>
+          <button class="btn p mt">${t("save")}</button><div class="msg" id="eum"></div></form>`, true);
+        let newGp = null; picker($("#eupk", box), id => { newGp = id; }, null);
+        $("#euf", box).addEventListener("submit", ev => { ev.preventDefault(); const body = { name: $("#eu_n").value.trim(), mobile: $("#eu_m").value.trim(), email: $("#eu_e").value.trim(), ward: $("#eu_w").value.trim() };
+          const d = $("#eu_d"); if (d) body.designation = d.value; if (newGp) body.gp_id = newGp;
+          if (body.name.length < 2) return say($("#eum"), false, t("v_name")); if (!MOB.test(body.mobile)) return say($("#eum"), false, t("v_mobile"));
+          busy(ev.target, async () => { try { await api("/api/admin/users/" + x.id, { method: "PATCH", body }); dlg.close(); toast(t("saved")); render(); } catch (err) { say($("#eum"), false, esc(err.message)); } }); }); }
+    } catch (err) { toast(err.message, true); } });
+}
+
+// ------------------------------------------------------------------ government schemes (every login): category-wise,
+// searchable; each opens a page with what you get, who can apply and an Apply button to the official website.
+// Officials and the administrator add, edit, hide and restore schemes; villagers can ask the Panchayat for help applying.
+const SCAT = { "Agriculture & farmers": "agri", "Housing, water & sanitation": "house", "Health": "health", "Women & children": "women",
+  "Education & scholarships": "edu", "Jobs & skills": "jobs", "Business & self-employment": "biz", "Pensions & social security": "pension",
+  "Banking & insurance": "bank", "Food & ration": "food", "Energy & LPG": "energy", "Persons with disabilities": "pwd", "Other": "other" };
+const SCAT_ICON = { agri: "🌾", house: "🏠", health: "🏥", women: "👩‍👧", edu: "🎓", jobs: "🛠️", biz: "💼", pension: "👴", bank: "🏦", food: "🍚", energy: "⚡", pwd: "♿", other: "📌" };
+const catName = c => SCAT[c] ? t("scat_" + SCAT[c]) : c;
+const catIcon = c => SCAT_ICON[SCAT[c]] || "📌";
+const levelName = l => l === "Central" ? t("sch_central") : l === "Tamil Nadu" ? t("sch_tn") : l === "Panchayat" ? t("sch_local") : l;
+const sasKey = st => "sas_" + String(st).toLowerCase().replace(/[^a-z]+/g, "_");
+const sasPill = st => pill(st === "Approved" ? "ok" : st === "Rejected" ? "b" : "w", t(sasKey(st)));
+let SCH = { q: "", cat: "", cats: Object.keys(SCAT) };
+async function pgSchemes(v, alive) {
+  const id = +(new URLSearchParams(location.hash.split("?")[1] || "").get("id") || 0);
+  if (id) return schemeDetail(v, id, alive);
+  const d = await api("/api/schemes?lang=" + LANG); if (!alive()) return;
+  SCH.cats = d.categories;
+  const off = ME && ME.role !== "citizen";
+  const cats = d.categories.filter(c => d.schemes.some(s => s.category === c)).concat([...new Set(d.schemes.map(s => s.category))].filter(c => !d.categories.includes(c)));
+  if (SCH.cat && !cats.includes(SCH.cat)) SCH.cat = "";
+  const mine = {}; (d.mine || []).forEach(a => { mine[a.scheme_id] = a.status; });
+  v.innerHTML = page(t("n_schemes"), t("sch_sub"), `
+   <div class="card mb"><div class="schbar"><input type="search" id="sq" placeholder="${esc(t("sch_search"))}" aria-label="${esc(t("sch_search"))}" value="${esc(SCH.q)}">
+     <select id="sc" aria-label="${esc(t("category"))}"><option value="">${t("sch_all")} (${d.schemes.length})</option>${cats.map(c => `<option value="${esc(c)}"${c === SCH.cat ? " selected" : ""}>${esc(catName(c))}</option>`).join("")}</select></div>
+    <div class="chips schips mt" id="scc"><button type="button" class="chip${SCH.cat ? "" : " on"}" data-c="">${t("sch_all")} <small>${d.schemes.length}</small></button>${cats.map(c => `<button type="button" class="chip${c === SCH.cat ? " on" : ""}" data-c="${esc(c)}">${catIcon(c)} ${esc(catName(c))} <small>${d.schemes.filter(s => s.category === c).length}</small></button>`).join("")}</div>
+    <p class="hint mt">${t("sch_verify", { d: esc(d.checked_on || "") })}</p></div>
+   ${off ? `<div class="mini mb"><button class="btn p" id="sadd" type="button">+ ${t("sch_add")}</button><button class="btn o" id="sapps" type="button">${t("sch_requests")}</button>${(d.hidden || []).length ? `<button class="btn o" id="shid" type="button">${t("sch_hidden")} (${d.hidden.length})</button>` : ""}</div>`
+     : ME ? `<div class="mini mb"><button class="btn o" id="sapps" type="button">${t("sch_my_requests")}</button></div>` : `<p class="hint mb">${t("sch_login_hint")}</p>`}
+   <p class="hint" id="scount"></p><div id="slist"></div><div id="sempty" hidden>${empty(t("sch_none"))}</div>`);
+  const draw = () => {
+    const q = SCH.q.trim().toLowerCase();
+    const hit = s => (!SCH.cat || s.category === SCH.cat) && (!q || [s.name, s.summary, s.department, s.tags, s.name_tr, s.summary_tr, catName(s.category), s.category].join(" ").toLowerCase().includes(q));
+    const list = d.schemes.filter(hit);
+    $("#scount").textContent = t("sch_count", { n: list.length });
+    $("#slist").innerHTML = cats.filter(c => list.some(s => s.category === c)).map(c => `<h2 class="sch-h">${catIcon(c)} ${esc(catName(c))}</h2><div class="sgrid">${list.filter(s => s.category === c).map(s =>
+      `<a class="scheme scard" href="#schemes?id=${s.id}"><span class="sch-lvl">${esc(levelName(s.level))}${s.gp_id ? " · " + esc(s.gp_name || "") : ""}</span><b class="sn">${esc(s.name_tr || s.name)}</b>${s.name_tr && s.name_tr !== s.name ? `<small class="muted">${esc(s.name)}</small>` : ""}<p class="ss">${esc(s.summary_tr || s.summary)}</p><span class="sch-go">${mine[s.id] ? sasPill(mine[s.id]) + " " : ""}<b>${t("sch_open")} →</b></span></a>`).join("")}</div>`).join("");
+    $("#sempty").hidden = !!list.length;
+  };
+  draw();
+  let tm; $("#sq").addEventListener("input", e => { clearTimeout(tm); tm = setTimeout(() => { SCH.q = e.target.value; draw(); }, 150); });
+  $("#sc").addEventListener("change", e => { SCH.cat = e.target.value; $$("#scc .chip").forEach(b => b.classList.toggle("on", b.dataset.c === SCH.cat)); draw(); });
+  $("#scc").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; SCH.cat = b.dataset.c; $("#sc").value = SCH.cat; $$("#scc .chip").forEach(x => x.classList.toggle("on", x === b)); draw(); });
+  const add = $("#sadd"); if (add) add.addEventListener("click", () => schemeEditor(null));
+  const apps = $("#sapps"); if (apps) apps.addEventListener("click", () => schemeRequests());
+  const hid = $("#shid"); if (hid) hid.addEventListener("click", () => {
+    const b = openDlg(t("sch_hidden"), `<p class="hint">${t("sch_hidden_hint")}</p>${d.hidden.map(x => `<div class="li"><span><b>${esc(x.name)}</b><br><small>${esc(catName(x.category))}</small></span><span class="nw"><button class="btn o sm shr" data-id="${x.id}" type="button">${t("sch_restore")}</button>${ME.role === "admin" ? ` <button class="rowbtn shp" data-id="${x.id}" type="button">${t("sch_purge")}</button>` : ""}</span></div>`).join("")}`);
+    b.onclick = async e => { const r = e.target.closest(".shr"), p = e.target.closest(".shp"); if (!r && !p) return; if (p && !confirm(t("confirm_remove"))) return;
+      try { if (r) await api(`/api/schemes/${r.dataset.id}/restore`, { method: "POST" }); else await api(`/api/schemes/${p.dataset.id}?purge=1`, { method: "DELETE" }); dlg.close(); toast(t("saved")); render(); } catch (err) { toast(err.message, true); } }; });
+  // Other languages: names and summaries are translated a few at a time and kept on the server for everyone.
+  if (LANG !== "en") { const need = d.schemes.filter(s => !s.name_tr).map(s => s.id);
+    for (let i = 0; i < need.length; i += 12) { if (!alive()) return; let changed = false;
+      try { const r = await api("/api/schemes/translate", { method: "POST", body: { lang: LANG, ids: need.slice(i, i + 12) } });
+        r.items.forEach(x => { const s = d.schemes.find(y => y.id === x.id); if (s && x.name_tr && (x.name_tr !== s.name || x.summary_tr !== s.summary)) { s.name_tr = x.name_tr; s.summary_tr = x.summary_tr; changed = true; } }); } catch (e) { break; }
+      if (!changed) break; if (alive()) draw(); } }
+}
+async function schemeDetail(v, id, alive) {
+  const s = await api(`/api/schemes/${id}?lang=${LANG}`); if (!alive()) return;
+  const T = k => (s.tr && s.tr[k]) || s[k];
+  const sec = (k, title) => s[k] ? `<div class="card mt"><h3>${title}</h3><p class="pre">${esc(T(k))}</p>${s.tr && s.tr[k] && s.tr[k] !== s[k] ? `<details><summary class="muted">${t("sch_english")}</summary><p class="pre">${esc(s[k])}</p></details>` : ""}</div>` : "";
+  const a = s.my_application, open = a && !["Approved", "Rejected"].includes(a.status);
+  v.innerHTML = page(T("name"), "", `<p><a class="btn o sm" href="#schemes">← ${t("sch_back")}</a></p>
+   <div class="card sch-top"><div class="mini"><span class="pill">${catIcon(s.category)} ${esc(catName(s.category))}</span><span class="pill">${esc(levelName(s.level))}</span>${s.gp_name ? `<span class="pill">${esc(s.gp_name)}</span>` : ""}${s.active ? "" : pill("b", t("sch_hidden"))}</div>
+     ${T("name") !== s.name ? `<p class="muted">${esc(s.name)}</p>` : ""}<p class="lead">${esc(T("summary"))}</p>${s.department ? `<p class="muted">${esc(T("department"))}</p>` : ""}
+     <div class="cta">${s.apply_url ? `<a class="btn p" href="${esc(s.apply_url)}" target="_blank" rel="noopener">${t("sch_apply")} ↗</a>` : ""}${ME && ME.role === "citizen" && !open ? `<button class="btn s" id="shelp" type="button">${t("sch_help")}</button>` : ""}${!ME ? `<a class="btn o" href="#login">${t("sch_login_help")}</a>` : ""}${s.can_edit ? `<button class="btn o" id="sedit" type="button">${t("edit")}</button><button class="btn danger" id="sdel" type="button">${t("remove")}</button>` : ""}</div>
+     ${s.apply_url ? `<p class="hint">${t("sch_official_site")}: <a href="${esc(s.apply_url)}" target="_blank" rel="noopener" class="brk">${esc(s.apply_url)}</a></p>` : ""}
+     ${a ? `<div class="mine"><b>${t("sch_your_request")}:</b> ${sasPill(a.status)} <small class="muted">${esc(fDT(a.updated_at))}</small>${a.reply ? `<br>${esc(a.reply)}` : ""}</div>` : ""}
+     ${s.tr && !s.tr_complete ? `<p class="hint">${t("sch_tr_partial")}</p>` : ""}</div>
+   ${sec("benefits", "🎁 " + t("sch_benefits"))}${sec("eligibility", "✅ " + t("sch_eligibility"))}${sec("documents", "📄 " + t("sch_documents"))}${sec("how_to_apply", "📝 " + t("sch_how"))}
+   ${s.source_url ? `<p class="hint mt">${t("sch_source")}: <a href="${esc(s.source_url)}" target="_blank" rel="noopener" class="brk">${esc(s.source_url)}</a> ${t("sch_rules_change")}</p>` : ""}`);
+  const h = $("#shelp"); if (h) h.addEventListener("click", () => { const b = openDlg(t("sch_help"), `<form id="shf"><p class="hint">${t("sch_help_hint")}</p><label for="sh_n">${t("sch_help_note")}</label><textarea id="sh_n" maxlength="1000"></textarea><button class="btn p mt">${t("sch_help_send")}</button><div class="msg" id="shm"></div></form>`);
+    $("#shf", b).addEventListener("submit", e => { e.preventDefault(); busy(e.target, async () => { try { await api(`/api/schemes/${id}/apply`, { method: "POST", body: { note: $("#sh_n").value.trim() } }); dlg.close(); toast(t("sch_help_sent")); render(); } catch (err) { say($("#shm"), false, esc(err.message)); } }); }); });
+  const ed = $("#sedit"); if (ed) ed.addEventListener("click", () => schemeEditor(s));
+  const dl = $("#sdel"); if (dl) dl.addEventListener("click", async () => { if (!confirm(t("sch_hide_q"))) return; try { await api("/api/schemes/" + id, { method: "DELETE" }); toast(t("saved")); location.hash = "schemes"; } catch (err) { toast(err.message, true); } });
+}
+function schemeEditor(s) {
+  const x = s || { name: "", category: SCH.cat || "Other", level: "Central", department: "", summary: "", benefits: "", eligibility: "", documents: "", how_to_apply: "", apply_url: "", source_url: "", tags: "", gp_id: null };
+  const cats = SCH.cats.includes(x.category) ? SCH.cats : SCH.cats.concat([x.category]);
+  const fld = (k, lbl, ta, max) => `<label for="se_${k}">${lbl}</label>${ta ? `<textarea id="se_${k}" maxlength="${max}" rows="4">${esc(x[k] || "")}</textarea>` : `<input id="se_${k}" maxlength="${max}" value="${esc(x[k] || "")}">`}`;
+  const b = openDlg(s ? t("sch_edit") : t("sch_add"), `<form id="sef">${fld("name", t("sch_f_name"), 0, 160)}
+    <div class="g2"><div><label for="se_category">${t("category")}</label><select id="se_category">${cats.map(c => `<option value="${esc(c)}"${c === x.category ? " selected" : ""}>${esc(catName(c))}</option>`).join("")}</select></div>
+    <div><label for="se_level">${t("sch_f_level")}</label><select id="se_level">${["Central", "Tamil Nadu", "Panchayat"].map(l => `<option value="${l}"${l === x.level ? " selected" : ""}>${esc(levelName(l))}</option>`).join("")}</select></div></div>
+    ${fld("department", t("sch_f_dept"), 0, 200)}${fld("summary", t("sch_f_summary"), 1, 400)}${fld("benefits", t("sch_benefits"), 1, 3000)}${fld("eligibility", t("sch_eligibility"), 1, 3000)}${fld("documents", t("sch_documents"), 1, 1500)}${fld("how_to_apply", t("sch_how"), 1, 2000)}
+    ${fld("apply_url", t("sch_f_apply"), 0, 400)}${fld("source_url", t("sch_f_source"), 0, 400)}${fld("tags", t("sch_f_tags"), 0, 300)}
+    <label class="check"><input type="checkbox" id="se_local"${x.gp_id ? " checked" : ""}${s && ME.role !== "admin" ? " disabled" : ""}> ${t("sch_f_local")}</label>
+    <button class="btn p mt">${t("save")}</button><div class="msg" id="sem"></div></form>`, true);
+  $("#sef", b).addEventListener("submit", e => { e.preventDefault();
+    const body = {}; ["name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url", "source_url", "tags"].forEach(k => { body[k] = $("#se_" + k, b).value.trim(); });
+    body.panchayat_only = $("#se_local", b).checked;
+    if (body.name.length < 3) return say($("#sem"), false, t("sch_v_name")); if (body.summary.length < 10) return say($("#sem"), false, t("sch_v_summary")); if (body.benefits.length < 5) return say($("#sem"), false, t("sch_v_benefits"));
+    if ((body.apply_url && !/^https:\/\//.test(body.apply_url)) || (body.source_url && !/^https:\/\//.test(body.source_url))) return say($("#sem"), false, t("sch_v_url"));
+    busy(e.target, async () => { try { const r = await api(s ? "/api/schemes/" + s.id : "/api/schemes", { method: s ? "PUT" : "POST", body }); dlg.close(); toast(t("saved")); const nid = s ? s.id : r.id; if (location.hash === "#schemes?id=" + nid) render(); else location.hash = "schemes?id=" + nid; } catch (err) { say($("#sem"), false, esc(err.message)); } }); });
+}
+async function schemeRequests() {
+  const b = openDlg(ME.role === "citizen" ? t("sch_my_requests") : t("sch_requests"), `<div id="srq">${t("loading")}</div>`, true);
+  const load = async () => { let d; try { d = await api("/api/scheme-applications"); } catch (e) { $("#srq", b).innerHTML = `<div class="msg show b">${esc(e.message)}</div>`; return; }
+    const off = ME.role !== "citizen";
+    $("#srq", b).innerHTML = d.applications.length ? d.applications.map(a => `<div class="li srq"><span><b>${esc(a.scheme)}</b> ${sasPill(a.status)}<br><small class="muted">${off ? esc(a.citizen) + (a.ward ? " · " + t("ward") + " " + esc(a.ward) : "") + (a.mobile ? " · " + esc(a.mobile) : "") + (a.gp ? " · " + esc(a.gp) : "") + " · " : ""}${esc(fDT(a.created_at))}</small>${a.note ? `<br>${esc(a.note)}` : ""}${a.reply ? `<br><small>↳ ${esc(a.reply)}</small>` : ""}</span>
+      ${off ? `<span class="mini"><select class="sas" data-id="${a.id}" aria-label="${esc(t("status"))}">${d.statuses.map(st => `<option value="${esc(st)}"${st === a.status ? " selected" : ""}>${esc(t(sasKey(st)))}</option>`).join("")}</select><input class="sar" data-id="${a.id}" maxlength="1000" placeholder="${esc(t("sch_reply"))}" aria-label="${esc(t("sch_reply"))}"><button class="btn p sm sasv" data-id="${a.id}" type="button">${t("save")}</button></span>` : `<a class="btn o sm" href="#schemes?id=${a.scheme_id}">${t("sch_open")}</a>`}</div>`).join("") : empty(t("sch_no_requests"));
+  };
+  b.onclick = async e => { const sv = e.target.closest(".sasv"); if (!sv) { if (e.target.closest("a")) dlg.close(); return; } const i = sv.dataset.id;
+    try { await api("/api/scheme-applications/" + i, { method: "PATCH", body: { status: $(`.sas[data-id="${i}"]`, b).value, reply: $(`.sar[data-id="${i}"]`, b).value.trim() } }); toast(t("saved")); load(); } catch (err) { toast(err.message, true); } };
+  load();
 }
 
 // ------------------------------------------------------------------ install app
