@@ -29,6 +29,7 @@ import db  # noqa: E402
 import detector  # noqa: E402
 import imaging  # noqa: E402
 import mailer  # noqa: E402
+import sms  # noqa: E402
 from health_reportmate import config as hrm_config, store as hrm_store  # noqa: E402
 from health_reportmate.router import create_router as hrm_router  # noqa: E402
 from health_reportmate.services import reminders as hrm_reminders  # noqa: E402
@@ -750,6 +751,9 @@ class AnnouncementIn(BaseModel):
     body: str = Field(default="", max_length=1500)
     meeting_id: Optional[int] = None
     email: bool = True
+    sms: bool = False
+    # Who gets it: this village panchayat, or (administrator only) every village panchayat of its block or district
+    scope: Literal["village", "block", "district"] = "village"
     event_at: Optional[float] = Field(default=None, ge=1.5e9, le=4e9)  # when the event happens (optional)
 
 
@@ -1031,7 +1035,8 @@ def check_password(user, password: Optional[str]):
 @app.get("/api/auth/config")
 def auth_config():
     ms = mailer.status()
-    return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"]}
+    return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"],
+            "sms": sms.configured(), "sms_provider": sms.status()["provider"]}
 
 
 class MailTestIn(BaseModel):
@@ -3079,39 +3084,82 @@ def _fmt_ist(ts) -> str:
     return datetime.fromtimestamp(ts, IST).strftime("%d %b %Y, %I:%M %p IST")
 
 
-@app.get("/api/announcements")
-def list_announcements(user=Depends(current_user), con=Depends(get_db)):
-    gp = my_gp(user)
-    rows = con.execute("SELECT a.id, a.title, a.body, a.meeting_id, a.emailed, a.event_at, a.created_at, u.name by_name, u.designation by_designation "
-                       "FROM announcements a LEFT JOIN users u ON u.id=a.created_by WHERE a.gp_id=? ORDER BY a.created_at DESC LIMIT 50", (gp,)).fetchall()
-    return {"announcements": [dict(r) for r in rows], "email_available": mailer.configured(),
-            "email_recipients": _notice_recipients(con, gp, count=True)}
+def _scope_where(con, gp, scope):
+    """(SQL on users.gp_id, args, label, scope_id) for a notice to a village panchayat, its block or its district."""
+    g = con.execute("SELECT id, name, block, block_id, district, district_id FROM gps WHERE id=?", (gp,)).fetchone()
+    if scope == "block" and g:
+        return "gp_id IN (SELECT id FROM gps WHERE block_id=?)", (g["block_id"],), f"{g['block']} Block", g["block_id"]
+    if scope == "district" and g:
+        return "gp_id IN (SELECT id FROM gps WHERE district_id=?)", (g["district_id"],), f"{g['district']} District", g["district_id"]
+    return "gp_id=?", (gp,), (f"{g['name']} Village Panchayat" if g else "Your Village Panchayat"), gp
 
 
-def _notice_recipients(con, gp, count=False):
-    """Everyone registered in the panchayat with an email address: villagers and its officials."""
-    q = "FROM users WHERE gp_id=? AND deleted_at IS NULL AND active=1 AND email IS NOT NULL AND email<>''"
+def _scope_for(user, scope):
+    if scope != "village" and user["role"] != "admin":
+        raise HTTPException(403, "Only the administrator can send a notice to a whole block or district.")
+    return scope
+
+
+def _notice_recipients(con, gp, count=False, scope="village", kind="email"):
+    """Everyone registered in the area with an email address (kind=email) or a mobile number (kind=sms):
+    villagers and officials."""
+    where, args, _, _ = _scope_where(con, gp, scope)
+    col = "email" if kind == "email" else "mobile"
+    q = f"FROM users WHERE {where} AND deleted_at IS NULL AND active=1 AND {col} IS NOT NULL AND {col}<>''"
     if count:
-        return con.execute("SELECT COUNT(*) " + q, (gp,)).fetchone()[0]
-    return con.execute("SELECT name, email " + q + " ORDER BY id LIMIT ?", (gp, ANNOUNCE_EMAIL_CAP)).fetchall()
+        return con.execute("SELECT COUNT(*) " + q, args).fetchone()[0]
+    return con.execute(f"SELECT name, {col} " + q + " ORDER BY id LIMIT ?", args + (ANNOUNCE_EMAIL_CAP,)).fetchall()
+
+
+_NOTICE_COLS = ("a.id, a.gp_id, a.title, a.body, a.meeting_id, a.emailed, a.smsed, a.scope, a.event_at, a.created_at, "
+                "u.name by_name, u.designation by_designation")
+_NOTICE_AREA = ("(a.gp_id=? OR (a.scope='block' AND a.scope_id=(SELECT block_id FROM gps WHERE id=?)) "
+                "OR (a.scope='district' AND a.scope_id=(SELECT district_id FROM gps WHERE id=?)))")
+
+
+@app.get("/api/announcements")
+def list_announcements(scope: str = "village", user=Depends(current_user), con=Depends(get_db)):
+    gp = my_gp(user)
+    scope = scope if scope in ("village", "block", "district") and user["role"] == "admin" else "village"
+    rows = con.execute(f"SELECT {_NOTICE_COLS} FROM announcements a LEFT JOIN users u ON u.id=a.created_by "
+                       f"WHERE {_NOTICE_AREA} ORDER BY a.created_at DESC LIMIT 50", (gp, gp, gp)).fetchall()
+    return {"announcements": [dict(r) for r in rows], "email_available": mailer.configured(), "sms_available": sms.configured(),
+            "email_recipients": _notice_recipients(con, gp, count=True, scope=scope),
+            "sms_recipients": _notice_recipients(con, gp, count=True, scope=scope, kind="sms"),
+            "scope_label": _scope_where(con, gp, scope)[2], "can_widen": user["role"] == "admin"}
 
 
 @app.get("/api/notices/active")
 def active_notices(user=Depends(current_user), con=Depends(get_db)):
-    """Notices to show as a banner when someone opens the site: those of their panchayat sent in the last 30 days,
-    and any whose event has not happened yet."""
+    """Notices to show as a banner when someone opens the site: those for their panchayat (or its whole block or
+    district) sent in the last 30 days, and any whose event has not happened yet."""
     if not user["gp_id"]:
         return {"notices": []}
-    now = time.time()
-    rows = con.execute("SELECT a.id, a.title, a.body, a.meeting_id, a.event_at, a.created_at, u.name by_name, u.designation by_designation "
-                       "FROM announcements a LEFT JOIN users u ON u.id=a.created_by WHERE a.gp_id=? AND (a.created_at>=? OR a.event_at>=?) "
-                       "ORDER BY COALESCE(a.event_at, a.created_at) LIMIT 10", (user["gp_id"], now - 30 * 86400, now)).fetchall()
+    now, gp = time.time(), user["gp_id"]
+    rows = con.execute(f"SELECT {_NOTICE_COLS} FROM announcements a LEFT JOIN users u ON u.id=a.created_by "
+                       f"WHERE {_NOTICE_AREA} AND (a.created_at>=? OR a.event_at>=?) "
+                       "ORDER BY COALESCE(a.event_at, a.created_at) LIMIT 10", (gp, gp, gp, now - 30 * 86400, now)).fetchall()
     return {"notices": [dict(r) for r in rows if not (r["event_at"] and r["event_at"] < now - 86400)]}
+
+
+def _sms_sent_today(con) -> int:
+    start = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return int(con.execute("SELECT COALESCE(SUM(smsed),0) FROM announcements WHERE created_at>=?", (start,)).fetchone()[0] or 0)
+
+
+def _sms_text(place, title, text, when, link):
+    """One short SMS: place, title, time, a little of the message and the link (Unicode SMS parts hold 70 characters)."""
+    body = f"{place}: {title}" + (f" | {when}" if when else "")
+    rest = text.replace("\n", " ").strip()
+    if rest:
+        body += " | " + (rest[:160] + ("…" if len(rest) > 160 else ""))
+    return body + f" | {link} – MeiKural Sabha"
 
 
 @app.post("/api/announcements", status_code=201)
 def add_announcement(body: AnnouncementIn, request: Request, user=Depends(official), con=Depends(get_db)):
     gp = my_gp(user)
+    scope = _scope_for(user, body.scope)
     event_at = body.event_at
     if body.meeting_id is not None:
         m = con.execute("SELECT gp_id, starts_at FROM meetings WHERE id=?", (body.meeting_id,)).fetchone()
@@ -3119,29 +3167,45 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
             raise HTTPException(404, "Meeting not found.")
         event_at = event_at or m["starts_at"]
     title, text = _clean(body.title), body.body.strip()
-    emailed = failed = 0
-    email_error = ""
-    rcpts = _notice_recipients(con, gp) if body.email else []
+    _, _, place, scope_id = _scope_where(con, gp, scope)
+    when_s = _fmt_ist(event_at) if event_at else ""
+    link = public_url(request)
+    sign = (user["name"] + (f", {user['designation']}" if user["designation"] else "")) if user["role"] != "admin" else "Administrator, MeiKural Sabha"
+    emailed = failed = smsed = sms_failed = 0
+    email_error = sms_error = ""
+    rcpts = _notice_recipients(con, gp, scope=scope) if body.email else []
     if rcpts and mailer.configured():
-        g = con.execute("SELECT name, block FROM gps WHERE id=?", (gp,)).fetchone()
-        place = f"{g['name']} Village Panchayat" if g else "Your Village Panchayat"
-        when = f"When: {_fmt_ist(event_at)}\n\n" if event_at else ""
-        sign = (user["name"] + (f", {user['designation']}" if user["designation"] else "")) if user["role"] != "admin" else "Administrator, MeiKural Sabha"
-        link = public_url(request)
+        when = f"When: {when_s}\n\n" if event_at else ""
         msgs = [{"to": r["email"], "subject": f"{place}: {title}",
                  "text": f"Vanakkam {r['name']},\n\n{title}\n\n{when}{text}\n\nSee all notices: {link}/#home\n\n– {sign}\n{place}\n\n"
-                         f"You get this because you registered with this email on MeiKural Sabha for {place}."} for r in rcpts]
+                         f"You get this because you registered with this email on MeiKural Sabha in {place}."} for r in rcpts]
         try:
             emailed, failed = mailer.send_many(msgs)
         except Exception as e:
             print(f"announce mail failed: {type(e).__name__}", flush=True)
             failed = len(msgs)
         email_error = mailer.LAST_ERROR if failed else ""
-    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,created_by,created_at,event_at) VALUES(?,?,?,?,?,?,?,?)",
-                      (gp, title, text, body.meeting_id, emailed, user["id"], time.time(), event_at)).lastrowid
-    audit(con, request, user, "announcement_sent", f"{body.title} (emailed {emailed}, failed {failed})", gp)
+    phones = _notice_recipients(con, gp, scope=scope, kind="sms") if body.sms else []
+    sms_skipped = 0
+    if phones and sms.configured():
+        # The phone's SIM plan allows only so many SMS a day: stay under SMS_DAILY_LIMIT (all notices, today in India)
+        left = max(0, sms.daily_limit() - _sms_sent_today(con))
+        if len(phones) > left:
+            sms_skipped, phones = len(phones) - left, phones[:left]
+        try:
+            smsed, sms_failed = sms.send_many([r["mobile"] for r in phones], _sms_text(place, title, text, when_s, link))
+        except Exception as e:  # noqa: BLE001
+            print(f"announce sms failed: {type(e).__name__}", flush=True)
+            sms_failed = len(phones)
+        sms_error = sms.LAST_ERROR if sms_failed else ""
+    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,smsed,scope,scope_id,created_by,created_at,event_at) "
+                      "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                      (gp, title, text, body.meeting_id, emailed, smsed, scope, scope_id, user["id"], time.time(), event_at)).lastrowid
+    audit(con, request, user, "announcement_sent", f"{body.title} ({place}; emailed {emailed}, failed {failed}; sms {smsed}, failed {sms_failed})", gp)
     return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured(),
-            "email_error": email_error}
+            "email_error": email_error, "smsed": smsed, "sms_failed": sms_failed, "sms_recipients": len(phones),
+            "sms_available": sms.configured(), "sms_error": sms_error, "sms_skipped": sms_skipped,
+            "sms_daily_limit": sms.daily_limit(), "place": place}
 
 
 @app.delete("/api/announcements/{aid}")
@@ -3602,8 +3666,8 @@ def home(user=Depends(current_user), con=Depends(get_db)):
     if nxt:
         s = meeting_stats(con, nxt); s.pop("_photos"); out["next_meeting"] = s
     out["notices"] = [dict(r) for r in con.execute(
-        "SELECT id, title, body, meeting_id, event_at, created_at FROM announcements WHERE gp_id=? AND (created_at>=? OR event_at>=?) "
-        "ORDER BY created_at DESC LIMIT 5", (gp, now - 60 * 86400, now))]
+        f"SELECT a.id, a.title, a.body, a.meeting_id, a.event_at, a.created_at FROM announcements a WHERE {_NOTICE_AREA} "
+        "AND (a.created_at>=? OR a.event_at>=?) ORDER BY a.created_at DESC LIMIT 5", (gp, gp, gp, now - 60 * 86400, now))]
     if user["role"] != "citizen":
         out["open_grievances"] = con.execute("SELECT COUNT(*) FROM grievances WHERE gp_id=? AND status NOT IN ('Resolved','Rejected')", (gp,)).fetchone()[0]
     out["meta"] = pai_meta(con)

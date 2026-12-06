@@ -54,3 +54,24 @@ What turns on once email works:
 * A reset or password change signs out other devices and sends a notice.
 * Changing email sends a link to the new address; the change happens only after it is opened, and the old address is told.
 * Accounts created before this update (mobile only) keep working; they can add an email in Account settings.
+
+## SMS notices (free, through your own Android phone)
+
+"Notify villagers" can also send an SMS to every registered mobile number of the village panchayat
+(the administrator can also pick a whole block or district). No paid SMS company is used: a free app on an
+Android phone hands the SMS to that phone's SIM, so they go from the phone's own number on its own plan.
+
+1. On an Android phone with a SIM that has an SMS pack, install **SMS Gateway for Android (SMSGate)**
+   from https://sms-gate.app (free, open source). Allow it to send SMS.
+2. In the app, turn on **Cloud server**, tap **Online**, and note the **username** and **password** shown on its Home screen.
+3. In Vercel → Project → Settings → Environment Variables add `SMSGATE_USERNAME` and `SMSGATE_PASSWORD`.
+4. Redeploy. Admin → System status shows "SMS sending is set up".
+
+Things to know:
+- The phone must stay switched on, with mobile data or Wi-Fi, for SMS to go out.
+- The SIM plan's own SMS limit applies. Many Indian prepaid packs allow about 100 SMS a day, so the site stops
+  at 100 SMS a day (all notices together). Change it with `SMS_DAILY_LIMIT` if your plan allows more.
+- Sending many SMS from a personal SIM can get it flagged by the mobile company; keep notices to real
+  panchayat announcements.
+- Alternative: textbee (https://textbee.dev) works the same way; its free plan allows 50 SMS a day and 300 a month.
+  Set `TEXTBEE_API_KEY` instead of the two SMSGate settings.

@@ -209,3 +209,111 @@ def test_admin_desk_lists_every_panchayats_meetings():
     ms = admin().get("/api/meetings?all=1").json()["meetings"]
     assert len({m["gp_id"] for m in ms}) >= 2 and all(m["gp_name"] for m in ms)
     assert all("gp_name" not in m for m in o1.get("/api/meetings?all=1").json()["meetings"])   # officials: own panchayat only
+
+
+# ------------------------------------------------------------------ SMS notices and who gets them
+import sms  # noqa: E402
+
+_seq = [0]
+
+
+def place(i=4):
+    c = C()
+    d = c.get("/api/pai/districts").json()["districts"][i]
+    b = c.get("/api/pai/blocks", params={"district_id": d["id"]}).json()["blocks"][0]
+    gs = c.get("/api/pai/gps", params={"block_id": b["id"]}).json()["gps"]
+    return d["id"], b["id"], gs[0]["id"], gs[1]["id"]
+
+
+def villager(d, b, g):
+    _seq[0] += 1
+    m = f"97{int(time.time()) % 10000:04d}{_seq[0]:04d}"
+    c = C()
+    r = c.post("/api/auth/register", headers=H, json={"name": "Valli Murugan", "mobile": m, "gender": "female", "ward": "2", "gp_id": g,
+                                                       "district_id": d, "block_id": b, "email": f"v{m}@example.org", "password": "Villager123x"})
+    assert r.status_code == 201, r.text
+    return c, m
+
+
+@pytest.fixture
+def sms_box(monkeypatch):
+    monkeypatch.setenv("SP_SMS_BACKEND", "memory")
+    sms.OUTBOX.clear()
+    return sms.OUTBOX
+
+
+def test_sms_notice_reaches_registered_phones_of_the_village(sms_box):
+    d, b, g, g2 = place()
+    _, m1 = villager(d, b, g)
+    _, other = villager(d, b, g2)
+    o = official(g, "9333300021")
+    info = o.get("/api/announcements").json()
+    assert info["sms_available"] and info["sms_recipients"] >= 2   # villager + the official
+    r = o.post("/api/announcements", json={"title": "Water supply off on Monday", "body": "Tank cleaning.", "email": False, "sms": True}, headers=H)
+    assert r.status_code == 201, r.text
+    j = r.json()
+    sent = {x["to"] for x in sms_box}
+    assert m1 in sent and other not in sent and j["smsed"] == len(sent) and j["sms_failed"] == 0
+    assert "Water supply off on Monday" in sms_box[0]["text"] and "Village Panchayat" in sms_box[0]["text"]
+
+
+def test_sms_not_sent_when_not_ticked_or_not_set_up(sms_box, monkeypatch):
+    d, b, g, _ = place()
+    villager(d, b, g)
+    o = official(g, "9333300022")
+    assert o.post("/api/announcements", json={"title": "Only a banner", "email": False}, headers=H).json()["smsed"] == 0
+    monkeypatch.delenv("SP_SMS_BACKEND")
+    for k in ("SMSGATE_USERNAME", "SMSGATE_PASSWORD", "TEXTBEE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    j = o.post("/api/announcements", json={"title": "No SMS service yet", "email": False, "sms": True}, headers=H).json()
+    assert j["smsed"] == 0 and j["sms_available"] is False and not sms_box
+
+
+def test_only_admin_can_send_to_whole_block(sms_box):
+    d, b, g, _ = place()
+    o = official(g, "9333300023")
+    assert o.post("/api/announcements", json={"title": "Block wide", "scope": "block", "email": False}, headers=H).status_code == 403
+
+
+def test_admin_block_notice_reaches_every_village_of_the_block(sms_box):
+    d, b, g, g2 = place(5)
+    _, m1 = villager(d, b, g)
+    c2, m2 = villager(d, b, g2)
+    a = admin()
+    assert a.patch("/api/auth/me", json={"gp_id": g}, headers=H).status_code == 200
+    assert a.get("/api/announcements?scope=block").json()["sms_recipients"] >= 2
+    r = a.post("/api/announcements", json={"title": "Block health camp", "scope": "block", "email": False, "sms": True,
+                                            "event_at": time.time() + 86400 * 3}, headers=H)
+    assert r.status_code == 201, r.text
+    assert "Block" in r.json()["place"]
+    sent = {x["to"] for x in sms_box}
+    assert {m1, m2} <= sent
+    # the banner shows up for a villager of the other panchayat in the block too
+    assert any(n["title"] == "Block health camp" for n in c2.get("/api/notices/active").json()["notices"])
+
+
+def test_sms_numbers_are_cleaned():
+    assert sms.clean_numbers(["+91 98765 43210", "9876543210", "12345", "", None, "08765432109"]) == ["9876543210", "8765432109"]
+
+
+def test_daily_sms_limit_protects_the_sim(sms_box, monkeypatch):
+    d, b, g, _ = place(6)
+    villager(d, b, g); villager(d, b, g)
+    o = official(g, "9333300024")
+    monkeypatch.setenv("SMS_DAILY_LIMIT", "1")
+    monkeypatch.setattr(main, "_sms_sent_today", lambda con: 0)
+    j = o.post("/api/announcements", json={"title": "Limit check", "email": False, "sms": True}, headers=H).json()
+    assert j["smsed"] == 1 and j["sms_skipped"] >= 2 and len(sms_box) == 1
+
+
+def test_smsgate_free_phone_gateway_request(monkeypatch):
+    monkeypatch.delenv("SP_SMS_BACKEND", raising=False)
+    monkeypatch.setenv("SMSGATE_USERNAME", "user1")
+    monkeypatch.setenv("SMSGATE_PASSWORD", "pw1")
+    calls = []
+    monkeypatch.setattr(sms, "_post", lambda url, payload, headers: (calls.append((url, payload, headers)) or (202, {"state": "Pending"})))
+    assert sms.configured() and sms.status()["provider"] == "SMSGate"
+    assert sms.send_many(["9876543210", "8765432109"], "Hello") == (2, 0)
+    url, payload, headers = calls[0]
+    assert url.endswith("/3rdparty/v1/messages") and payload == {"textMessage": {"text": "Hello"}, "phoneNumbers": ["+919876543210", "+918765432109"]}
+    assert headers["Authorization"].startswith("Basic ")
