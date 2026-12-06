@@ -1036,7 +1036,7 @@ def check_password(user, password: Optional[str]):
 def auth_config():
     ms = mailer.status()
     return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"],
-            "sms": sms.configured(), "sms_route": sms.status()["route"]}
+            "sms": sms.configured(), "sms_provider": sms.status()["provider"]}
 
 
 class MailTestIn(BaseModel):
@@ -3142,6 +3142,11 @@ def active_notices(user=Depends(current_user), con=Depends(get_db)):
     return {"notices": [dict(r) for r in rows if not (r["event_at"] and r["event_at"] < now - 86400)]}
 
 
+def _sms_sent_today(con) -> int:
+    start = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return int(con.execute("SELECT COALESCE(SUM(smsed),0) FROM announcements WHERE created_at>=?", (start,)).fetchone()[0] or 0)
+
+
 def _sms_text(place, title, text, when, link):
     """One short SMS: place, title, time, a little of the message and the link (Unicode SMS parts hold 70 characters)."""
     body = f"{place}: {title}" + (f" | {when}" if when else "")
@@ -3181,7 +3186,12 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
             failed = len(msgs)
         email_error = mailer.LAST_ERROR if failed else ""
     phones = _notice_recipients(con, gp, scope=scope, kind="sms") if body.sms else []
+    sms_skipped = 0
     if phones and sms.configured():
+        # The phone's SIM plan allows only so many SMS a day: stay under SMS_DAILY_LIMIT (all notices, today in India)
+        left = max(0, sms.daily_limit() - _sms_sent_today(con))
+        if len(phones) > left:
+            sms_skipped, phones = len(phones) - left, phones[:left]
         try:
             smsed, sms_failed = sms.send_many([r["mobile"] for r in phones], _sms_text(place, title, text, when_s, link))
         except Exception as e:  # noqa: BLE001
@@ -3194,7 +3204,8 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
     audit(con, request, user, "announcement_sent", f"{body.title} ({place}; emailed {emailed}, failed {failed}; sms {smsed}, failed {sms_failed})", gp)
     return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured(),
             "email_error": email_error, "smsed": smsed, "sms_failed": sms_failed, "sms_recipients": len(phones),
-            "sms_available": sms.configured(), "sms_error": sms_error, "place": place}
+            "sms_available": sms.configured(), "sms_error": sms_error, "sms_skipped": sms_skipped,
+            "sms_daily_limit": sms.daily_limit(), "place": place}
 
 
 @app.delete("/api/announcements/{aid}")

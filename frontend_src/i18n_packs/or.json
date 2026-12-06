@@ -1162,10 +1162,11 @@
 "nt_send_by": "ପଠାଇବା ମାଧ୍ୟମ",
 "nt_banner_always": "ୱେବସାଇଟରେ ବ୍ୟାନର (ସବୁବେଳେ)",
 "nt_sms": "ମୋବାଇଲ ନମ୍ବର ଥିବା ସମସ୍ତ ପଞ୍ଜୀକୃତଙ୍କୁ SMS",
-"nt_sms_info": "ଏଠାରେ {n} ଜଣଙ୍କ ମୋବାଇଲ ନମ୍ବର ଅଛି। ପ୍ରତି SMS ପାଇଁ SMS ସେବା ଶୁଳ୍କ ନିଏ।",
-"nt_sms_off": "SMS ପଠାଇବା ଏପର୍ଯ୍ୟନ୍ତ ସେଟ୍ ହୋଇନାହିଁ। ପ୍ରଶାସକ Vercel ରେ FAST2SMS_API_KEY ଯୋଡ଼ି Redeploy କରନ୍ତୁ।",
+"nt_sms_info": "ଏଠାରେ {n} ଜଣଙ୍କ ମୋବାଇଲ ନମ୍ବର ଅଛି। SMS ପଞ୍ଚାୟତର ନିଜ Android ଫୋନରୁ ମାଗଣାରେ ଯାଏ; ତାହାର SIM ପ୍ଲାନର ଦୈନିକ SMS ସୀମା ଲାଗୁ ହୁଏ।",
+"nt_sms_off": "SMS ଏପର୍ଯ୍ୟନ୍ତ ସେଟ ହୋଇନାହିଁ। ପ୍ରଶାସକ ଏକ ମାଗଣା SMS-gateway ଫୋନ ଯୋଡ଼ି (Vercel ରେ SMSGATE_USERNAME, SMSGATE_PASSWORD) Redeploy କରନ୍ତୁ।",
 "nt_smsed": "{n} ଜଣଙ୍କୁ SMS ପଠାଗଲା।",
 "nt_sms_failed": "{n}ଟି SMS ପଠାଯାଇପାରିଲା ନାହିଁ।",
 "adm_st_sms_ok": "SMS ପଠାଇବା ସେଟ୍ ଅଛି",
-"adm_st_sms_bad": "SMS ପଠାଇବା ସେଟ୍ ନାହିଁ (Vercel ରେ FAST2SMS_API_KEY ଯୋଡ଼ି Redeploy କରନ୍ତୁ)"
+"adm_st_sms_bad": "SMS ପଠାଇବା ସେଟ ହୋଇନାହିଁ (Vercel ରେ SMSGATE_USERNAME, SMSGATE_PASSWORD ଯୋଡ଼ନ୍ତୁ, ତାପରେ Redeploy କରନ୍ତୁ)",
+"nt_sms_skipped": "{n}ଟି SMS ପଠାଯାଇନାହିଁ: ଆଜିର {m}ଟି SMS ସୀମା ପୂରଣ ହେଲା। କାଲି ପୁଣି ପଠାନ୍ତୁ।"
 }

@@ -587,10 +587,11 @@
 "nt_send_by": "بھیجنے کا طریقہ",
 "nt_banner_always": "ویب سائٹ پر بینر (ہمیشہ)",
 "nt_sms": "موبائل نمبر والے تمام رجسٹرڈ لوگوں کو SMS",
-"nt_sms_info": "یہاں {n} لوگوں کا موبائل نمبر ہے۔ ہر SMS کی فیس SMS سروس لیتی ہے۔",
-"nt_sms_off": "SMS بھیجنا ابھی سیٹ نہیں ہے۔ منتظم Vercel میں FAST2SMS_API_KEY شامل کر کے Redeploy کریں۔",
+"nt_sms_info": "یہاں {n} لوگوں کا موبائل نمبر ہے۔ SMS پنچایت کے اپنے Android فون سے مفت جاتے ہیں؛ اس کے SIM پلان کی روزانہ SMS حد لاگو ہوتی ہے۔",
+"nt_sms_off": "SMS ابھی سیٹ نہیں ہے۔ منتظم ایک مفت SMS-gateway فون جوڑیں (Vercel میں SMSGATE_USERNAME, SMSGATE_PASSWORD) اور Redeploy کریں۔",
 "nt_smsed": "{n} لوگوں کو SMS بھیجا گیا۔",
 "nt_sms_failed": "{n} SMS نہیں بھیجے جا سکے۔",
 "adm_st_sms_ok": "SMS بھیجنا سیٹ ہے",
-"adm_st_sms_bad": "SMS بھیجنا سیٹ نہیں ہے (Vercel میں FAST2SMS_API_KEY شامل کریں، پھر Redeploy کریں)"
+"adm_st_sms_bad": "SMS بھیجنا سیٹ نہیں ہے (Vercel میں SMSGATE_USERNAME, SMSGATE_PASSWORD شامل کریں، پھر Redeploy کریں)",
+"nt_sms_skipped": "{n} SMS نہیں بھیجے گئے: آج کی {m} SMS کی حد پوری ہو گئی۔ کل دوبارہ بھیجیں۔"
 }

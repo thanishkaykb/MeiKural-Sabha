@@ -1084,6 +1084,7 @@ async function pgDesk(v, alive) {
       say($("#ntm"), true, t("nt_sent") + " " + t("nt_banner_note") + (r.emailed ? " " + t("nt_emailed", { n: r.emailed }) : "") + (r.failed ? " " + t("nt_failed", { n: r.failed }) + (r.email_error ? `<br><small>${esc(r.email_error)}</small>` : "") : "")
         + ($("#nt_e").checked && !r.email_available ? `<br><span style="color:var(--warn)">${t("nt_email_off")}</span>` : $("#nt_e").checked && !r.recipients ? "<br>" + t("nt_no_recipients") : "")
         + (r.smsed ? "<br>" + t("nt_smsed", { n: r.smsed }) : "") + (r.sms_failed ? "<br>" + t("nt_sms_failed", { n: r.sms_failed }) + (r.sms_error ? ` <small>${esc(r.sms_error)}</small>` : "") : "")
+        + (r.sms_skipped ? `<br><span style="color:var(--warn)">${t("nt_sms_skipped", { n: r.sms_skipped, m: r.sms_daily_limit })}</span>` : "")
         + ($("#nt_s").checked && !r.sms_available ? `<br><span style="color:var(--warn)">${t("nt_sms_off")}</span>` : ""));
       $("#nt_t").value = ""; $("#nt_b").value = ""; $("#nt_m").value = ""; $("#nt_ev").value = ""; NB.at = 0; loadNotices(); noticeWatch(); } catch (err) { say($("#ntm"), false, esc(err.message)); } }); });
   $("#ntc").addEventListener("click", async e => { const b = e.target.closest(".ntd"); if (!b || !confirm(t("confirm_remove"))) return; try { await api("/api/announcements/" + b.dataset.id, { method: "DELETE" }); loadNotices(); } catch (err) { toast(err.message, true); } });

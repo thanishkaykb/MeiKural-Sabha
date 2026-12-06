@@ -1159,10 +1159,11 @@
 "nt_send_by": "ಕಳುಹಿಸುವ ವಿಧಾನ",
 "nt_banner_always": "ವೆಬ್‌ಸೈಟ್ ಬ್ಯಾನರ್ (ಯಾವಾಗಲೂ)",
 "nt_sms": "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಇರುವ ನೋಂದಾಯಿತ ಎಲ್ಲರಿಗೂ SMS",
-"nt_sms_info": "ಇಲ್ಲಿ {n} ಜನರಿಗೆ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಇದೆ. ಪ್ರತಿ SMS ಗೆ SMS ಸೇವೆ ಶುಲ್ಕ ವಿಧಿಸುತ್ತದೆ.",
-"nt_sms_off": "SMS ಕಳುಹಿಸುವಿಕೆ ಇನ್ನೂ ಹೊಂದಿಸಿಲ್ಲ. ನಿರ್ವಾಹಕರು Vercel‌ನಲ್ಲಿ FAST2SMS_API_KEY ಸೇರಿಸಿ Redeploy ಮಾಡಬೇಕು.",
+"nt_sms_info": "ಇಲ್ಲಿ {n} ಜನರಿಗೆ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಇದೆ. SMS ಪಂಚಾಯಿತಿಯ ಸ್ವಂತ Android ಫೋನ್‌ನಿಂದ ಉಚಿತವಾಗಿ ಹೋಗುತ್ತವೆ; ಅದರ SIM ಯೋಜನೆಯ ದೈನಂದಿನ SMS ಮಿತಿ ಅನ್ವಯಿಸುತ್ತದೆ.",
+"nt_sms_off": "SMS ಇನ್ನೂ ಹೊಂದಿಸಿಲ್ಲ. ನಿರ್ವಾಹಕರು ಉಚಿತ SMS-gateway ಫೋನ್ ಜೋಡಿಸಿ (Vercel ನಲ್ಲಿ SMSGATE_USERNAME, SMSGATE_PASSWORD) Redeploy ಮಾಡಬೇಕು.",
 "nt_smsed": "{n} ಜನರಿಗೆ SMS ಕಳುಹಿಸಲಾಗಿದೆ.",
 "nt_sms_failed": "{n} SMS ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ.",
 "adm_st_sms_ok": "SMS ಕಳುಹಿಸುವಿಕೆ ಹೊಂದಿಸಲಾಗಿದೆ",
-"adm_st_sms_bad": "SMS ಕಳುಹಿಸುವಿಕೆ ಹೊಂದಿಸಿಲ್ಲ (Vercel‌ನಲ್ಲಿ FAST2SMS_API_KEY ಸೇರಿಸಿ Redeploy ಮಾಡಿ)"
+"adm_st_sms_bad": "SMS ಕಳುಹಿಸುವುದು ಹೊಂದಿಸಿಲ್ಲ (Vercel ನಲ್ಲಿ SMSGATE_USERNAME, SMSGATE_PASSWORD ಸೇರಿಸಿ, ನಂತರ Redeploy ಮಾಡಿ)",
+"nt_sms_skipped": "{n} SMS ಕಳುಹಿಸಲಾಗಿಲ್ಲ: ಇಂದಿನ {m} SMS ಮಿತಿ ತಲುಪಿದೆ. ನಾಳೆ ಮತ್ತೆ ಕಳುಹಿಸಿ."
 }

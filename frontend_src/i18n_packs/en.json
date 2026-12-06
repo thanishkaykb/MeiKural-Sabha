@@ -548,10 +548,11 @@
 "nt_send_by": "Send it by",
 "nt_banner_always": "Banner on the website (always)",
 "nt_sms": "SMS to everyone registered with a mobile number",
-"nt_sms_info": "{n} people here have a mobile number. Each SMS is charged by the SMS service.",
-"nt_sms_off": "SMS sending is not set up yet. The administrator adds FAST2SMS_API_KEY in Vercel and redeploys.",
+"nt_sms_info": "{n} people here have a mobile number. The SMS go free from the panchayat's own Android phone; its SIM plan's daily SMS limit applies.",
+"nt_sms_off": "SMS is not set up yet. The administrator connects a free SMS-gateway phone (SMSGATE_USERNAME, SMSGATE_PASSWORD in Vercel) and redeploys.",
 "nt_smsed": "SMS sent to {n} people.",
 "nt_sms_failed": "{n} SMS could not be sent.",
 "adm_st_sms_ok": "SMS sending is set up",
-"adm_st_sms_bad": "SMS sending is not set up (add FAST2SMS_API_KEY in Vercel, then redeploy)"
+"adm_st_sms_bad": "SMS sending is not set up (add SMSGATE_USERNAME, SMSGATE_PASSWORD in Vercel, then redeploy)",
+"nt_sms_skipped": "{n} SMS were not sent: today's limit of {m} SMS is reached. Send again tomorrow."
 }

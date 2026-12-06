@@ -1159,10 +1159,11 @@
 "nt_send_by": "పంపే విధానం",
 "nt_banner_always": "వెబ్‌సైట్ బ్యానర్ (ఎప్పుడూ)",
 "nt_sms": "మొబైల్ నంబర్ ఉన్న నమోదైన అందరికీ SMS",
-"nt_sms_info": "ఇక్కడ {n} మందికి మొబైల్ నంబర్ ఉంది. ప్రతి SMS కు SMS సేవ ఛార్జీ వసూలు చేస్తుంది.",
-"nt_sms_off": "SMS పంపడం ఇంకా సెట్ కాలేదు. నిర్వాహకుడు Vercel‌లో FAST2SMS_API_KEY జోడించి Redeploy చేయాలి.",
+"nt_sms_info": "ఇక్కడ {n} మందికి మొబైల్ నంబర్ ఉంది. SMS పంచాయతీ సొంత Android ఫోన్ నుండి ఉచితంగా వెళ్తాయి; దాని SIM ప్లాన్ రోజువారీ SMS పరిమితి వర్తిస్తుంది.",
+"nt_sms_off": "SMS ఇంకా సెటప్ కాలేదు. నిర్వాహకుడు ఉచిత SMS-gateway ఫోన్‌ను కలపాలి (Vercel లో SMSGATE_USERNAME, SMSGATE_PASSWORD) మరియు Redeploy చేయాలి.",
 "nt_smsed": "{n} మందికి SMS పంపబడింది.",
 "nt_sms_failed": "{n} SMS పంపలేకపోయాం.",
 "adm_st_sms_ok": "SMS పంపడం సెట్ అయింది",
-"adm_st_sms_bad": "SMS పంపడం సెట్ కాలేదు (Vercel‌లో FAST2SMS_API_KEY జోడించి Redeploy చేయండి)"
+"adm_st_sms_bad": "SMS పంపడం సెటప్ కాలేదు (Vercel లో SMSGATE_USERNAME, SMSGATE_PASSWORD జోడించి, Redeploy చేయండి)",
+"nt_sms_skipped": "{n} SMS పంపబడలేదు: ఈరోజు {m} SMS పరిమితి పూర్తయింది. రేపు మళ్లీ పంపండి."
 }

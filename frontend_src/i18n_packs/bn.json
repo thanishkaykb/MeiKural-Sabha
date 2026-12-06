@@ -1159,10 +1159,11 @@
 "nt_send_by": "পাঠানোর মাধ্যম",
 "nt_banner_always": "ওয়েবসাইটে ব্যানার (সবসময়)",
 "nt_sms": "মোবাইল নম্বর থাকা সব নিবন্ধিতকে SMS",
-"nt_sms_info": "এখানে {n} জনের মোবাইল নম্বর আছে। প্রতিটি SMS-এর জন্য SMS পরিষেবা চার্জ নেয়।",
-"nt_sms_off": "SMS পাঠানো এখনও চালু হয়নি। প্রশাসক Vercel-এ FAST2SMS_API_KEY যোগ করে Redeploy করবেন।",
+"nt_sms_info": "এখানে {n} জনের মোবাইল নম্বর আছে। SMS পঞ্চায়েতের নিজের Android ফোন থেকে বিনামূল্যে যায়; তার SIM প্ল্যানের দৈনিক SMS সীমা প্রযোজ্য।",
+"nt_sms_off": "SMS এখনও সেট করা হয়নি। প্রশাসক একটি বিনামূল্যের SMS-gateway ফোন যুক্ত করে (Vercel-এ SMSGATE_USERNAME, SMSGATE_PASSWORD) Redeploy করবেন।",
 "nt_smsed": "{n} জনকে SMS পাঠানো হয়েছে।",
 "nt_sms_failed": "{n}টি SMS পাঠানো যায়নি।",
 "adm_st_sms_ok": "SMS পাঠানো চালু আছে",
-"adm_st_sms_bad": "SMS পাঠানো চালু নেই (Vercel-এ FAST2SMS_API_KEY যোগ করে Redeploy করুন)"
+"adm_st_sms_bad": "SMS পাঠানো সেট করা নেই (Vercel-এ SMSGATE_USERNAME, SMSGATE_PASSWORD যোগ করুন, তারপর Redeploy করুন)",
+"nt_sms_skipped": "{n}টি SMS পাঠানো হয়নি: আজকের {m}টি SMS-এর সীমা পূর্ণ। আগামীকাল আবার পাঠান।"
 }

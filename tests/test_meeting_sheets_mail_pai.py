@@ -263,7 +263,7 @@ def test_sms_not_sent_when_not_ticked_or_not_set_up(sms_box, monkeypatch):
     o = official(g, "9333300022")
     assert o.post("/api/announcements", json={"title": "Only a banner", "email": False}, headers=H).json()["smsed"] == 0
     monkeypatch.delenv("SP_SMS_BACKEND")
-    for k in sms.KEY_VARS:
+    for k in ("SMSGATE_USERNAME", "SMSGATE_PASSWORD", "TEXTBEE_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     j = o.post("/api/announcements", json={"title": "No SMS service yet", "email": False, "sms": True}, headers=H).json()
     assert j["smsed"] == 0 and j["sms_available"] is False and not sms_box
@@ -294,3 +294,26 @@ def test_admin_block_notice_reaches_every_village_of_the_block(sms_box):
 
 def test_sms_numbers_are_cleaned():
     assert sms.clean_numbers(["+91 98765 43210", "9876543210", "12345", "", None, "08765432109"]) == ["9876543210", "8765432109"]
+
+
+def test_daily_sms_limit_protects_the_sim(sms_box, monkeypatch):
+    d, b, g, _ = place(6)
+    villager(d, b, g); villager(d, b, g)
+    o = official(g, "9333300024")
+    monkeypatch.setenv("SMS_DAILY_LIMIT", "1")
+    monkeypatch.setattr(main, "_sms_sent_today", lambda con: 0)
+    j = o.post("/api/announcements", json={"title": "Limit check", "email": False, "sms": True}, headers=H).json()
+    assert j["smsed"] == 1 and j["sms_skipped"] >= 2 and len(sms_box) == 1
+
+
+def test_smsgate_free_phone_gateway_request(monkeypatch):
+    monkeypatch.delenv("SP_SMS_BACKEND", raising=False)
+    monkeypatch.setenv("SMSGATE_USERNAME", "user1")
+    monkeypatch.setenv("SMSGATE_PASSWORD", "pw1")
+    calls = []
+    monkeypatch.setattr(sms, "_post", lambda url, payload, headers: (calls.append((url, payload, headers)) or (202, {"state": "Pending"})))
+    assert sms.configured() and sms.status()["provider"] == "SMSGate"
+    assert sms.send_many(["9876543210", "8765432109"], "Hello") == (2, 0)
+    url, payload, headers = calls[0]
+    assert url.endswith("/3rdparty/v1/messages") and payload == {"textMessage": {"text": "Hello"}, "phoneNumbers": ["+919876543210", "+918765432109"]}
+    assert headers["Authorization"].startswith("Basic ")

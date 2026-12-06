@@ -587,10 +587,11 @@
 "nt_send_by": "भेजने का तरीका",
 "nt_banner_always": "वेबसाइट पर बैनर (हमेशा)",
 "nt_sms": "मोबाइल नंबर वाले सभी पंजीकृत लोगों को SMS",
-"nt_sms_info": "यहाँ {n} लोगों का मोबाइल नंबर है। हर SMS का शुल्क SMS सेवा लेती है।",
-"nt_sms_off": "SMS भेजना अभी सेट नहीं है। प्रशासक Vercel में FAST2SMS_API_KEY जोड़कर Redeploy करें।",
+"nt_sms_info": "यहाँ {n} लोगों का मोबाइल नंबर है। SMS पंचायत के अपने Android फ़ोन से मुफ़्त जाते हैं; उसके SIM प्लान की दैनिक SMS सीमा लागू होती है।",
+"nt_sms_off": "SMS अभी सेट नहीं है। प्रशासक एक मुफ़्त SMS-gateway फ़ोन जोड़ें (Vercel में SMSGATE_USERNAME, SMSGATE_PASSWORD) और Redeploy करें।",
 "nt_smsed": "{n} लोगों को SMS भेजा गया।",
 "nt_sms_failed": "{n} SMS नहीं भेजे जा सके।",
 "adm_st_sms_ok": "SMS भेजना सेट है",
-"adm_st_sms_bad": "SMS भेजना सेट नहीं है (Vercel में FAST2SMS_API_KEY जोड़ें, फिर Redeploy करें)"
+"adm_st_sms_bad": "SMS भेजना सेट नहीं है (Vercel में SMSGATE_USERNAME, SMSGATE_PASSWORD जोड़ें, फिर Redeploy करें)",
+"nt_sms_skipped": "{n} SMS नहीं भेजे गए: आज की {m} SMS की सीमा पूरी हो गई। कल फिर भेजें।"
 }

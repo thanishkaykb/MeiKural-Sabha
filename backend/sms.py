@@ -1,14 +1,19 @@
-"""Outgoing SMS to registered mobile numbers (India). Real delivery only; nothing is pretended.
+"""Outgoing SMS to registered mobile numbers, sent free through an Android phone's own SIM. Real delivery only.
 
-Provider: Fast2SMS (fast2sms.com). Set FAST2SMS_API_KEY in Vercel (Settings → Environment Variables), then redeploy.
-* Without DLT registration the "Quick SMS" route (route=q) is used: the sender shows as a random number, Fast2SMS may
-  review messages before delivery, and each SMS costs more than DLT SMS. A ₹100 recharge is needed before the first send.
-* With DLT (a registered sender ID and an approved template), set FAST2SMS_SENDER_ID and FAST2SMS_TEMPLATE_ID too:
-  the DLT route is then used, which is cheaper and shows the panchayat's sender name. The template must have one
-  variable ({#var#}) that takes the whole notice text.
+No paid SMS company is used. The panchayat installs a free SMS-gateway app on an Android phone with a SIM; the
+website hands each notice to that phone, and the phone sends the SMS from its own number on its own plan.
+
+1. SMSGate (sms-gate.app, free and open source, Apache-2.0) - recommended, no message cap of its own.
+   Set SMSGATE_USERNAME and SMSGATE_PASSWORD in Vercel (shown on the app's Home screen after "Cloud server" is on).
+   SMSGATE_URL may point to a self-hosted server instead of the public one.
+2. textbee (textbee.dev) - free plan: 50 SMS a day, 300 a month. Set TEXTBEE_API_KEY.
+
+The phone must stay switched on, with mobile data or Wi-Fi, and the SIM plan's own SMS limit applies (many Indian
+prepaid packs allow about 100 SMS a day). SMS_DAILY_LIMIT (default 100) stops the site from going past that.
 
 SP_SMS_BACKEND=memory keeps messages in OUTBOX for automated tests and is refused on Vercel.
 """
+import base64
 import json
 import os
 import re
@@ -17,8 +22,10 @@ import urllib.request
 
 OUTBOX = []  # test backend only
 LAST_ERROR = ""
-URL = "https://www.fast2sms.com/dev/bulkV2"
-BATCH = 500
+SMSGATE_DEFAULT = "https://api.sms-gate.app/3rdparty/v1/messages"
+TEXTBEE_URL = "https://api.textbee.dev/api/v1/gateway/send-sms"
+BATCH = 100
+NAMES = {"smsgate": "SMSGate", "textbee": "textbee", "memory": "test outbox"}
 
 
 class SmsNotConfigured(RuntimeError):
@@ -33,28 +40,35 @@ def _env(*names):
     return ""
 
 
-# Names of the Vercel settings that may hold the Fast2SMS key (names only, never the key itself)
-KEY_VARS = ("FAST2SMS_API_KEY", "SP_FAST2SMS_API_KEY", "FAST2SMS_KEY", "SP_SMS_API_KEY", "FAST2SMS")
-
-
-def _key():
-    return _env(*KEY_VARS)
+def _gate():
+    return _env("SMSGATE_USERNAME", "SMSGATE_USER", "SMS_GATE_USERNAME"), _env("SMSGATE_PASSWORD", "SMSGATE_PASS", "SMS_GATE_PASSWORD")
 
 
 def _backend():
     if os.environ.get("SP_SMS_BACKEND") == "memory" and not os.environ.get("VERCEL"):
         return "memory"
-    return "fast2sms" if _key() else None
+    u, p = _gate()
+    if u and p:
+        return "smsgate"
+    if _env("TEXTBEE_API_KEY", "TEXTBEE_KEY"):
+        return "textbee"
+    return None
 
 
 def configured() -> bool:
     return _backend() is not None
 
 
+def daily_limit() -> int:
+    try:
+        return max(0, int(_env("SMS_DAILY_LIMIT", "SP_SMS_DAILY_LIMIT") or 100))
+    except ValueError:
+        return 100
+
+
 def status() -> dict:
     kind = _backend()
-    dlt = bool(_env("FAST2SMS_SENDER_ID") and _env("FAST2SMS_TEMPLATE_ID"))
-    return {"provider": kind or "none", "route": ("dlt" if dlt else "quick") if kind == "fast2sms" else ""}
+    return {"provider": NAMES.get(kind, "none") if kind else "none", "daily_limit": daily_limit()}
 
 
 def clean_numbers(numbers):
@@ -68,8 +82,16 @@ def clean_numbers(numbers):
     return out
 
 
+def _post(url, payload, headers):
+    req = urllib.request.Request(url, method="POST", data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json", "accept": "application/json",
+                                          "User-Agent": "meikural-sabha", **headers})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return r.status, json.loads(r.read().decode() or "{}")
+
+
 def send_many(numbers, text):
-    """Send one text to many numbers. Returns (sent, failed); LAST_ERROR holds the provider's reason after a failure."""
+    """Hand one text for many numbers to the phone. Returns (sent, failed); LAST_ERROR holds the reason after a failure."""
     global LAST_ERROR
     LAST_ERROR = ""
     kind = _backend()
@@ -80,43 +102,42 @@ def send_many(numbers, text):
         OUTBOX.extend({"to": n, "text": text} for n in nums)
         return len(nums), 0
     sent = failed = 0
-    sender, template = _env("FAST2SMS_SENDER_ID"), _env("FAST2SMS_TEMPLATE_ID")
+    name = NAMES[kind]
     for i in range(0, len(nums), BATCH):
-        chunk = nums[i:i + BATCH]
-        if sender and template:
-            payload = {"route": "dlt", "sender_id": sender, "message": template, "variables_values": text[:500],
-                       "numbers": ",".join(chunk), "flash": 0}
-        else:
-            payload = {"route": "q", "message": text, "numbers": ",".join(chunk), "flash": 0}
-            if not text.isascii():
-                payload["language"] = "unicode"
-        req = urllib.request.Request(URL, method="POST", data=json.dumps(payload).encode(),
-                                     headers={"authorization": _key(), "Content-Type": "application/json",
-                                              "accept": "application/json", "User-Agent": "meikural-sabha"})
+        chunk = ["+91" + n for n in nums[i:i + BATCH]]
         try:
-            with urllib.request.urlopen(req, timeout=25) as r:
-                body = json.loads(r.read().decode() or "{}")
-            if body.get("return") is True:
+            if kind == "smsgate":
+                u, p = _gate()
+                auth = base64.b64encode(f"{u}:{p}".encode()).decode()
+                code, body = _post(_env("SMSGATE_URL") or SMSGATE_DEFAULT,
+                                   {"textMessage": {"text": text}, "phoneNumbers": chunk},
+                                   {"Authorization": "Basic " + auth})
+            else:
+                code, body = _post(TEXTBEE_URL, {"recipients": chunk, "message": text},
+                                   {"x-api-key": _env("TEXTBEE_API_KEY", "TEXTBEE_KEY")})
+            if 200 <= code < 300:
                 sent += len(chunk)
             else:
                 failed += len(chunk)
-                LAST_ERROR = "Fast2SMS refused the SMS: " + _msg(body)
+                LAST_ERROR = f"{name} refused the SMS (HTTP {code}): " + _msg(body)
         except urllib.error.HTTPError as e:
             failed += len(chunk)
             try:
-                LAST_ERROR = f"Fast2SMS refused the SMS (HTTP {e.code}): " + _msg(json.loads(e.read().decode() or "{}"))
-            except Exception:
-                LAST_ERROR = f"Fast2SMS refused the SMS (HTTP {e.code})."
+                LAST_ERROR = f"{name} refused the SMS (HTTP {e.code}): " + _msg(json.loads(e.read().decode() or "{}"))
+            except Exception:  # noqa: BLE001
+                LAST_ERROR = f"{name} refused the SMS (HTTP {e.code})."
+            if e.code == 401:
+                LAST_ERROR += " Check the username and password from the app's Home screen."
         except Exception as e:  # noqa: BLE001
             failed += len(chunk)
-            LAST_ERROR = f"Could not reach Fast2SMS ({type(e).__name__})."
+            LAST_ERROR = f"Could not reach {name} ({type(e).__name__})."
         if LAST_ERROR:
             print(f"sms: {LAST_ERROR}", flush=True)
     return sent, failed
 
 
 def _msg(body):
-    m = body.get("message")
+    m = body.get("message") or body.get("error")
     if isinstance(m, list):
         m = " ".join(str(x) for x in m)
-    return str(m or body.get("status_code") or "no reason given")[:300]
+    return str(m or "no reason given")[:300]

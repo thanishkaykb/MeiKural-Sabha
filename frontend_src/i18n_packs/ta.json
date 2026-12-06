@@ -587,10 +587,11 @@
 "nt_send_by": "அனுப்பும் வழி",
 "nt_banner_always": "இணையதளப் பட்டை (எப்போதும்)",
 "nt_sms": "மொபைல் எண் பதிவுசெய்த அனைவருக்கும் SMS",
-"nt_sms_info": "இங்கே {n} பேருக்கு மொபைல் எண் உள்ளது. ஒவ்வொரு SMS-க்கும் SMS சேவை கட்டணம் வசூலிக்கும்.",
-"nt_sms_off": "SMS அனுப்புதல் இன்னும் அமைக்கப்படவில்லை. நிர்வாகி Vercel-இல் FAST2SMS_API_KEY சேர்த்து Redeploy செய்ய வேண்டும்.",
+"nt_sms_info": "இங்கே {n} பேருக்கு மொபைல் எண் உள்ளது. SMS ஊராட்சியின் சொந்த Android போனிலிருந்து இலவசமாக அனுப்பப்படும்; அதன் SIM திட்டத்தின் தினசரி SMS வரம்பு பொருந்தும்.",
+"nt_sms_off": "SMS இன்னும் அமைக்கப்படவில்லை. நிர்வாகி இலவச SMS-gateway போனை இணைத்து (Vercel-இல் SMSGATE_USERNAME, SMSGATE_PASSWORD) Redeploy செய்ய வேண்டும்.",
 "nt_smsed": "{n} பேருக்கு SMS அனுப்பப்பட்டது.",
 "nt_sms_failed": "{n} SMS அனுப்ப முடியவில்லை.",
 "adm_st_sms_ok": "SMS அனுப்புதல் அமைக்கப்பட்டுள்ளது",
-"adm_st_sms_bad": "SMS அனுப்புதல் அமைக்கப்படவில்லை (Vercel-இல் FAST2SMS_API_KEY சேர்த்து Redeploy செய்யவும்)"
+"adm_st_sms_bad": "SMS அனுப்புதல் அமைக்கப்படவில்லை (Vercel-இல் SMSGATE_USERNAME, SMSGATE_PASSWORD சேர்த்து Redeploy செய்யவும்)",
+"nt_sms_skipped": "{n} SMS அனுப்பப்படவில்லை: இன்றைய {m} SMS வரம்பு முடிந்தது. நாளை மீண்டும் அனுப்பவும்."
 }
