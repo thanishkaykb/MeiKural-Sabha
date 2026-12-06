@@ -26,8 +26,15 @@ Pick one provider.
 
 | Variable | Example |
 |---|---|
-| `SP_RESEND_API_KEY` | `re_...` |
-| `SP_MAIL_FROM` | `MeiKural Sabha <no-reply@yourdomain.in>` (must be on the verified domain) |
+| `RESEND_API_KEY` (or `SP_RESEND_API_KEY`) | `re_...` |
+| `SP_MAIL_FROM` (or `MAIL_FROM`) | `MeiKural Sabha <notices@yourdomain.in>` (must be on the verified domain) |
+
+Every email goes out from that one `SP_MAIL_FROM` address. Without it, Resend's shared test sender
+`onboarding@resend.dev` is used, and Resend then only delivers to the email you signed up to Resend with.
+Environment variables only reach the site after a new deployment: Vercel → Deployments → ⋯ → Redeploy.
+Then open Administration → System status and press "Send a test email"; it shows Resend's own reason if it refuses.
+Using a Gmail account instead (no domain needed, about 500 emails a day): Option B with `smtp.gmail.com`, port `465`,
+your Gmail address as user and a Google "App password" as password.
 
 ### Option B: any SMTP server (Gmail/Workspace app password, Zoho, Brevo, Amazon SES SMTP...)
 

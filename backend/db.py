@@ -217,6 +217,10 @@ CREATE TABLE IF NOT EXISTS photos(
   taken_at REAL, lat REAL, lng REAL, distance_m REAL, person_count INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '',
   boxes TEXT NOT NULL DEFAULT '[]', flags TEXT NOT NULL DEFAULT '', data BLOB,
   uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS attendance_sheets(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '', data BLOB, note TEXT NOT NULL DEFAULT '',
+  uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS resolutions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
   number TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, moved_by TEXT NOT NULL DEFAULT '',
@@ -323,6 +327,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub) WHERE go
 CREATE INDEX IF NOT EXISTS idx_tokens_user ON auth_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_gp_hist_user ON user_gp_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_roll_gp ON voter_rolls(gp_id, epic_last4);
+CREATE INDEX IF NOT EXISTS idx_sheets_meeting ON attendance_sheets(meeting_id);
 """
 
 # Tables of earlier versions that held sample records; removed when upgrading to version 3.
@@ -444,6 +449,41 @@ def _init_schema(con):
 
 
 PAI_DIR = Path(__file__).resolve().parent / "data"
+# PAI rounds by reporting year. PAI 3.0 (FY 2025-26) was launched by the Ministry of Panchayati Raj on 4 Dec 2026; its
+# data is being entered and validated, and no scores were published as of 6 Dec 2026 (pai.gov.in lists 2023-24 and 2022-23
+# only). When a data file with "2025-26" arrives (tools/fetch_pai.py --years 3), it becomes the latest round automatically.
+PAI_ROUNDS = {"2022-23": "PAI 1.0", "2023-24": "PAI 2.0", "2025-26": "PAI 3.0"}
+PAI3_STATUS = {"name": "PAI 3.0", "year": "2025-26", "launched": "2026-12-04", "published": False,
+               "checked_on": "2026-12-06", "portal": "https://pai.gov.in"}
+
+
+_NUM_PREFIX = re.compile(r"^\s*(?:no\.?\s*)?\d+(?:[a-z](?=[\s.,\-]))?\s*[.,\-]?\s*(?=[A-Za-z])", re.I)
+NAME_FIXES = {"Veng0du": "Vengodu"}  # typing slips in the source
+
+
+def clean_place(name: str) -> str:
+    """Village panchayat names as people say them: the source puts serial numbers in front of some
+    ("57. Kolathur", "139-Thandalam", "No. 2kariyamanickam"). Numbers that are part of a name stay
+    ("Ayakkaranpulam 1", "Nilaiyur 2 Bit")."""
+    n = NAME_FIXES.get(name.strip(), name.strip())
+    c = _NUM_PREFIX.sub("", n).strip()
+    c = c[:1].upper() + c[1:] if c else n
+    return re.sub(r"\s+", " ", c) or n
+
+
+def clean_block_names(raw_names):
+    """{raw: shown} for one block. When two panchayats in the same block have the same name once the
+    numbers are removed (two "Kolathur"s), the number goes after the name in brackets so they stay apart."""
+    out, seen = {}, {}
+    for r in raw_names:
+        seen.setdefault(clean_place(r).lower(), []).append(r)
+    for r in raw_names:
+        c = clean_place(r)
+        if len(seen[c.lower()]) > 1 and c != r.strip():
+            m = re.match(r"^\s*(?:no\.?\s*)?(\d+(?:[a-z](?=[\s.,\-]))?)", r, re.I)
+            c = f"{c} ({m.group(1)})" if m else r.strip()
+        out[r] = c
+    return out
 
 
 def load_pai(con, in_tx=False):
@@ -455,13 +495,17 @@ def load_pai(con, in_tx=False):
     if not files:
         print(f"WARNING: no PAI/location data files in {PAI_DIR}; district/block/village lists will be empty.", flush=True)
     for f in files:
-        stamp = f"{f.name}:{f.stat().st_size}"
+        stamp = f"{f.name}:{f.stat().st_size}:names2"  # names2: serial numbers taken off village names
         if con.execute("SELECT 1 FROM settings WHERE key=? AND value=?", ("pai_loaded:" + f.name, stamp)).fetchone():
             continue
         data = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
         state = data.get("state", "Tamil Nadu")
         years = data["years"]
-        y2, y1 = years.get("2023-24", {}), years.get("2022-23", {})
+        order = sorted((y for y in years if years[y]), reverse=True)  # newest round first, e.g. 2025-26, 2023-24
+        latest, prev = (order + [None, None])[:2]
+        y2, y1 = years.get(latest, {}) if latest else {}, years.get(prev, {}) if prev else {}
+        rounds = {"latest": {"name": PAI_ROUNDS.get(latest, "PAI " + str(latest)), "year": latest} if latest else None,
+                  "previous": {"name": PAI_ROUNDS.get(prev, "PAI " + str(prev)), "year": prev} if prev else None}
         recs = []
         for d in data["districts"]:
             for b in d["blocks"]:
@@ -470,6 +514,11 @@ def load_pai(con, in_tx=False):
                     rows.setdefault(r["gp"], {})["p2"] = r
                 for r in y1.get(str(d["id"]), {}).get(str(b["id"]), []):
                     rows.setdefault(r["gp"], {})["p1"] = r
+                shown = clean_block_names(list(rows))
+                for raw, new in shown.items():  # rename rows loaded earlier in place, so ids (users, meetings) stay
+                    if raw != new and not con.execute("SELECT 1 FROM gps WHERE block_id=? AND name=?", (b["id"], new)).fetchone():
+                        con.execute("UPDATE gps SET name=? WHERE block_id=? AND name=?", (new, b["id"], raw))
+                rows = {shown[k]: v for k, v in rows.items()}
                 for name, v in rows.items():
                     p2, p1 = v.get("p2"), v.get("p1")
                     recs.append((state, d["id"], d["name"], b["id"], b["name"], name,
@@ -486,8 +535,9 @@ def load_pai(con, in_tx=False):
                         tuple(v for r in chunk for v in r))
         con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", ("pai_loaded:" + f.name, stamp))
         con.execute("UPDATE settings SET value=? WHERE key=?", (stamp, "pai_loaded:" + f.name))
-        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('pai_meta',?)", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
-        con.execute("UPDATE settings SET value=? WHERE key='pai_meta'", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
+        meta = json.dumps({"source": data["source"], "fetched_at": data["fetched_at"], **rounds})
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('pai_meta',?)", (meta,))
+        con.execute("UPDATE settings SET value=? WHERE key='pai_meta'", (meta,))
         if not in_tx:
             con.execute("COMMIT")
 

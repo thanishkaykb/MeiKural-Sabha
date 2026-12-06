@@ -33,7 +33,7 @@ village_info: "گاؤں کی تفصیلات اور رابطے", tn_special_offic
 head: "سربراہ / خصوصی افسر", secretary: "پنچایت سیکریٹری", office: "دفتر کا پتہ", office_hours: "دفتری اوقات", email: "ای میل", population: "آبادی", households: "گھرانے", wards: "وارڈز", lgd_code: "LGD کوڈ",
 quorum: "کورم", women_min: "کم از کم خواتین", officials_here: "اس پلیٹ فارم پر افسران", updated_on: "تازہ کاری", edit_details: "گاؤں کی تفصیلات میں ترمیم کریں", not_provided: "پنچایت نے ابھی فراہم نہیں کیا",
 villages_in_block: "{b} بلاک کے گاؤں", theme7_short: "حکمرانی", district_summary: "{d} ضلع کا خلاصہ", villages_scored: "اسکور والے گاؤں", top_villages: "سرفہرست گرام پنچایتیں", needs_support: "سب سے زیادہ مدد کی ضرورت",
-pai_source: "ماخذ: پنچایت ترقی اشاریہ (pai.gov.in)، وزارتِ پنچایتی راج – PAI 2.0 (2023-24) اور PAI 1.0 (2022-23)۔", fetched_on: "ڈیٹا ڈاؤن لوڈ کی تاریخ",
+pai_source: "ماخذ: پنچایت ترقی اشاریہ (pai.gov.in)، وزارتِ پنچایتی راج – {l} اور {p}۔", fetched_on: "ڈیٹا ڈاؤن لوڈ کی تاریخ",
 head_title: "سربراہ کا عہدہ (مثلاً خصوصی افسر)", head_name: "سربراہ کا نام", head_phone: "سربراہ کا فون", secretary_phone: "سیکریٹری کا فون", population_hint: "آبادی سے گرام سبھا کا کورم نکالا جاتا ہے (تمل ناڈو قواعد)۔", save: "محفوظ کریں", saved: "محفوظ ہو گیا",
 grade_A: "پیش رو", "grade_A+": "کامیاب", grade_B: "کارکردگی دکھانے والا", grade_C: "خواہش مند", grade_D: "ابتدائی",
 theme0: "غربت سے پاک اور بہتر روزگار", theme1: "صحت مند پنچایت", theme2: "بچوں کے لیے دوستانہ پنچایت", theme3: "پانی میں خودکفیل پنچایت", theme4: "صاف اور سرسبز پنچایت",

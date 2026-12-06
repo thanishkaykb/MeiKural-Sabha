@@ -139,19 +139,24 @@ def complete(system: str, user: str, history=None, max_tokens=2048):
             contents.append({"role": "user", "parts": [{"text": user}]})
             return gemini_generate(contents, system=system, max_tokens=max_tokens)
         if p == "openai":
-            base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-            msgs = [{"role": "system", "content": system}]
-            msgs += [{"role": "user" if h["role"] == "user" else "assistant", "content": h["text"]} for h in history]
-            msgs.append({"role": "user", "content": user})
-            r = requests.post(f"{base}/chat/completions", timeout=60,
-                              headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
-                              json={"model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"), "messages": msgs,
-                                    "temperature": 0.3, "max_tokens": max_tokens})
-            r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"].strip()
+            return complete_openai(system, user, history, max_tokens=max_tokens)
     except Exception as e:
         print(f"[llm] {p} failed: {e}")
     return None
+
+
+def complete_openai(system: str, user: str, history=None, max_tokens=2048, timeout=25):
+    """One answer from an OpenAI-compatible service (OPENAI_API_KEY, optional OPENAI_BASE_URL / OPENAI_MODEL). Raises on failure."""
+    base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    msgs = [{"role": "system", "content": system}]
+    msgs += [{"role": "user" if h["role"] == "user" else "assistant", "content": h["text"]} for h in (history or [])]
+    msgs.append({"role": "user", "content": user})
+    r = requests.post(f"{base}/chat/completions", timeout=timeout,
+                      headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
+                      json={"model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"), "messages": msgs,
+                            "temperature": 0.3, "max_tokens": max_tokens})
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"].strip()
 
 
 def transcribe_image(data: bytes, mime: str):

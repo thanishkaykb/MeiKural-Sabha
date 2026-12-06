@@ -34,7 +34,7 @@ village_info: "Village details and contacts", tn_special_officers: "Rural local 
 head: "Head / Special Officer", secretary: "Panchayat Secretary", office: "Office address", office_hours: "Office hours", email: "Email", population: "Population", households: "Households", wards: "Wards", lgd_code: "LGD code",
 quorum: "Quorum", women_min: "women at least", officials_here: "Officials on this platform", updated_on: "Updated on", edit_details: "Edit village details", not_provided: "Not yet provided by the Panchayat",
 villages_in_block: "Villages in {b} block", theme7_short: "Gov.", district_summary: "{d} district summary", villages_scored: "Villages scored", top_villages: "Top village panchayats", needs_support: "Need most support",
-pai_source: "Source: Panchayat Advancement Index (pai.gov.in), Ministry of Panchayati Raj – PAI 2.0 (2023-24) and PAI 1.0 (2022-23).", fetched_on: "Data downloaded on",
+pai_source: "Source: Panchayat Advancement Index (pai.gov.in), Ministry of Panchayati Raj – {l} and {p}.", fetched_on: "Data downloaded on",
 head_title: "Head's title (e.g. Special Officer)", head_name: "Head's name", head_phone: "Head's phone", secretary_phone: "Secretary's phone", population_hint: "Population is used to calculate the Grama Sabha quorum (Tamil Nadu rules).", save: "Save", saved: "Saved",
 grade_A: "Front Runner", "grade_A+": "Achiever", grade_B: "Performer", grade_C: "Aspirant", grade_D: "Beginner",
 theme0: "Poverty Free & Enhanced Livelihoods", theme1: "Healthy Panchayat", theme2: "Child Friendly Panchayat", theme3: "Water Sufficient Panchayat", theme4: "Clean & Green Panchayat",
