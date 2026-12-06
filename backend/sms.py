@@ -33,8 +33,12 @@ def _env(*names):
     return ""
 
 
+# Names of the Vercel settings that may hold the Fast2SMS key (names only, never the key itself)
+KEY_VARS = ("FAST2SMS_API_KEY", "SP_FAST2SMS_API_KEY", "FAST2SMS_KEY", "SP_SMS_API_KEY", "FAST2SMS")
+
+
 def _key():
-    return _env("FAST2SMS_API_KEY", "SP_FAST2SMS_API_KEY", "FAST2SMS_KEY", "SP_SMS_API_KEY", "FAST2SMS")
+    return _env(*KEY_VARS)
 
 
 def _backend():

@@ -263,7 +263,7 @@ def test_sms_not_sent_when_not_ticked_or_not_set_up(sms_box, monkeypatch):
     o = official(g, "9333300022")
     assert o.post("/api/announcements", json={"title": "Only a banner", "email": False}, headers=H).json()["smsed"] == 0
     monkeypatch.delenv("SP_SMS_BACKEND")
-    for k in ("FAST2SMS_API_KEY", "SP_FAST2SMS_API_KEY", "FAST2SMS_KEY", "SP_SMS_API_KEY", "FAST2SMS"):
+    for k in sms.KEY_VARS:
         monkeypatch.delenv(k, raising=False)
     j = o.post("/api/announcements", json={"title": "No SMS service yet", "email": False, "sms": True}, headers=H).json()
     assert j["smsed"] == 0 and j["sms_available"] is False and not sms_box
