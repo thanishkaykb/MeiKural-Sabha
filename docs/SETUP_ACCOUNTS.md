@@ -54,3 +54,18 @@ What turns on once email works:
 * A reset or password change signs out other devices and sends a notice.
 * Changing email sends a link to the new address; the change happens only after it is opened, and the old address is told.
 * Accounts created before this update (mobile only) keep working; they can add an email in Account settings.
+
+## SMS notices (Fast2SMS)
+
+"Notify villagers" can also send an SMS to every registered mobile number of the village panchayat
+(the administrator can also pick a whole block or district).
+
+1. Sign up at https://www.fast2sms.com and recharge (minimum ₹100).
+2. Open **Dev API** → copy your API key. Turn on Quick SMS API access if asked.
+3. In Vercel → Project → Settings → Environment Variables add `FAST2SMS_API_KEY` = your key.
+4. Redeploy. Admin → System status shows "SMS: ready".
+
+Without DLT the site uses Fast2SMS "Quick SMS": the sender shows as a random number, Fast2SMS may
+review messages, and each SMS costs more. For a branded sender (for example "MKSABH") register on a DLT
+portal, get a sender ID and an approved template, then also add `FAST2SMS_SENDER_ID` and
+`FAST2SMS_TEMPLATE_ID`.

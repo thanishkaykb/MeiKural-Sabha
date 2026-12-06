@@ -432,6 +432,9 @@ def _init_schema(con):
                           ("meetings", "officials_present", "TEXT NOT NULL DEFAULT ''"),
                           # notices: optional event time, so the site shows "Upcoming event" until it has passed
                           ("announcements", "event_at", "REAL"),
+                          # notices: SMS count and who it went to (village / block / district and that id)
+                          ("announcements", "smsed", "INTEGER NOT NULL DEFAULT 0"),
+                          ("announcements", "scope", "TEXT NOT NULL DEFAULT 'village'"), ("announcements", "scope_id", "INTEGER"),
                           # photo headcount: where the location came from, the official's checked count and reason
                           ("photos", "loc_source", "TEXT NOT NULL DEFAULT ''"), ("photos", "loc_accuracy", "REAL"),
                           ("photos", "auto_count", "INTEGER"), ("photos", "manual_count", "INTEGER"),
