@@ -457,6 +457,35 @@ PAI3_STATUS = {"name": "PAI 3.0", "year": "2025-26", "launched": "2026-12-04", "
                "checked_on": "2026-12-06", "portal": "https://pai.gov.in"}
 
 
+_NUM_PREFIX = re.compile(r"^\s*(?:no\.?\s*)?\d+(?:[a-z](?=[\s.,\-]))?\s*[.,\-]?\s*(?=[A-Za-z])", re.I)
+NAME_FIXES = {"Veng0du": "Vengodu"}  # typing slips in the source
+
+
+def clean_place(name: str) -> str:
+    """Village panchayat names as people say them: the source puts serial numbers in front of some
+    ("57. Kolathur", "139-Thandalam", "No. 2kariyamanickam"). Numbers that are part of a name stay
+    ("Ayakkaranpulam 1", "Nilaiyur 2 Bit")."""
+    n = NAME_FIXES.get(name.strip(), name.strip())
+    c = _NUM_PREFIX.sub("", n).strip()
+    c = c[:1].upper() + c[1:] if c else n
+    return re.sub(r"\s+", " ", c) or n
+
+
+def clean_block_names(raw_names):
+    """{raw: shown} for one block. When two panchayats in the same block have the same name once the
+    numbers are removed (two "Kolathur"s), the number goes after the name in brackets so they stay apart."""
+    out, seen = {}, {}
+    for r in raw_names:
+        seen.setdefault(clean_place(r).lower(), []).append(r)
+    for r in raw_names:
+        c = clean_place(r)
+        if len(seen[c.lower()]) > 1 and c != r.strip():
+            m = re.match(r"^\s*(?:no\.?\s*)?(\d+(?:[a-z](?=[\s.,\-]))?)", r, re.I)
+            c = f"{c} ({m.group(1)})" if m else r.strip()
+        out[r] = c
+    return out
+
+
 def load_pai(con, in_tx=False):
     """Loads official PAI scores (downloaded from pai.gov.in by tools/fetch_pai.py) into the gps table.
     in_tx: the caller already holds an open transaction (PostgreSQL init), so do not BEGIN/COMMIT here."""
@@ -466,7 +495,7 @@ def load_pai(con, in_tx=False):
     if not files:
         print(f"WARNING: no PAI/location data files in {PAI_DIR}; district/block/village lists will be empty.", flush=True)
     for f in files:
-        stamp = f"{f.name}:{f.stat().st_size}"
+        stamp = f"{f.name}:{f.stat().st_size}:names2"  # names2: serial numbers taken off village names
         if con.execute("SELECT 1 FROM settings WHERE key=? AND value=?", ("pai_loaded:" + f.name, stamp)).fetchone():
             continue
         data = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
@@ -485,6 +514,11 @@ def load_pai(con, in_tx=False):
                     rows.setdefault(r["gp"], {})["p2"] = r
                 for r in y1.get(str(d["id"]), {}).get(str(b["id"]), []):
                     rows.setdefault(r["gp"], {})["p1"] = r
+                shown = clean_block_names(list(rows))
+                for raw, new in shown.items():  # rename rows loaded earlier in place, so ids (users, meetings) stay
+                    if raw != new and not con.execute("SELECT 1 FROM gps WHERE block_id=? AND name=?", (b["id"], new)).fetchone():
+                        con.execute("UPDATE gps SET name=? WHERE block_id=? AND name=?", (new, b["id"], raw))
+                rows = {shown[k]: v for k, v in rows.items()}
                 for name, v in rows.items():
                     p2, p1 = v.get("p2"), v.get("p1")
                     recs.append((state, d["id"], d["name"], b["id"], b["name"], name,

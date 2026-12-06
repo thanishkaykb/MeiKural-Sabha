@@ -178,3 +178,34 @@ def test_general_question_without_ai_uses_wikipedia(monkeypatch):
                                                                               "source": "Source: Wikipedia – Paris (https://en.wikipedia.org/wiki/Paris)"})
     d = C().post("/api/chat", json={"message": "what is the capital of france"}, headers=H).json()
     assert d["answer"].startswith("Paris is the capital") and "wikipedia" in d["answer"].lower() and d["web"] is True
+
+
+# ------------------------------------------------------------------ place names, admin desk
+def test_village_names_have_no_serial_numbers():
+    import db
+    con = db.connect()
+    names = [r["name"] for r in con.execute("SELECT name FROM gps")]
+    assert names and not [n for n in names if __import__("re").match(r"^\s*(no\.?\s*)?\d", n, __import__("re").I)]
+    assert "Kolathur (57)" in names and "Kolathur (23)" in names   # same name twice in one block: number after it
+    assert db.clean_place("139-Thandalam") == "Thandalam" and db.clean_place("Ayakkaranpulam 1") == "Ayakkaranpulam 1"
+
+
+def test_renamed_village_keeps_its_id():
+    import db
+    con = db.connect()
+    g = con.execute("SELECT id, block_id FROM gps WHERE name='Thandalam (139)'").fetchone()
+    con.execute("UPDATE gps SET name='139-Thandalam' WHERE id=?", (g["id"],))
+    con.execute("DELETE FROM settings WHERE key LIKE 'pai_loaded:%'")
+    db.load_pai(con)
+    assert con.execute("SELECT name FROM gps WHERE id=?", (g["id"],)).fetchone()["name"] == "Thandalam (139)"
+    assert not con.execute("SELECT 1 FROM gps WHERE name='139-Thandalam'").fetchone()
+
+
+def test_admin_desk_lists_every_panchayats_meetings():
+    c = C()
+    o1, o2 = official(a_gp(c), "9333300011"), official(a_gp(c) + 5, "9333300012")
+    for o in (o1, o2):
+        assert o.post("/api/meetings", json={"kind": "gram", "occasion": "GS", "venue": "Hall", "quorum": 50, "starts_at": time.time() + 86400 * 8}, headers=H).status_code == 201
+    ms = admin().get("/api/meetings?all=1").json()["meetings"]
+    assert len({m["gp_id"] for m in ms}) >= 2 and all(m["gp_name"] for m in ms)
+    assert all("gp_name" not in m for m in o1.get("/api/meetings?all=1").json()["meetings"])   # officials: own panchayat only

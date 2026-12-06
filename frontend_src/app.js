@@ -1035,12 +1035,14 @@ async function pgWomen(v, alive) {
 // ------------------------------------------------------------------ officials' desk: schedule, run meeting, photos (automatic headcount), minutes
 let DESKMEET = null, codeT = null;
 async function pgDesk(v, alive) {
-  if (!ME.gp) { v.innerHTML = needGp(); return; }
+  const adm = ME.role === "admin";  // the administrator sees and runs the meetings of every panchayat here
+  if (!ME.gp && !adm) { v.innerHTML = needGp(); return; }
   clearInterval(codeT);
-  const d = await api("/api/meetings"); if (!alive()) return;
-  const ms = d.meetings.filter(m => m.status !== "completed" || m.ends_at > Date.now() / 1000 - 86400 * 30).sort((a, b) => a.starts_at - b.starts_at);
+  const d = await api(adm ? "/api/meetings?all=1" : "/api/meetings"); if (!alive()) return;
+  const mPlace = m => adm && m.gp_name ? ` · ${m.gp_name}, ${m.block}, ${m.district}` : "";
+  const ms = d.meetings.filter(m => adm || m.status !== "completed" || m.ends_at > Date.now() / 1000 - 86400 * 30).sort((a, b) => a.starts_at - b.starts_at);
   if (!DESKMEET || !ms.some(m => m.id === DESKMEET)) { const live = ms.find(m => m.status === "live"); DESKMEET = live ? live.id : (ms[0] || {}).id || null; }
-  v.innerHTML = page(t("n_desk"), t("desk_sub"), `<div class="g2"><div class="card"><h3>${t("run_meeting")}</h3><div class="mini"><select id="dm" aria-label="${t("meeting")}">${ms.map(m => `<option value="${m.id}"${m.id === DESKMEET ? " selected" : ""}>${esc(fDT(m.starts_at))} · ${esc(mT(m))} (${t(m.status)})</option>`).join("") || `<option value="">${t("no_meetings")}</option>`}</select></div><div id="live" class="mt"></div></div>
+  v.innerHTML = page(t("n_desk"), t("desk_sub"), `<div class="g2"><div class="card"><h3>${t("run_meeting")}</h3><div class="mini"><select id="dm" aria-label="${t("meeting")}">${ms.map(m => `<option value="${m.id}"${m.id === DESKMEET ? " selected" : ""}>${esc(fDT(m.starts_at))} · ${esc(mT(m))}${esc(mPlace(m))} (${t(m.status)})</option>`).join("") || `<option value="">${t("no_meetings")}</option>`}</select></div><div id="live" class="mt"></div></div>
     <form class="card" id="mf"><h3>${t("schedule_meeting")}</h3><div class="g2"><div><label for="m_k">${t("type")}</label><select id="m_k"><option value="gram">${t("k_gram")}</option><option value="special">${t("k_special")}</option><option value="mahila">${t("k_mahila")}</option></select></div><div><label for="m_o">${t("occasion")}</label><input id="m_o" maxlength="80" placeholder="${esc(t("occasion_ph"))}"></div></div>
       <div class="g2"><div><label for="m_v">${t("venue")}</label><input id="m_v" maxlength="160"></div><div><label for="m_w">${t("ward")}</label><input id="m_w" maxlength="20"></div></div>
       <div class="g2"><div><label for="m_c">${t("chairperson")}</label><input id="m_c" maxlength="80"></div><div><label for="m_dp">${t("departments")}</label><input id="m_dp" maxlength="300"></div></div>
@@ -1264,8 +1266,13 @@ const SOCC = ["farmer", "student", "worker", "self_employed", "salaried", "homem
 const stPill = st => st === "open" ? "" : pill(st === "closed" ? "b" : st === "announced" ? "w" : "ok", t("sst_" + st));
 const isNew = s => (s.updated_on || "") >= "2025-01";
 let SCH = { q: "", cat: "", aud: "", lvl: "", fresh: false, cats: Object.keys(SCAT) };
+const ESEVAI = "https://tnesevai.tn.gov.in/";  // Revenue Department certificates are applied for on TN e-Sevai
 const SERVICES = [["aadhaar", "🪪", "https://uidai.gov.in/"], ["pan", "💳", "https://www.incometax.gov.in/"], ["voter", "🗳️", "https://voters.eci.gov.in/"],
-  ["ration", "🍚", "https://www.tnpds.gov.in/"], ["certs", "📜", "https://tnesevai.tn.gov.in/"], ["patta", "🗺️", "https://eservices.tn.gov.in/"],
+  ["ration", "🍚", "https://www.tnpds.gov.in/"], ["certs", "📜", ESEVAI], ["community", "📜", ESEVAI], ["income", "📜", ESEVAI],
+  ["nativity", "📜", ESEVAI], ["residence", "🏠", ESEVAI], ["firstgrad", "🎓", ESEVAI], ["legalheir", "📜", ESEVAI], ["widow", "📜", ESEVAI],
+  ["obc", "📜", ESEVAI], ["marriage", "💍", "https://tnreginet.gov.in/"], ["ec", "🏘️", "https://tnreginet.gov.in/"],
+  ["vptax", "🏛️", "https://vptax.tnrd.tn.gov.in/"], ["patta", "🗺️", "https://eservices.tn.gov.in/"],
+  ["velai", "💼", "https://tnvelaivaaippu.gov.in/"], ["udid", "♿", "https://www.swavlambancard.gov.in/"], ["eshram", "👷", "https://eshram.gov.in/"],
   ["birth", "👶", "https://crsorgi.gov.in/"], ["dl", "🚗", "https://parivahan.gov.in/"], ["passport", "🛂", "https://www.passportindia.gov.in/"],
   ["digilocker", "📂", "https://www.digilocker.gov.in/"], ["umang", "📱", "https://web.umang.gov.in/"], ["ayushman", "🏥", "https://beneficiary.nha.gov.in/"],
   ["cmhelp", "☎️", "https://cmhelpline.tnega.org/"], ["pgportal", "📮", "https://pgportal.gov.in/"]];

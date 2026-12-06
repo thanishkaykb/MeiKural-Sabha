@@ -156,6 +156,17 @@ dialog.wide{max-width:860px}
 .hc .scheme,.hc .scard,.hc .hlc,.hc .ptabs,.hc .chip,.hc .saud i,.hc .swhy i,.hc .snew,.hc .elsum,.hc .hrcta,.hc .facts li,.hc input,.hc select,.hc textarea{border-width:2px;border-color:var(--line)}
 .hc .scard,.hc .hlc{background:light-dark(#fff,#000)}.hc .scard:hover,.hc .scard:focus-visible,.hc .hlc:hover{outline:3px solid var(--m2);outline-offset:2px}
 .hc .swhy i,.hc .saud i{background:light-dark(#fff,#000);color:var(--ink)}.hc .sben{color:light-dark(#0b5a26,#9ff0b8)}
+
+/* Sign-in / sign-up page: the intro stays at the top while the form grows; the three login tabs are equal width and wrap
+   instead of being cut off; the district/block/village pickers stack inside the narrow form so their text fits. */
+.auth-grid{align-items:start}
+@media(min-width:901px){.auth .intro{position:sticky;top:24px;padding-top:clamp(8px,4vw,48px)}}
+.tabs.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+.tabs.big button{white-space:normal;line-height:1.2;text-align:center;padding:14px 6px;gap:6px;min-width:0}
+.tabs.big button svg{flex:0 0 auto}
+@media(max-width:520px){.tabs.big button{flex-direction:column;font-size:.86rem;padding:12px 4px}}
+.panel .picker{grid-template-columns:minmax(0,1fr)}
+.panel{min-width:0}
 </style>
 </head>
 <body>

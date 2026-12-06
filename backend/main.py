@@ -309,9 +309,15 @@ def public_user(con, u) -> dict:
             "gp": dict(g) if g else None}
 
 
+# YKB's rule (6 Dec 2026): an email address is used for notices and password resets, but citizens are never blocked
+# until they confirm it. The confirmation link is still sent and shown as "Not confirmed" until opened.
+REQUIRE_EMAIL_CONFIRMATION = os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION", "") == "1"
+
+
 def needs_verification(u) -> bool:
-    """A citizen who registered with an email must confirm it before using services (enforced only when email works)."""
-    return bool(mailer.configured() and u["role"] == "citizen" and u.get("email") and not u.get("email_verified_at"))
+    """True only when SP_REQUIRE_EMAIL_CONFIRMATION=1: then a citizen must open the emailed link before using services."""
+    return bool(REQUIRE_EMAIL_CONFIRMATION and mailer.configured() and u["role"] == "citizen" and u.get("email")
+                and not u.get("email_verified_at"))
 
 
 def current_user(request: Request, con=Depends(get_db)):
@@ -1764,11 +1770,21 @@ def integrity(con, m) -> dict:
 
 
 @app.get("/api/meetings")
-def list_meetings(user=Depends(current_user), con=Depends(get_db)):
-    gp = my_gp(user)
+def list_meetings(all: int = 0, user=Depends(current_user), con=Depends(get_db)):
+    """Meetings of the user's panchayat. The administrator can ask for every panchayat's meetings (all=1)."""
+    everywhere = bool(all) and user["role"] == "admin"
+    if everywhere:
+        rows = con.execute("SELECT * FROM meetings ORDER BY starts_at DESC LIMIT 400").fetchall()
+        places = {r["id"]: r for r in con.execute(
+            "SELECT id, name, block, district FROM gps WHERE id IN (SELECT DISTINCT gp_id FROM meetings)").fetchall()}
+    else:
+        rows = con.execute("SELECT * FROM meetings WHERE gp_id=? ORDER BY starts_at DESC", (my_gp(user),)).fetchall()
     out = []
-    for m in con.execute("SELECT * FROM meetings WHERE gp_id=? ORDER BY starts_at DESC", (gp,)).fetchall():
+    for m in rows:
         s = meeting_stats(con, m); photos = s.pop("_photos")
+        if everywhere:
+            g = places.get(m["gp_id"])
+            s["gp_name"], s["block"], s["district"] = (g["name"], g["block"], g["district"]) if g else ("", "", "")
         s["integrity"] = integrity(con, m)["score"]
         if s["status"] != "upcoming":  # past meetings show their photos and minutes right on the Gram Sabha page
             s["photos"] = [_photo_view(p) for p in photos]

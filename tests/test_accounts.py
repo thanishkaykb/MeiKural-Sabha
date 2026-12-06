@@ -65,7 +65,8 @@ def register(c, email, pw=None):
     return m, r.json()
 
 
-def test_register_sends_verification_and_gates_services(mail):
+def test_register_sends_verification_and_gates_services(mail, monkeypatch):
+    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", True)  # optional strict mode (off by default since Dec 2026)
     c = TestClient(main.app)
     _, body = register(c, "asha1@example.org")
     assert body["email_status"] == "sent" and body["user"]["needs_email_verification"]
@@ -79,6 +80,14 @@ def test_register_sends_verification_and_gates_services(mail):
     assert c.post("/api/auth/email/verify", headers=H, json={"token": tok}).status_code == 400      # single use
     assert c.get("/api/auth/me").json()["user"]["email_verified"] is True
     assert c.get("/api/grievances").status_code == 200
+
+
+def test_email_confirmation_not_required_by_default(mail):
+    c = TestClient(main.app)
+    _, body = register(c, "nogate@example.org")
+    assert body["email_status"] == "sent" and not body["user"]["needs_email_verification"]
+    assert c.get("/api/grievances").status_code == 200          # services open straight away
+    assert c.get("/api/auth/me").json()["user"]["email_verified"] is False
 
 
 def test_duplicate_email_rejected():
