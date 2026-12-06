@@ -1024,7 +1024,33 @@ def check_password(user, password: Optional[str]):
 
 @app.get("/api/auth/config")
 def auth_config():
-    return {"email": mailer.configured(), "email_provider": mailer.provider()}
+    ms = mailer.status()
+    return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"]}
+
+
+class MailTestIn(BaseModel):
+    to: str = Field(max_length=254)
+
+    @field_validator("to")
+    @classmethod
+    def v_to(cls, v):
+        return _email(v)
+
+
+@app.post("/api/admin/mail-test")
+def admin_mail_test(body: MailTestIn, request: Request, user=Depends(admin), con=Depends(get_db)):
+    """Send one test email so the administrator sees at once whether Resend/SMTP accepts it, with the provider's own reason."""
+    if not limiter.allow("mailtest:" + str(user["id"]), 10, 3600):
+        raise HTTPException(429, "Too many test emails. Try again later.")
+    if not mailer.configured():
+        raise HTTPException(400, "Email sending is not set up on this server yet.")
+    try:
+        mailer.send(body.to, "MeiKural Sabha test email",
+                    "This is a test email from MeiKural Sabha. If you can read it, notices to villagers can be emailed.\n\n– MeiKural Sabha")
+    except mailer.MailFailed as e:
+        raise HTTPException(502, str(e))
+    audit(con, request, user, "mail_test", body.to, None)
+    return {"ok": True, "from": mailer.status()["from"]}
 
 
 @app.post("/api/auth/email/verify")
@@ -1187,8 +1213,22 @@ def delete_account(body: DeleteIn, request: Request, response: Response, user=De
 
 # ---------------------------------------------------------------- PAI directory (public)
 def pai_meta(con):
+    """Source, retrieval date, which PAI rounds the scores are (latest / previous) and whether PAI 3.0 scores are out."""
     row = con.execute("SELECT value FROM settings WHERE key='pai_meta'").fetchone()
-    return json.loads(row["value"]) if row else None
+    if not row:
+        return None
+    m = json.loads(row["value"])
+    m.setdefault("latest", {"name": "PAI 2.0", "year": "2023-24"})  # stored before rounds were recorded
+    m.setdefault("previous", {"name": "PAI 1.0", "year": "2022-23"})
+    m["pai3"] = dict(db.PAI3_STATUS, published=bool(m.get("latest") and m["latest"].get("year") == db.PAI3_STATUS["year"]))
+    return m
+
+
+def pai_labels(con):
+    """("PAI 2.0 (2023-24)", "PAI 1.0 (2022-23)", latest year, previous year) for reports."""
+    m = pai_meta(con) or {}
+    la, pr = m.get("latest") or {"name": "PAI 2.0", "year": "2023-24"}, m.get("previous") or {"name": "PAI 1.0", "year": "2022-23"}
+    return f"{la['name']} ({la['year']})", f"{pr['name']} ({pr['year']})", la["year"], pr["year"]
 
 
 def themes_of(raw):
@@ -1316,8 +1356,8 @@ def pai_gp(gp_id: int, con=Depends(get_db)):
     info = con.execute("SELECT * FROM gp_info WHERE gp_id=?", (gp_id,)).fetchone()
     info = {k: info[k] for k in info.keys() if k not in ("gp_id", "updated_by")} if info else None
     return {"gp": {k: g[k] for k in ("id", "name", "block", "district", "state", "block_id", "district_id")},
-            "pai2": {"year": "2023-24", "overall": g["pai2"], "grade": grade_of(g["pai2"]), "themes": themes_of(g["pai2_themes"])},
-            "pai1": {"year": "2022-23", "overall": g["pai1"], "grade": grade_of(g["pai1"]), "themes": themes_of(g["pai1_themes"])},
+            "pai2": {"year": pai_labels(con)[2], "label": pai_labels(con)[0], "overall": g["pai2"], "grade": grade_of(g["pai2"]), "themes": themes_of(g["pai2_themes"])},
+            "pai1": {"year": pai_labels(con)[3], "label": pai_labels(con)[1], "overall": g["pai1"], "grade": grade_of(g["pai1"]), "themes": themes_of(g["pai1_themes"])},
             "rank": rank, "block_theme_avg": _avg_themes(con, "block_id=?", (g["block_id"],)),
             "district_theme_avg": _avg_themes(con, "district_id=?", (g["district_id"],)),
             "info": info, "quorum": db.quorum_for(info["population"]) if info and info.get("population") else None,
@@ -1408,8 +1448,11 @@ def _gp_report(con, g, meta):
     add([])
     add(["PANCHAYAT ADVANCEMENT INDEX (PAI)"])
     rk = _ranks(con).get(gid, {})
-    add(["Overall PAI 2.0 (2023-24)", "" if g["pai2"] is None else g["pai2"], (grade_of(g["pai2"]) or {}).get("grade", "")])
-    add(["Overall PAI 1.0 (2022-23)", "" if g["pai1"] is None else g["pai1"], (grade_of(g["pai1"]) or {}).get("grade", "")])
+    L2, L1 = pai_labels(con)[:2]
+    if not (meta.get("pai3") or {}).get("published"):
+        add(["PAI 3.0 (2025-26)", "not published yet by the Ministry of Panchayati Raj (launched 4 Dec 2026; data entry and validation under way)"])
+    add([f"Overall {L2}", "" if g["pai2"] is None else g["pai2"], (grade_of(g["pai2"]) or {}).get("grade", "")])
+    add([f"Overall {L1}", "" if g["pai1"] is None else g["pai1"], (grade_of(g["pai1"]) or {}).get("grade", "")])
     for key, lab in (("block", "Rank in block"), ("district", "Rank in district"), ("state", "Rank in state")):
         if key in rk:
             add([lab, rk[key][0], "of", rk[key][1]])
@@ -1419,7 +1462,7 @@ def _gp_report(con, g, meta):
     savg = _avg_themes(con, "state=?", (g["state"],)) or [None] * 9
     t2 = json.loads(g["pai2_themes"]) if g["pai2_themes"] else [[None, None]] * 9
     t1 = json.loads(g["pai1_themes"]) if g["pai1_themes"] else [[None, None]] * 9
-    add(["Theme", "PAI 2.0 score (2023-24)", "Grade", "Block average", "District average", "State average", "PAI 1.0 score (2022-23)", "Change"])
+    add(["Theme", f"{L2} score", "Grade", "Block average", "District average", "State average", f"{L1} score", "Change"])
     for i, th in enumerate(THEMES):
         s2, s1 = t2[i][0], t1[i][0]
         add([f"{i + 1}. {th}", "" if s2 is None else s2, (grade_of(s2) or {}).get("grade", ""), bavg[i] if bavg[i] is not None else "",
@@ -1519,10 +1562,13 @@ def report_pai_csv(scope: Literal["state", "district", "block", "gp"] = "distric
     else:
         ranks, act = _ranks(con), _activity_by_gp(con, where, args)
         lgd = {r["gp_id"]: r["lgd_code"] for r in con.execute(f"SELECT gp_id, lgd_code FROM gp_info WHERE gp_id IN (SELECT id FROM gps WHERE {where})", args)}
+        L2, L1, y2, y1 = pai_labels(con)
+        c2, c1 = L2.split(" (")[0].lower().replace(" ", "").replace(".0", ""), L1.split(" (")[0].lower().replace(" ", "").replace(".0", "")
+        y2c, y1c = y2.replace("-", "_"), y1.replace("-", "_")
         w.writerow(["state", "district_lgd_code", "district", "block_lgd_code", "block", "gram_panchayat",
-                    "pai2_overall_2023_24", "pai2_grade", "rank_in_block", "rank_in_district", "rank_in_state"]
-                   + [f"pai2_{i + 1}_{t}" for i, t in enumerate(THEMES)]
-                   + ["pai1_overall_2022_23", "pai1_grade", "change_pai1_to_pai2"] + [f"pai1_{i + 1}_{t}" for i, t in enumerate(THEMES)]
+                    f"{c2}_overall_{y2c}", f"{c2}_grade", "rank_in_block", "rank_in_district", "rank_in_state"]
+                   + [f"{c2}_{i + 1}_{t}" for i, t in enumerate(THEMES)]
+                   + [f"{c1}_overall_{y1c}", f"{c1}_grade", f"change_{c1}_to_{c2}"] + [f"{c1}_{i + 1}_{t}" for i, t in enumerate(THEMES)]
                    + ACTIVITY_COLS + ["gp_lgd_code", "source", "retrieved_on"])
         for r in rows:
             t2 = json.loads(r["pai2_themes"]) if r["pai2_themes"] else [[None, None]] * 9
@@ -1553,7 +1599,8 @@ def data_sources(con=Depends(get_db)):
          "source": meta.get("source"), "retrieved_on": meta.get("fetched_at"), "counts": c,
          "identifiers": "District and block LGD codes as published by pai.gov.in; village panchayat LGD codes not in this source."},
         {"category": "Panchayat Advancement Index", "status": "IMPLEMENTED", "source": meta.get("source"),
-         "retrieved_on": meta.get("fetched_at"), "reporting_years": ["2023-24 (PAI 2.0)", "2022-23 (PAI 1.0)"],
+         "retrieved_on": meta.get("fetched_at"), "reporting_years": [f"{r['year']} ({r['name']})" for r in (meta.get("latest"), meta.get("previous")) if r],
+         "pai3": meta.get("pai3"),
          "counts": {"scored_pai2": int(scored), "gram_panchayats": c["gram_panchayats"]}},
         {"category": "Other states", "status": "PENDING", "note": "Not yet imported."},
         {"category": "Meri Panchayat (profile, representatives, funds, plans, works, assets, meetings, notices, audit)",
@@ -1631,7 +1678,11 @@ def meeting_stats(con, m) -> dict:
             "verified": int(agg["v"] or 0), "not_attended": int(agg["na"] or 0), "unreachable": int(agg["un"] or 0),
             "quorum_met": (n >= m["quorum"]) if m["quorum"] else None,
             "women_quorum_met": (w * 3 >= m["quorum"]) if m["quorum"] else None,
-            "has_mom": bool(m["mom_text"] or m["mom_name"]), "mom_name": m["mom_name"], "_photos": photos}
+            "has_mom": bool(m["mom_text"] or m["mom_name"]), "mom_name": m["mom_name"],
+            "sheets": [dict(r) for r in con.execute(
+                "SELECT s.id, s.name, s.mime, s.note, s.uploaded_at, u.name by_name FROM attendance_sheets s "
+                "LEFT JOIN users u ON u.id=s.uploaded_by WHERE s.meeting_id=? ORDER BY s.id", (m["id"],)).fetchall()],
+            "_photos": photos}
 
 
 def _photo_view(p) -> dict:
@@ -1813,6 +1864,44 @@ async def upload_mom(mid: int, request: Request, file: Optional[UploadFile] = Fi
         args += [data, safe_name(file.filename, kind), mime]
     con.execute(f"UPDATE meetings SET {', '.join(sets)} WHERE id=?", tuple(args) + (mid,))
     audit(con, request, user, "mom_saved", f"meeting #{mid}" + (" file" if data else "") + (" text" if text else ""))
+    return {"ok": True}
+
+
+# Signed paper attendance sheet (names, numbers, signatures): photos or a scanned PDF kept as extra proof of who attended.
+SHEETS_PER_MEETING = 20
+
+
+@app.post("/api/meetings/{mid}/sheets", status_code=201)
+async def upload_sheet(mid: int, request: Request, file: UploadFile = File(...), note: str = Form(""),
+                       user=Depends(official), con=Depends(get_db)):
+    m = own_meeting(con, user, mid)
+    if time.time() < m["starts_at"] - 3600:
+        raise HTTPException(409, "The signed attendance sheet can be added once the meeting has started.")
+    if con.execute("SELECT COUNT(*) FROM attendance_sheets WHERE meeting_id=?", (mid,)).fetchone()[0] >= SHEETS_PER_MEETING:
+        raise HTTPException(409, f"This meeting already has {SHEETS_PER_MEETING} sheet pages. Remove one to add another.")
+    data = await file.read(MAX_FILE + 1)
+    kind, mime = sniff(data, ("jpeg", "png", "pdf"))
+    sid = con.execute("INSERT INTO attendance_sheets(meeting_id,name,mime,data,note,uploaded_by,uploaded_at) VALUES(?,?,?,?,?,?,?)",
+                      (mid, safe_name(file.filename or "attendance-sheet", kind), mime, data, _clean(note)[:200], user["id"], time.time())).lastrowid
+    audit(con, request, user, "attendance_sheet_added", f"meeting #{mid}", m["gp_id"])
+    return {"id": sid}
+
+
+@app.get("/api/sheets/{sid}")
+def get_sheet(sid: int, user=Depends(official), con=Depends(get_db)):
+    r = con.execute("SELECT s.*, m.gp_id FROM attendance_sheets s JOIN meetings m ON m.id=s.meeting_id WHERE s.id=?", (sid,)).fetchone()
+    if not r or (user["role"] != "admin" and r["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Sheet not found.")
+    return download(r["data"], r["name"], r["mime"])
+
+
+@app.delete("/api/sheets/{sid}")
+def delete_sheet(sid: int, request: Request, user=Depends(official), con=Depends(get_db)):
+    r = con.execute("SELECT s.id, s.meeting_id, m.gp_id FROM attendance_sheets s JOIN meetings m ON m.id=s.meeting_id WHERE s.id=?", (sid,)).fetchone()
+    if not r or (user["role"] != "admin" and r["gp_id"] != user["gp_id"]):
+        raise HTTPException(404, "Sheet not found.")
+    con.execute("DELETE FROM attendance_sheets WHERE id=?", (sid,))
+    audit(con, request, user, "attendance_sheet_removed", f"meeting #{r['meeting_id']}", r["gp_id"])
     return {"ok": True}
 
 
@@ -3015,6 +3104,7 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
         event_at = event_at or m["starts_at"]
     title, text = _clean(body.title), body.body.strip()
     emailed = failed = 0
+    email_error = ""
     rcpts = _notice_recipients(con, gp) if body.email else []
     if rcpts and mailer.configured():
         g = con.execute("SELECT name, block FROM gps WHERE id=?", (gp,)).fetchone()
@@ -3030,10 +3120,12 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
         except Exception as e:
             print(f"announce mail failed: {type(e).__name__}", flush=True)
             failed = len(msgs)
+        email_error = mailer.LAST_ERROR if failed else ""
     aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,created_by,created_at,event_at) VALUES(?,?,?,?,?,?,?,?)",
                       (gp, title, text, body.meeting_id, emailed, user["id"], time.time(), event_at)).lastrowid
     audit(con, request, user, "announcement_sent", f"{body.title} (emailed {emailed}, failed {failed})", gp)
-    return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured()}
+    return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured(),
+            "email_error": email_error}
 
 
 @app.delete("/api/announcements/{aid}")
@@ -3498,6 +3590,7 @@ def home(user=Depends(current_user), con=Depends(get_db)):
         "ORDER BY created_at DESC LIMIT 5", (gp, now - 60 * 86400, now))]
     if user["role"] != "citizen":
         out["open_grievances"] = con.execute("SELECT COUNT(*) FROM grievances WHERE gp_id=? AND status NOT IN ('Resolved','Rejected')", (gp,)).fetchone()[0]
+    out["meta"] = pai_meta(con)
     return out
 
 

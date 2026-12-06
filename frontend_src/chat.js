@@ -47,7 +47,7 @@
   // Every fact a card can show. With a "focus" from the server only the asked-for facts are shown (missing ones say
   // "not on this website yet"); without one, every fact that has a value.
   const GP_F = {
-    pai: c => `<div class="sc"><span class="big" style="color:${scoreCol(c.pai2)}">${c.pai2 == null ? "–" : num(c.pai2)}</span>${c.grade ? pill(gradeCls(c.grade), gradeLbl({ grade: c.grade })) : `<span class="sub">${esc(t("no_score"))}</span>`}<span class="sub">${esc(t("pai_overall"))} · 2023-24</span></div>`,
+    pai: c => `<div class="sc"><span class="big" style="color:${scoreCol(c.pai2)}">${c.pai2 == null ? "–" : num(c.pai2)}</span>${c.grade ? pill(gradeCls(c.grade), gradeLbl({ grade: c.grade })) : `<span class="sub">${esc(t("no_score"))}</span>`}<span class="sub">${esc(t("pai_overall"))} · ${esc(typeof paiL === "function" ? paiL() : "2023-24")}</span></div>`,
     rank: c => c.rank && c.rank.block ? `<dl>${row("rank_in_block", rank(c.rank.block))}${row("rank_in_district", rank(c.rank.district))}${row("rank_in_state", rank(c.rank.state))}</dl>` : null,
     head: c => { const i = c.info || {}; return i.head_name ? `<dl>${row("head", esc((i.head_title ? i.head_title + ": " : "") + i.head_name + (i.head_phone ? " · " + i.head_phone : "")))}</dl>` : null; },
     secretary: c => { const i = c.info || {}; return i.secretary_name ? `<dl>${row("secretary", esc(i.secretary_name + (i.secretary_phone ? " · " + i.secretary_phone : "")))}</dl>` : null; },
@@ -68,7 +68,7 @@
     blocks_count: c => c.blocks_count ? `<dl>${row("chat_blocks", num(c.blocks_count, 0))}</dl>` : null,
     gps: c => `<dl>${row("chat_gps", num(c.village_panchayats, 0))}</dl>`,
     scored: c => `<dl>${row("villages_scored", num(c.scored_pai2, 0))}</dl>`,
-    average: c => c.avg_pai2 == null ? null : `<dl>${row("average", num(c.avg_pai2) + " (PAI 2023-24)")}</dl>`,
+    average: c => c.avg_pai2 == null ? null : `<dl>${row("average", num(c.avg_pai2) + " (" + (typeof paiL === "function" ? paiL() : "PAI 2.0") + ")")}</dl>`,
     meetings: c => { const g = c.gram_sabha_minutes; return `<dl>${g ? row("chat_minutes", num(g.with_minutes, 0) + " / " + num(g.gps, 0) + ` <span class="sub">(SabhaSaar, ${esc(g.as_on || "")})</span>`) : ""}${row("chat_meetings", num(c.meetings_recorded_here || 0, 0))}</dl>`; },
     officials: c => `<dl>${row("chat_officials_n", num(c.officials_registered_here || 0, 0))}</dl>`,
     top: c => c.top && c.top.length ? `<div class="sub" style="margin-top:6px">${esc(t("top_villages"))}</div>${topList(c.top, true)}` : null,

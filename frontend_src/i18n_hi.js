@@ -33,7 +33,7 @@ village_info: "गाँव का विवरण और संपर्क", t
 head: "प्रमुख / विशेष अधिकारी", secretary: "पंचायत सचिव", office: "कार्यालय का पता", office_hours: "कार्यालय समय", email: "ईमेल", population: "जनसंख्या", households: "परिवार", wards: "वार्ड", lgd_code: "LGD कोड",
 quorum: "कोरम", women_min: "कम से कम महिलाएँ", officials_here: "इस मंच पर अधिकारी", updated_on: "अद्यतन तिथि", edit_details: "गाँव का विवरण संपादित करें", not_provided: "पंचायत ने अभी उपलब्ध नहीं कराया",
 villages_in_block: "{b} ब्लॉक के गाँव", theme7_short: "सुशा.", district_summary: "{d} ज़िला सारांश", villages_scored: "स्कोर वाले गाँव", top_villages: "शीर्ष ग्राम पंचायतें", needs_support: "सबसे अधिक सहायता की ज़रूरत",
-pai_source: "स्रोत: पंचायत उन्नति सूचकांक (pai.gov.in), पंचायती राज मंत्रालय – PAI 2.0 (2023-24) और PAI 1.0 (2022-23)।", fetched_on: "डेटा डाउनलोड तिथि",
+pai_source: "स्रोत: पंचायत उन्नति सूचकांक (pai.gov.in), पंचायती राज मंत्रालय – {l} और {p}।", fetched_on: "डेटा डाउनलोड तिथि",
 head_title: "प्रमुख का पद (जैसे विशेष अधिकारी)", head_name: "प्रमुख का नाम", head_phone: "प्रमुख का फ़ोन", secretary_phone: "सचिव का फ़ोन", population_hint: "जनसंख्या से ग्राम सभा का कोरम निकाला जाता है (तमिलनाडु नियम)।", save: "सहेजें", saved: "सहेजा गया",
 grade_A: "अग्रणी", "grade_A+": "उपलब्धिकर्ता", grade_B: "प्रदर्शनकर्ता", grade_C: "आकांक्षी", grade_D: "प्रारंभिक",
 theme0: "गरीबी मुक्त और उन्नत आजीविका", theme1: "स्वस्थ पंचायत", theme2: "बाल हितैषी पंचायत", theme3: "जल पर्याप्त पंचायत", theme4: "स्वच्छ और हरित पंचायत",

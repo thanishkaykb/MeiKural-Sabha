@@ -282,4 +282,4 @@ def test_general_question_small_prompt_with_search(c, monkeypatch):
     assert len(calls) == 1
     calls.clear()
     ask(c, "schemes for farmers")
-    assert calls[-1][1].get("search") is False and "schemes_on_this_site" in calls[-1][0]
+    assert calls[-1][1].get("search") is True and "schemes_on_this_site" in calls[-1][0]

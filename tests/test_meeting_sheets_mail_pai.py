@@ -1,0 +1,180 @@
+"""Signed attendance sheet uploads, email set-up under common variable names, PAI round labels, chatbot routing."""
+import io
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+os.environ.setdefault("SP_DATA_DIR", tempfile.mkdtemp())
+os.environ["SP_ADMIN_MOBILE"] = "9000000001"
+os.environ["SP_ADMIN_PASSWORD"] = "AdminPass123"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+
+from fastapi.testclient import TestClient  # noqa: E402
+import chatbot  # noqa: E402
+import mailer  # noqa: E402
+import main  # noqa: E402
+from security import limiter  # noqa: E402
+
+H = {"X-SP-Request": "1"}
+MAIL_VARS = ["SP_RESEND_API_KEY", "RESEND_API_KEY", "SP_RESEND_KEY", "RESEND_KEY", "RESEND_API", "RESEND_TOKEN", "RESEND",
+             "SP_MAIL_FROM", "MAIL_FROM", "EMAIL_FROM", "RESEND_FROM", "SP_EMAIL_FROM", "SENDER_EMAIL", "FROM_EMAIL",
+             "SP_SMTP_HOST", "SMTP_HOST", "SP_SMTP_USER", "SMTP_USER", "SP_MAIL_BACKEND"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def app_client():
+    with TestClient(main.app) as c:
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def clean(monkeypatch):
+    limiter.reset()
+    for k in MAIL_VARS + ["GEMINI_API_KEY", "OPENAI_API_KEY"]:
+        monkeypatch.delenv(k, raising=False)
+
+
+def C():
+    return TestClient(main.app)
+
+
+def a_gp(c):
+    d = c.get("/api/pai/districts").json()["districts"][2]
+    b = c.get("/api/pai/blocks", params={"district_id": d["id"]}).json()["blocks"][0]
+    return c.get("/api/pai/gps", params={"block_id": b["id"]}).json()["gps"][0]["id"]
+
+
+def admin():
+    c = C()
+    assert c.post("/api/auth/login", json={"mobile": "9000000001", "password": "AdminPass123", "portal": "admin"}, headers=H).status_code == 200
+    return c
+
+
+def official(gp, mobile):
+    r = admin().post("/api/admin/officials", json={"name": "Sheet Officer", "mobile": mobile, "gp_id": gp, "designation": "Special Officer",
+                                                    "password": "Temp1234x"}, headers=H)
+    assert r.status_code == 201, r.text
+    o = C()
+    assert o.post("/api/auth/login", json={"mobile": mobile, "password": "Temp1234x", "portal": "official"}, headers=H).status_code == 200
+    assert o.post("/api/auth/password", json={"current": "Temp1234x", "new": "NewPass789"}, headers=H).status_code == 200
+    return o
+
+
+def jpeg():
+    a = np.random.default_rng(3).integers(0, 255, (400, 300, 3), dtype=np.uint8)
+    b = io.BytesIO(); Image.fromarray(a).save(b, "JPEG"); return b.getvalue()
+
+
+# ------------------------------------------------------------------ attendance sheet
+def test_signed_attendance_sheet_upload_view_delete():
+    gp = a_gp(C())
+    o = official(gp, "9333300001")
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Gram Sabha", "venue": "School", "quorum": 50, "starts_at": time.time() - 60}, headers=H).json()["id"]
+    img = jpeg()
+    r = o.post(f"/api/meetings/{mid}/sheets", files={"file": ("sheet.jpg", img, "image/jpeg")}, data={"note": "page 1 of 2"}, headers=H)
+    assert r.status_code == 201, r.text
+    sid = r.json()["id"]
+    pdf = b"%PDF-1.4\n%test\n"
+    assert o.post(f"/api/meetings/{mid}/sheets", files={"file": ("p2.pdf", pdf, "application/pdf")}, headers=H).status_code == 201
+    assert o.post(f"/api/meetings/{mid}/sheets", files={"file": ("x.csv", b"ward,voter_id\n", "text/csv")}, headers=H).status_code == 422
+    m = o.get(f"/api/meetings/{mid}").json()
+    assert [s["note"] for s in m["sheets"]] == ["page 1 of 2", ""] and m["sheets"][0]["by_name"] == "Sheet Officer"
+    got = o.get(f"/api/sheets/{sid}")
+    assert got.status_code == 200 and got.content == img
+    # another panchayat's official and citizens cannot see it
+    other = official(gp + 1, "9333300002")
+    assert other.get(f"/api/sheets/{sid}").status_code == 404
+    assert C().get(f"/api/sheets/{sid}").status_code == 401
+    assert o.delete(f"/api/sheets/{sid}", headers=H).status_code == 200
+    assert len(o.get(f"/api/meetings/{mid}").json()["sheets"]) == 1
+
+
+def test_sheet_not_before_meeting_starts():
+    o = official(a_gp(C()), "9333300003")
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Later", "venue": "Hall", "quorum": 50, "starts_at": time.time() + 9 * 86400}, headers=H).json()["id"]
+    assert o.post(f"/api/meetings/{mid}/sheets", files={"file": ("s.jpg", jpeg(), "image/jpeg")}, headers=H).status_code == 409
+
+
+# ------------------------------------------------------------------ email set-up
+def test_resend_key_under_resends_own_name_is_accepted(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_123")
+    st = mailer.status()
+    assert mailer.configured() and st["provider"] == "resend"
+    assert st["from"] == mailer.TEST_SENDER and st["warning"] == "test_sender"   # no sender address yet: Resend's test sender
+    monkeypatch.setenv("MAIL_FROM", "notices@example.in")
+    st = mailer.status()
+    assert st["from"] == "MeiKural Sabha <notices@example.in>" and st["warning"] == ""
+    cfg = C().get("/api/auth/config").json()
+    assert cfg["email"] is True and cfg["email_from"] == "MeiKural Sabha <notices@example.in>"
+
+
+def test_any_resend_spelling_and_quotes(monkeypatch):
+    monkeypatch.setenv("Resend_Api_Key_Prod", "re_abc")
+    assert mailer.provider() == "resend"
+    monkeypatch.delenv("Resend_Api_Key_Prod")
+    monkeypatch.setenv("SP_RESEND_API_KEY", '"re_quoted"')
+    assert mailer._resend_key() == "re_quoted"
+
+
+def test_admin_test_email(monkeypatch):
+    a = admin()
+    assert a.post("/api/admin/mail-test", json={"to": "me@example.org"}, headers=H).status_code == 400   # not set up
+    monkeypatch.setenv("SP_MAIL_BACKEND", "memory")
+    mailer.OUTBOX.clear()
+    r = a.post("/api/admin/mail-test", json={"to": "me@example.org"}, headers=H)
+    assert r.status_code == 200 and mailer.OUTBOX[-1]["to"] == "me@example.org"
+    assert official(a_gp(C()), "9333300004").post("/api/admin/mail-test", json={"to": "x@example.org"}, headers=H).status_code == 403
+
+
+def test_resend_refusal_reason_is_shown(monkeypatch):
+    import urllib.error
+    import urllib.request
+    monkeypatch.setenv("RESEND_API_KEY", "re_x")
+
+    def refuse(req, timeout=0):
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(b'{"message": "The example.in domain is not verified."}'))
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    with pytest.raises(mailer.MailFailed, match="domain is not verified"):
+        mailer.send("a@example.org", "s", "t")
+    sent, failed = mailer.send_many([{"to": "a@example.org", "subject": "s", "text": "t"}])
+    assert (sent, failed) == (0, 1) and "not verified" in mailer.LAST_ERROR
+
+
+# ------------------------------------------------------------------ PAI rounds
+def test_pai_rounds_and_pai3_status():
+    c = C()
+    meta = c.get("/api/pai/districts").json()["meta"]
+    assert meta["latest"] == {"name": "PAI 2.0", "year": "2023-24"} and meta["previous"]["name"] == "PAI 1.0"
+    assert meta["pai3"]["year"] == "2025-26" and meta["pai3"]["published"] is False
+    gp = c.get(f"/api/pai/gp/{a_gp(c)}").json()
+    assert gp["pai2"]["label"] == "PAI 2.0 (2023-24)" and gp["pai1"]["label"] == "PAI 1.0 (2022-23)"
+
+
+# ------------------------------------------------------------------ chatbot
+def test_everyday_questions_get_no_unrelated_cards(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    seen = {}
+
+    def fake(system, user, history, max_tokens=900, search=False, budget=18):
+        seen["search"] = search
+        return "An answer."
+    monkeypatch.setattr(chatbot, "ai_complete", fake)
+    c = C()
+    for q in ("who is the prime minister of india", "how to grow tomatoes at home", "best mobile phone under 20000"):
+        d = c.post("/api/chat", json={"message": q}, headers=H).json()
+        assert d["answer"] == "An answer." and d["cards"] == [] and seen["search"] is True, (q, d)
+    d = c.post("/api/chat", json={"message": "schemes for farmers"}, headers=H).json()
+    assert any(x["type"] == "scheme" for x in d["cards"])
+
+
+def test_general_question_without_ai_uses_wikipedia(monkeypatch):
+    monkeypatch.setattr(chatbot, "web_lookup", lambda q, lang="en", budget=6: {"text": "Paris is the capital of France.",
+                                                                              "source": "Source: Wikipedia – Paris (https://en.wikipedia.org/wiki/Paris)"})
+    d = C().post("/api/chat", json={"message": "what is the capital of france"}, headers=H).json()
+    assert d["answer"].startswith("Paris is the capital") and "wikipedia" in d["answer"].lower() and d["web"] is True

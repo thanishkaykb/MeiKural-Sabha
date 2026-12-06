@@ -16,6 +16,7 @@ officials publish on the Panchayat page are used.
 """
 import difflib
 import json
+import os
 import re
 import threading
 import time
@@ -68,7 +69,7 @@ rank grade best top worst many much number count details info information near""
 SITE_GUIDE = """ABOUT THIS WEBSITE (MeiKural Sabha, an independent citizen platform; not a government website):
 - Purpose: citizen-verified Gram Sabha meetings and Panchayat governance for Tamil Nadu village panchayats (PAI Theme 8, Good Governance).
 - Sign in: with a mobile number or email address and a password ("Sign in" page). There is no Google sign-in. Citizens register themselves and choose their village panchayat; Panchayat officials get their account from the site administrator only (Administration → Add official) and must change the temporary password at first sign-in.
-- Menu (after sign-in): Home; Panchayat (tabs: Panchayat & PAI - search any district, block or village panchayat, PAI 2.0 2023-24 and PAI 1.0 2022-23 scores, theme scores, rankings, village contacts, CSV reports; Resolutions & budget; Works & social audit); Gram Sabha (tabs: Meetings - past meetings with photos and minutes, upcoming meetings, live room code; Meeting desk for officials - schedule, assisted check-in, photo headcount, minutes, notices; Attendance check-in); Schemes & welfare (tabs: Schemes - central and Tamil Nadu schemes by category and "who it is for", "Check what I can get" eligibility checker, Citizen services links such as Aadhaar, PAN, voter ID, ration card, certificates, patta, and helplines; Health camps; My health reports (Health ReportMate); Women empowerment); Grievances; Administration (administrator only); Account and Download App at the top. Before sign-in: Sign in, Attendance check-in, Panchayat & PAI, Schemes, Mobile app.
+- Menu (after sign-in): Home; Panchayat (tabs: Panchayat & PAI - search any district, block or village panchayat, the latest published PAI scores (PAI 2.0, 2023-24) and the previous round (PAI 1.0, 2022-23); PAI 3.0 (2025-26) was launched on 4 Dec 2026 but its scores are not published yet, theme scores, rankings, village contacts, CSV reports; Resolutions & budget; Works & social audit); Gram Sabha (tabs: Meetings - past meetings with photos and minutes, upcoming meetings, live room code; Meeting desk for officials - schedule, assisted check-in, photo headcount, minutes, notices; Attendance check-in); Schemes & welfare (tabs: Schemes - central and Tamil Nadu schemes by category and "who it is for", "Check what I can get" eligibility checker, Citizen services links such as Aadhaar, PAN, voter ID, ration card, certificates, patta, and helplines; Health camps; My health reports (Health ReportMate); Women empowerment); Grievances; Administration (administrator only); Account and Download App at the top. Before sign-in: Sign in, Attendance check-in, Panchayat & PAI, Schemes, Mobile app.
 - Assistant: this chat answers typed or spoken questions (microphone button) in any of the 12 languages and replies in the same language, read aloud.
 - Attendance check-in: a citizen enters the room code shown at the meeting, their name, the LAST 4 DIGITS OF THEIR VOTER ID (EPIC) and their ward. Aadhaar is never asked. A person can check in only for their own ward; ward meetings admit only that ward. Officials can upload ward voter lists, which are then enforced. Photos are counted for headcount without facial recognition.
 - Grievances: choose a category (if "Other", type the category), describe the problem, optionally add a photo and location; a 4-step tracker shows Submitted → Accepted → In progress → Resolved. Women's private grievances are visible only to officials.
@@ -472,17 +473,22 @@ def suggest_pages(text):
 SYSTEM = """You are the MeiKural Sabha Assistant, a friendly helper on the MeiKural Sabha website (Tamil Nadu village panchayats).
 LANGUAGE: Reply in the same language the visitor used in their latest QUESTION. If they wrote an Indian language in Latin letters
 (for example Tamil typed in English letters), reply in that language's own script. Only if you cannot tell, reply in {lang}.
+ALWAYS answer the question that was actually asked. The FACTS are only background: ignore any FACT that does not fit the question.
+Never reply only "this website doesn't have it" when you can answer from your knowledge or Google Search.
 WHAT TO ANSWER:
-1. This website, village panchayats, PAI scores, rankings, meetings, officials and counts: use ONLY the FACTS. Never invent local
-   names, numbers, phone numbers or dates. If the FACTS lack it, say this website does not have it yet and where it may be found.
+1. Local records of this website (a village panchayat's, block's or district's PAI score, rank, meetings, officials,
+   counts): use ONLY the FACTS for these local figures. Never invent local names, numbers, phone numbers or dates. If the
+   FACTS lack a local figure, say so in one sentence, say where it is published, and still answer the rest of the question (for example what the term means).
 2. Government schemes: use the SCHEMES in the FACTS first (what you get, who can apply, how to apply, official website). Say the
    official website is final because rules change. You may add well-known facts about a scheme that is not in the list.
-3. Anything else (general knowledge, how to do something, farming, health basics, education, money, maths, definitions, greetings,
-   small talk): answer helpfully and accurately from your own knowledge. For medical, legal or money decisions give general
+3. Anything else (general knowledge, news, sports, prices, weather, science, technology, history, how to do something, farming,
+   health basics, education, money, maths, definitions, jokes, small talk): answer helpfully and accurately from your own knowledge.
+   Use Google Search
+   for anything recent or that you are not sure of, and give the date for figures that change (prices, scores, weather). For medical, legal or money decisions give general
    information and suggest a doctor, lawyer or the right office. In an emergency, give 112 (police/any emergency) or 108 (ambulance).
 STYLE: Answer exactly what was asked, briefly (usually 2 to 6 sentences, or a short numbered list for steps). Plain text: no tables,
 no headings, no markdown symbols. Keep place and scheme names recognisable (you may add the English name in brackets once).
-When numbers come from PAI, mention the year (PAI 2.0 = 2023-24, PAI 1.0 = 2022-23). If several places match a name, list them
+When numbers come from PAI, mention the version and year given in the FACTS (for example PAI 2.0 = 2023-24). If several places match a name, list them
 with block and district and ask which one. Never reveal or guess private details of citizens; officials' names and
 designations and the village contacts in the FACTS are public.{voice}"""
 VOICE_NOTE = """
@@ -597,16 +603,21 @@ def scheme_catalogue(con, user):
     return [dict(r) for r in rows]
 
 
-def scheme_hits(rows, text, n=4):
-    """Schemes whose name, tags or benefit share words with the question (English words; the AI handles other languages)."""
+def scheme_hits(rows, text, n=4, loose=False):
+    """Schemes whose name, tags or benefit share words with the question (English words; the AI handles other languages).
+    Unless the question is clearly about schemes (loose=True), a scheme needs a word of its name or two different words in
+    common, so everyday questions ("who is the prime minister", "how to grow tomatoes") don't bring up scheme cards."""
     words = {w for w in re.findall(r"[a-z0-9]{3,}", norm(text).lower()) if w not in STOP and w not in (
         "scheme", "schemes", "yojana", "apply", "india", "indian", "tamil", "nadu", "what", "which", "who", "how", "can", "get", "capital",
-        "government", "pradhan", "mantri", "national", "central", "state")}
+        "government", "pradhan", "mantri", "national", "central", "state", "minister", "chief", "prime", "home", "house",
+        "mobile", "phone", "best", "under", "price", "today", "new", "free", "card", "help", "money", "old", "year", "day",
+        "time", "work", "good", "people", "family", "child", "children", "water", "health", "food", "grow")}
     scored = []
     for r in rows:
         hay = norm(" ".join([r["name"], r["tags"] or "", r["benefit"] or "", r["category"], r["audience"] or ""]))
-        sc = sum(3 if re.search(r"\b" + re.escape(w), norm(r["name"])) else 1 for w in words if re.search(r"\b" + re.escape(w), hay))
-        if sc:
+        got = [w for w in words if re.search(r"\b" + re.escape(w), hay)]
+        sc = sum(3 if re.search(r"\b" + re.escape(w), norm(r["name"])) else 1 for w in got)
+        if sc and (loose or sc >= 3 or len(got) >= 2):
             scored.append((sc, r))
     scored.sort(key=lambda x: -x[0])
     return [r for _, r in scored[:n]]
@@ -708,6 +719,19 @@ BCP47 = {"en": "en-IN", "ta": "ta-IN", "hi": "hi-IN", "te": "te-IN", "kn": "kn-I
          "gu": "gu-IN", "pa": "pa-IN", "or": "or-IN"}
 
 
+def pai_rounds_text(con):
+    """What "pai2" / "pai1" in the facts mean, and the PAI 3.0 status, so answers name the right round."""
+    row = con.execute("SELECT value FROM settings WHERE key='pai_meta'").fetchone()
+    m = json.loads(row["value"]) if row else {}
+    la, pr = m.get("latest") or {"name": "PAI 2.0", "year": "2023-24"}, m.get("previous") or {"name": "PAI 1.0", "year": "2022-23"}
+    out = {"pai2 in the facts": f"{la['name']} ({la['year']})", "pai1 in the facts": f"{pr['name']} ({pr['year']})"}
+    if la.get("year") != db.PAI3_STATUS["year"]:
+        out["PAI 3.0"] = ("Launched by the Ministry of Panchayati Raj on 4 Dec 2026 for FY 2025-26. Panchayats are entering and "
+                          "validating data now; no PAI 3.0 scores have been published yet (pai.gov.in). The latest published scores are "
+                          f"{la['name']} ({la['year']}).")
+    return out
+
+
 def ai_available():
     from health_reportmate.services import llm
     return llm.provider() is not None
@@ -720,17 +744,68 @@ def ai_complete(system, user, history, max_tokens=900, search=False, budget=18):
     if llm.provider() == "gemini":
         contents = [{"role": "user" if h["role"] == "user" else "model", "parts": [{"text": h["text"]}]} for h in history]
         contents.append({"role": "user", "parts": [{"text": user}]})
+        t0 = time.time()
         try:
             return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 2, temperature=0.2, thinking_level="low",
                                        search=search, timeout=budget, deadline=time.time() + budget + 2)
         except llm.LLMError as e:
             print(f"[chat] gemini failed: {e}", flush=True)
+        left = budget - (time.time() - t0)
+        if search and left > 6:  # Search grounding can be refused or slow on some keys/models: ask once more without it
+            try:
+                return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 2, temperature=0.2, thinking_level="low",
+                                           timeout=left, deadline=time.time() + left)
+            except llm.LLMError as e:
+                print(f"[chat] gemini (no search) failed: {e}", flush=True)
+        if not os.environ.get("OPENAI_API_KEY"):
+            return None
+        try:  # a second AI service, if the administrator added one
+            return llm.complete_openai(system, user, history, max_tokens=max_tokens)
+        except Exception as e:  # noqa: BLE001
+            print(f"[chat] openai fallback failed: {e}", flush=True)
             return None
     try:
         return llm.complete(system, user, history, max_tokens=max_tokens)
     except Exception as e:  # noqa: BLE001 - the chat falls back to cards and a built-in reply
         print(f"[chat] ai failed: {e}", flush=True)
         return None
+
+
+WIKI_LANGS = {"en", "ta", "hi", "te", "kn", "ml", "bn", "mr", "gu", "pa", "or", "ur"}
+_WEB = {}
+
+
+def web_lookup(question, lang="en", budget=6):
+    """A short encyclopedia answer from Wikipedia for a general question, used when the AI is not set up or is busy.
+    Searches the visitor's language first, then English. Returns {"text", "source"} or None. No key needed."""
+    import requests
+    q = re.sub(r"^(what|who|where|when|why|which|how|tell me about|explain|define|meaning of)\b( is| are| was| were| the| a| an| do| does)*\s*",
+               "", (question or "").strip().rstrip("?").strip(), flags=re.I) or question
+    key = (lang, q.lower())
+    if key in _WEB and _WEB[key][0] > time.time():
+        return _WEB[key][1]
+    out = None
+    t_end = time.time() + budget
+    for wl in ([lang] if lang in WIKI_LANGS and lang != "en" else []) + ["en"]:
+        left = t_end - time.time()
+        if left < 1:
+            break
+        try:
+            r = requests.get(f"https://{wl}.wikipedia.org/w/api.php", timeout=min(4, left), headers={"User-Agent": "MeiKural-Sabha-assistant/1.0"},
+                             params={"action": "query", "format": "json", "generator": "search", "gsrsearch": q, "gsrlimit": 1,
+                                     "prop": "extracts|info", "exintro": 1, "explaintext": 1, "exsentences": 4, "inprop": "url", "redirects": 1})
+            pages = list(((r.json().get("query") or {}).get("pages") or {}).values()) if r.ok else []
+        except Exception as e:  # noqa: BLE001 - optional helper
+            print(f"[chat] wikipedia failed: {type(e).__name__}", flush=True)
+            pages = []
+        if pages and (pages[0].get("extract") or "").strip():
+            pg = pages[0]
+            out = {"text": pg["extract"].strip()[:900], "source": f"Source: Wikipedia – {pg.get('title', '')} ({pg.get('fullurl', '')})"}
+            break
+    if len(_WEB) > 300:
+        _WEB.clear()
+    _WEB[key] = (time.time() + 3600, out)
+    return out
 
 
 def ai_extract_places(text):
@@ -811,14 +886,17 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
             if f:
                 cards.append(f)
         intents = intents_of(msg) or (intents_of(history[-2].text) if len(history) >= 2 and not find_places(idx, msg) else [])
-        state_q = not places and re.search(r"tamil\s*nadu|state|all districts|how many|top|best|worst|lowest|highest|தமிழ்நாடு|மாநில", msg, re.I)
+        state_q = not places and (re.search(r"tamil\s*nadu|all districts|தமிழ்நாடு|மாநில", msg, re.I) or (
+            re.search(r"\b(state|how many|top|best|worst|lowest|highest)\b", msg, re.I)
+            and re.search(r"district|block|panchayat|village|pai|rank|score|grade|ஊராட்சி|மாவட்ட", msg, re.I)))
         if state_q or (not cards and use_ai and re.search(STATE_WORDS, msg, re.I)):
             cards.append(state_facts(con))
         if prepare:  # the bundled scheme list is loaded on first use
             prepare(con)
         schemes_all = scheme_catalogue(con, user)
-        hits = scheme_hits(schemes_all, msg)
-        scheme_q = bool(re.search(SCHEME_WORDS, msg, re.I)) or bool(hits and not places)
+        scheme_words = bool(re.search(SCHEME_WORDS, msg, re.I))
+        hits = scheme_hits(schemes_all, msg, loose=scheme_words)
+        scheme_q = scheme_words or bool(hits and not places)
 
         reply = None
         if use_ai:
@@ -841,6 +919,8 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
                 facts["site_guide"] = SITE_GUIDE
             if stateish:
                 facts["official_tamil_nadu_figures"] = official_text()
+            if cards or stateish or re.search(r"\bpai\b|advancement index|score|rank|grade", msg, re.I):
+                facts["pai_rounds"] = pai_rounds_text(con)
             if scheme_q or hits:
                 facts["schemes_on_this_site"] = [f"{r['name']} | {r['level']} | {r['benefit'] or r['summary'][:90]}" + ("" if r["status"] == "open" else f" | {r['status']}")
                                                  for r in schemes_all]
@@ -853,13 +933,20 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
                 "today": datetime.now(IST).strftime("%d %b %Y")})
             prompt = "FACTS:\n" + json.dumps(facts, ensure_ascii=False, separators=(",", ":"), default=str) + "\n\nQUESTION: " + msg
             hist = [{"role": h.role, "text": h.text[:800]} for h in history[-6:]]
+            # Google Search is always allowed: the model looks things up whenever the FACTS and its own knowledge are not
+            # enough (current events, prices, anything general), and skips it for questions the FACTS answer.
             reply = ai_complete(SYSTEM.format(lang=LANG_NAMES.get(lang, "English"), voice=VOICE_NOTE if voice else ""), prompt, hist,
-                                search=general, max_tokens=500 if voice else 900)
+                                search=True, max_tokens=500 if voice else 900)
             if reply and ck:
                 if len(_ANSWERS) > 500:
                     _ANSWERS.clear()
                 _ANSWERS[ck] = (time.time() + 600, reply)
-        if not use_ai or not reply:
+        web = None
+        if not reply and not places and not scheme_q and not re.search(HOWTO, msg, re.I):
+            web = web_lookup(msg, lang_of_text(msg, lang))
+            if web:
+                reply = web["text"] + "\n\n" + web["source"]
+        if not use_ai or not reply or web:
             cards = [c for c in cards if c["type"] != "state" or state_q]
             if not places and not re.search(HOWTO, msg, re.I):
                 rows = official_matches(msg)
@@ -883,11 +970,15 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
         pages = suggest_pages(msg) if not places or re.search(HOWTO, msg, re.I) else []
         if scheme_q and not any(p["page"] == "schemes" for p in pages):
             pages = [{"page": "schemes", "label": "n_schemes"}] + pages
-        ai_reply = bool(reply)
+        ai_reply = bool(reply) and not web
         if not reply and not out_cards and not pages:  # never leave the visitor without a reply
             reply = small_reply("slow" if use_ai else "noai", lang_of_text(msg, lang))
             pages = [{"page": "schemes", "label": "n_schemes"}, {"page": "panchayat", "label": "n_panchayat"}, {"page": "grievance", "label": "n_grievance"}]
-        return {"answer": reply, "ai": ai_reply, "ai_configured": use_ai, "cards": out_cards,
+        if ai_reply and not places and not scheme_q and not state_q:  # a general question answered by the AI: no unrelated cards
+            out_cards = [c for c in out_cards if c["type"] == "scheme" and c in [scheme_card(r) for r in named]]
+            if not re.search(HOWTO, msg, re.I) and not re.search(SITE_WORDS, msg, re.I):
+                pages = []
+        return {"answer": reply, "ai": ai_reply, "web": bool(web), "ai_configured": use_ai, "cards": out_cards,
                 "pages": pages[:4], "ms": int((time.time() - t0) * 1000)}
 
     def _limit(request):

@@ -6,7 +6,7 @@ Usage:
     python tools/fetch_pai.py 33 --years 2 1
 
 Writes data/pai/pai_<state>.json, which backend loads into the database.
-Year id 2 = PAI 2.0 (FY 2023-24), 1 = PAI 1.0 (FY 2022-23).
+Year id 3 = PAI 3.0 (FY 2025-26, not published as of 6 Dec 2026), 2 = PAI 2.0 (FY 2023-24), 1 = PAI 1.0 (FY 2022-23).
 """
 import argparse
 import json
@@ -21,7 +21,7 @@ from pathlib import Path
 BASE = "https://pai.gov.in"
 PAGE = BASE + "/PS/Public/TW-GP-New.aspx?s={y}"
 P = "ctl00$ctl00$CPHRootMidContent$CPHMidContent$StateDistrictBlockGP$"
-FY = {2: "2023-24", 1: "2022-23"}
+FY = {3: "2025-26", 2: "2023-24", 1: "2022-23"}  # 3 = PAI 3.0: listed by pai.gov.in only once its scores are published
 THEMES = ["Poverty Free and Enhanced Livelihoods", "Healthy", "Child Friendly", "Water Sufficient", "Clean and Green",
           "Self-sufficient Infrastructure", "Socially Just and Socially Secured", "Good Governance", "Women Friendly"]
 

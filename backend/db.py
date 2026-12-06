@@ -217,6 +217,10 @@ CREATE TABLE IF NOT EXISTS photos(
   taken_at REAL, lat REAL, lng REAL, distance_m REAL, person_count INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '',
   boxes TEXT NOT NULL DEFAULT '[]', flags TEXT NOT NULL DEFAULT '', data BLOB,
   uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS attendance_sheets(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '', data BLOB, note TEXT NOT NULL DEFAULT '',
+  uploaded_by INTEGER REFERENCES users(id), uploaded_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS resolutions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
   number TEXT NOT NULL, subject TEXT NOT NULL, text TEXT NOT NULL, moved_by TEXT NOT NULL DEFAULT '',
@@ -323,6 +327,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub) WHERE go
 CREATE INDEX IF NOT EXISTS idx_tokens_user ON auth_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_gp_hist_user ON user_gp_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_roll_gp ON voter_rolls(gp_id, epic_last4);
+CREATE INDEX IF NOT EXISTS idx_sheets_meeting ON attendance_sheets(meeting_id);
 """
 
 # Tables of earlier versions that held sample records; removed when upgrading to version 3.
@@ -444,6 +449,12 @@ def _init_schema(con):
 
 
 PAI_DIR = Path(__file__).resolve().parent / "data"
+# PAI rounds by reporting year. PAI 3.0 (FY 2025-26) was launched by the Ministry of Panchayati Raj on 4 Dec 2026; its
+# data is being entered and validated, and no scores were published as of 6 Dec 2026 (pai.gov.in lists 2023-24 and 2022-23
+# only). When a data file with "2025-26" arrives (tools/fetch_pai.py --years 3), it becomes the latest round automatically.
+PAI_ROUNDS = {"2022-23": "PAI 1.0", "2023-24": "PAI 2.0", "2025-26": "PAI 3.0"}
+PAI3_STATUS = {"name": "PAI 3.0", "year": "2025-26", "launched": "2026-12-04", "published": False,
+               "checked_on": "2026-12-06", "portal": "https://pai.gov.in"}
 
 
 def load_pai(con, in_tx=False):
@@ -461,7 +472,11 @@ def load_pai(con, in_tx=False):
         data = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
         state = data.get("state", "Tamil Nadu")
         years = data["years"]
-        y2, y1 = years.get("2023-24", {}), years.get("2022-23", {})
+        order = sorted((y for y in years if years[y]), reverse=True)  # newest round first, e.g. 2025-26, 2023-24
+        latest, prev = (order + [None, None])[:2]
+        y2, y1 = years.get(latest, {}) if latest else {}, years.get(prev, {}) if prev else {}
+        rounds = {"latest": {"name": PAI_ROUNDS.get(latest, "PAI " + str(latest)), "year": latest} if latest else None,
+                  "previous": {"name": PAI_ROUNDS.get(prev, "PAI " + str(prev)), "year": prev} if prev else None}
         recs = []
         for d in data["districts"]:
             for b in d["blocks"]:
@@ -486,8 +501,9 @@ def load_pai(con, in_tx=False):
                         tuple(v for r in chunk for v in r))
         con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", ("pai_loaded:" + f.name, stamp))
         con.execute("UPDATE settings SET value=? WHERE key=?", (stamp, "pai_loaded:" + f.name))
-        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('pai_meta',?)", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
-        con.execute("UPDATE settings SET value=? WHERE key='pai_meta'", (json.dumps({"source": data["source"], "fetched_at": data["fetched_at"]}),))
+        meta = json.dumps({"source": data["source"], "fetched_at": data["fetched_at"], **rounds})
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('pai_meta',?)", (meta,))
+        con.execute("UPDATE settings SET value=? WHERE key='pai_meta'", (meta,))
         if not in_tx:
             con.execute("COMMIT")
 
