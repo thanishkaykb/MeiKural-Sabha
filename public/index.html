@@ -196,6 +196,9 @@ dialog .mb{padding:18px}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:600}
  .rows .r{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto}}
 @media(display-mode:standalone){.util,.tick{display:none}}
+/* Phones and the installed app: a small round sun/moon button in the header switches light/dark (the top bar button is hidden there). */
+.thIcon{display:none;width:40px;height:40px;flex:0 0 40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.15rem;line-height:1;cursor:pointer;padding:0;align-items:center;justify-content:center}
+@media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .hc{--mute:var(--ink);--line:light-dark(#000,#fff)}.hc .tile,.hc .card,.hc .kpi{border-width:2px}
 /* ---- v3 shell ---- */
@@ -489,6 +492,7 @@ dialog.wide{max-width:860px}
   <div class="wrap">
     <a class="brand" href="#home"><img src="icon.svg" alt=""><div><span class="tn">மெய்க்குரல் சபா</span><b data-i="brand_name">MeiKural Sabha</b><span data-i="tag">Trust Through Transparency</span></div></a>
     <div class="hd-act">
+      <button class="thIcon" type="button" id="thb2" aria-pressed="false" aria-label="Light mode" title="Light mode"><span aria-hidden="true" class="thi">☀</span></button>
       <button class="btn s installBtn" type="button" id="hdrInstall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span data-i="download_app">Download App</span></button>
       <div class="userchip" id="userBox" hidden>
         <div class="who"><b id="uName"></b><small><span class="role" id="uRole"></span><br><span id="uGp"></span></small></div>
@@ -4331,8 +4335,9 @@ hcBtn.addEventListener("click", () => { const on = document.documentElement.clas
 // Light/dark: follows the phone's setting until the person picks one. Only the page background and text swap; brand colours stay.
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (document.documentElement.dataset.theme || (darkMQ.matches ? "dark" : "light")) === "dark";
-const showTheme = () => { const b = $("#thb"), d = isDark(); b.setAttribute("aria-pressed", !d); b.querySelector(".thi").textContent = d ? "☀" : "☾"; const l = b.querySelector("[data-i]"); l.dataset.i = d ? "light_mode" : "dark_mode"; l.textContent = t(l.dataset.i); };
-$("#thb").addEventListener("click", () => { const n = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = n; store.set("sp_theme", n); showTheme(); });
+// Two buttons share this: the labelled one in the top bar and the icon-only sun/moon in the header on phones.
+const showTheme = () => { const d = isDark(), k = d ? "light_mode" : "dark_mode"; ["#thb", "#thb2"].forEach(q => { const b = $(q); if (!b) return; b.setAttribute("aria-pressed", !d); b.querySelector(".thi").textContent = d ? "☀" : "☾"; const l = b.querySelector("[data-i]"); if (l) { l.dataset.i = k; l.textContent = t(k); } else { b.dataset.ia = k; b.setAttribute("aria-label", t(k)); b.title = t(k); } }); };
+["#thb", "#thb2"].forEach(q => $(q) && $(q).addEventListener("click", () => { const n = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = n; store.set("sp_theme", n); showTheme(); }));
 darkMQ.addEventListener && darkMQ.addEventListener("change", showTheme); showTheme();
 bindInstall();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("/sw.js").catch(() => {});

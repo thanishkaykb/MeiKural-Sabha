@@ -196,5 +196,8 @@ dialog .mb{padding:18px}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:600}
  .rows .r{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto}}
 @media(display-mode:standalone){.util,.tick{display:none}}
+/* Phones and the installed app: a small round sun/moon button in the header switches light/dark (the top bar button is hidden there). */
+.thIcon{display:none;width:40px;height:40px;flex:0 0 40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.15rem;line-height:1;cursor:pointer;padding:0;align-items:center;justify-content:center}
+@media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .hc{--mute:var(--ink);--line:light-dark(#000,#fff)}.hc .tile,.hc .card,.hc .kpi{border-width:2px}

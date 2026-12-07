@@ -1511,8 +1511,9 @@ hcBtn.addEventListener("click", () => { const on = document.documentElement.clas
 // Light/dark: follows the phone's setting until the person picks one. Only the page background and text swap; brand colours stay.
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (document.documentElement.dataset.theme || (darkMQ.matches ? "dark" : "light")) === "dark";
-const showTheme = () => { const b = $("#thb"), d = isDark(); b.setAttribute("aria-pressed", !d); b.querySelector(".thi").textContent = d ? "☀" : "☾"; const l = b.querySelector("[data-i]"); l.dataset.i = d ? "light_mode" : "dark_mode"; l.textContent = t(l.dataset.i); };
-$("#thb").addEventListener("click", () => { const n = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = n; store.set("sp_theme", n); showTheme(); });
+// Two buttons share this: the labelled one in the top bar and the icon-only sun/moon in the header on phones.
+const showTheme = () => { const d = isDark(), k = d ? "light_mode" : "dark_mode"; ["#thb", "#thb2"].forEach(q => { const b = $(q); if (!b) return; b.setAttribute("aria-pressed", !d); b.querySelector(".thi").textContent = d ? "☀" : "☾"; const l = b.querySelector("[data-i]"); if (l) { l.dataset.i = k; l.textContent = t(k); } else { b.dataset.ia = k; b.setAttribute("aria-label", t(k)); b.title = t(k); } }); };
+["#thb", "#thb2"].forEach(q => $(q) && $(q).addEventListener("click", () => { const n = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = n; store.set("sp_theme", n); showTheme(); }));
 darkMQ.addEventListener && darkMQ.addEventListener("change", showTheme); showTheme();
 bindInstall();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("/sw.js").catch(() => {});
