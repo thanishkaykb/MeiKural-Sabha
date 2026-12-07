@@ -554,5 +554,7 @@
 "nt_sms_failed": "{n} SMS could not be sent.",
 "adm_st_sms_ok": "SMS sending is set up",
 "adm_st_sms_bad": "SMS sending is not set up (add SMSGATE_USERNAME, SMSGATE_PASSWORD in Vercel, then redeploy)",
-"nt_sms_skipped": "{n} SMS were not sent: today's limit of {m} SMS is reached. Send again tomorrow."
+"nt_sms_skipped": "{n} SMS were not sent: today's limit of {m} SMS is reached. Send again tomorrow.",
+"light_mode": "Light mode",
+"dark_mode": "Dark mode"
 }

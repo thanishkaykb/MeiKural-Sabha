@@ -6,6 +6,8 @@
 <title>MeiKural Sabha Portal</title>
 <meta name="description" content="MeiKural Sabha – citizen-verified Gram Sabha, Panchayat transparency, Mahila Sabha, health camps and grievance portal.">
 <meta name="theme-color" content="#7a1f2b">
+<!-- Saved light/dark choice and contrast mode, applied before the page paints so it never flashes the other theme. -->
+<script>try{var _t=JSON.parse(localStorage.getItem("sp_theme"));if(_t==="light"||_t==="dark")document.documentElement.dataset.theme=_t;if(JSON.parse(localStorage.getItem("sp_hc")))document.documentElement.classList.add("hc")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -169,10 +171,10 @@ ul.chk li::before{content:"✓";position:absolute;left:4px;color:var(--ok);font-
 .steps li::before{content:counter(s);position:absolute;left:0;top:4px;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#2a0b10;font-weight:800;display:grid;place-items:center;font-size:.85rem}
 .feat{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.feat span{background:#ffffff1a;border:1px solid #ffffff33;border-radius:999px;padding:4px 12px;font-size:.85rem}
 /* footer */
-footer{background:#1a0a0d;color:#d9cdca;font-size:.88rem}
+footer{background:light-dark(#ffffff,#1a0a0d);color:light-dark(#3a3034,#d9cdca);border-top:1px solid var(--line);font-size:.88rem}
 footer .wrap{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:24px;padding-block:40px}
-footer h4{color:#fff;margin:0 0 10px}footer a{color:#d9cdca;text-decoration:none;display:block;padding:3px 0}footer a:hover{color:var(--gold)}
-.foot2{border-top:1px solid #3a2a2d;padding:14px 0;font-size:.8rem;color:#a99c99}
+footer h4{color:light-dark(#1d1a1c,#fff);margin:0 0 10px}footer a{color:light-dark(#3a3034,#d9cdca);text-decoration:none;display:block;padding:3px 0}footer a:hover{color:light-dark(var(--m2),var(--gold))}
+.foot2{border-top:1px solid light-dark(#e4dcd6,#3a2a2d);padding:14px 0;font-size:.8rem;color:light-dark(#5d5559,#a99c99)}
 .foot2 .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;padding-block:0}
 .demo{font-size:.8rem;color:var(--mute);margin-top:10px}
 /* modal */

@@ -2,7 +2,7 @@ const I18N = {};
 I18N.en = {
 n_hrm: "Health ReportMate", hrm_desc: "Your Health, Your Understanding. Private medical reports explained in simple words, family health records and reminders. Only you can see them.", hrm_open: "Open Health ReportMate →",
 _name: "English", _locale: "en-IN", _dir: "ltr",
-skip: "Skip to main content", tagline: "Citizen-verified Gram Sabha and Panchayat governance", contrast: "Contrast", tag: "Smart Gram Sabha & Panchayat Portal",
+skip: "Skip to main content", tagline: "Citizen-verified Gram Sabha and Panchayat governance", contrast: "Contrast", light_mode: "Light mode", dark_mode: "Dark mode", tag: "Smart Gram Sabha & Panchayat Portal",
 download_app: "Download App", password: "Password", sign_out: "Sign out",
 footer_about: "A citizen-verified Gram Sabha and smart Panchayat governance platform for PAI Theme 8 – Panchayat with Good Governance.",
 data_sources: "Data sources", footer_note: "Independent citizen platform. Not affiliated with the Government of India or the Government of Tamil Nadu.",
