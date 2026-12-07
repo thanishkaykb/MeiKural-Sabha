@@ -1505,7 +1505,15 @@ function bindInstall() { $$(".installBtn").forEach(b => { if (b.dataset.bound) r
 $$(".langSel").forEach(s => { s.innerHTML = LANG_ORDER.filter(k => I18N[k]).map(k => `<option value="${k}" lang="${k}">${k === "en" ? "English" : I18N[k]._name + " - " + I18N[k]._en}</option>`).join(""); s.addEventListener("change", async e => { const l = e.target.value; await loadLang(l); LANG = l; store.set("sp_lang", LANG); applyLang(); render(); }); });
 let fs = store.get("sp_fs", 1); const setFs = x => { fs = Math.min(1.3, Math.max(0.875, x)); document.documentElement.style.setProperty("--fs", fs); store.set("sp_fs", fs); }; setFs(fs);
 $("#fsm").addEventListener("click", () => setFs(fs - 0.0625)); $("#fs0").addEventListener("click", () => setFs(1)); $("#fsp").addEventListener("click", () => setFs(fs + 0.0625));
-$("#hcb").addEventListener("click", e => e.target.setAttribute("aria-pressed", document.documentElement.classList.toggle("hc")));
+// Contrast mode and the light/dark choice are remembered on this device (applied early in head.html).
+const hcBtn = $("#hcb"); hcBtn.setAttribute("aria-pressed", document.documentElement.classList.contains("hc"));
+hcBtn.addEventListener("click", () => { const on = document.documentElement.classList.toggle("hc"); hcBtn.setAttribute("aria-pressed", on); store.set("sp_hc", on); });
+// Light/dark: follows the phone's setting until the person picks one. Only the page background and text swap; brand colours stay.
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme || (darkMQ.matches ? "dark" : "light")) === "dark";
+const showTheme = () => { const b = $("#thb"), d = isDark(); b.setAttribute("aria-pressed", !d); b.querySelector(".thi").textContent = d ? "☀" : "☾"; const l = b.querySelector("[data-i]"); l.dataset.i = d ? "light_mode" : "dark_mode"; l.textContent = t(l.dataset.i); };
+$("#thb").addEventListener("click", () => { const n = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = n; store.set("sp_theme", n); showTheme(); });
+darkMQ.addEventListener && darkMQ.addEventListener("change", showTheme); showTheme();
 bindInstall();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyLang();

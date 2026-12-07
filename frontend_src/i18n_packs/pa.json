@@ -1168,5 +1168,7 @@
 "nt_sms_failed": "{n} SMS ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ।",
 "adm_st_sms_ok": "SMS ਭੇਜਣਾ ਸੈੱਟ ਹੈ",
 "adm_st_sms_bad": "SMS ਭੇਜਣਾ ਸੈੱਟ ਨਹੀਂ ਹੈ (Vercel ਵਿੱਚ SMSGATE_USERNAME, SMSGATE_PASSWORD ਜੋੜੋ, ਫਿਰ Redeploy ਕਰੋ)",
-"nt_sms_skipped": "{n} SMS ਨਹੀਂ ਭੇਜੇ ਗਏ: ਅੱਜ ਦੀ {m} SMS ਸੀਮਾ ਪੂਰੀ ਹੋ ਗਈ। ਕੱਲ੍ਹ ਫਿਰ ਭੇਜੋ।"
+"nt_sms_skipped": "{n} SMS ਨਹੀਂ ਭੇਜੇ ਗਏ: ਅੱਜ ਦੀ {m} SMS ਸੀਮਾ ਪੂਰੀ ਹੋ ਗਈ। ਕੱਲ੍ਹ ਫਿਰ ਭੇਜੋ।",
+"light_mode": "ਲਾਈਟ ਮੋਡ",
+"dark_mode": "ਡਾਰਕ ਮੋਡ"
 }
