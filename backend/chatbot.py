@@ -82,6 +82,7 @@ _IDX_LOCK = threading.Lock()
 _OFFICIAL_TEXT = None
 _ANSWERS: dict = {}  # same question, same language, anonymous visitor: reuse the AI's answer for 10 minutes
 HOWTO = r"\bhow\b(?! many| much)|sign ?in|log ?in|register|check ?in|password|website|\bsite\b|\bapp\b|\bpage\b|language|download|எப்படி|பதிவு|कैसे|लॉगिन"
+SITE_HOWTO = r"sign ?in|log ?in|register|check ?in|password|website|\bsite\b|\bapp\b|\bpage\b|download|लॉगिन|பதிவு|உள்நுழை"
 SITE_WORDS = r"meikural|sabha|panchayat|ooratchi|grievance|complaint|meeting|attendance|official|camp|notice|budget|work|ward|" \
              r"ஊராட்சி|பஞ்சாயத்து|சபை|புகார்|குறை|கூட்ட|अधिकारी|पंचायत|शिकायत|बैठक|सभा"
 PLACE_CUES = r"ஊராட்சி|பஞ்சாயத்து|மாவட்ட|ஒன்றிய|கிராம|ஊர்|பகுதி|पंचायत|ज़िला|जिला|गांव|गाँव|ब्लॉक|పంచాయతీ|జిల్లా|ಪಂಚಾಯತಿ|ಜಿಲ್ಲೆ|" \
@@ -483,8 +484,8 @@ WHAT TO ANSWER:
    official website is final because rules change. You may add well-known facts about a scheme that is not in the list.
 3. Anything else (general knowledge, news, sports, prices, weather, science, technology, history, how to do something, farming,
    health basics, education, money, maths, definitions, jokes, small talk): answer helpfully and accurately from your own knowledge.
-   Use Google Search
-   for anything recent or that you are not sure of, and give the date for figures that change (prices, scores, weather). For medical, legal or money decisions give general
+   When Google Search is available, use it for anything recent and give the date for figures that change (prices, scores,
+   weather). Without it, for something that may have changed recently, give what you know and say "as of" its date in a few words. For medical, legal or money decisions give general
    information and suggest a doctor, lawyer or the right office. In an emergency, give 112 (police/any emergency) or 108 (ambulance).
 STYLE: Answer exactly what was asked, briefly (usually 2 to 6 sentences, or a short numbered list for steps). Plain text: no tables,
 no headings, no markdown symbols. Keep place and scheme names recognisable (you may add the English name in brackets once).
@@ -642,7 +643,8 @@ def transcribe_audio(data: bytes, mime: str, hint: str):
               f"The website is set to {LANG_NAMES.get(hint, 'English')}, which is a hint only.")
     if llm.provider() == "gemini":
         out = llm.gemini_generate([{"role": "user", "parts": [{"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}},
-                                                              {"text": prompt}]}], max_tokens=2048, temperature=0, json_mode=True)
+                                                              {"text": prompt}]}], max_tokens=2048, temperature=0, json_mode=True,
+                                  thinking_level="low", fast=True, timeout=20)
         try:
             j = json.loads(out[out.find("{"): out.rfind("}") + 1])
         except ValueError:
@@ -737,30 +739,74 @@ def ai_available():
     return llm.provider() is not None
 
 
-def ai_complete(system, user, history, max_tokens=900, search=False, budget=18):
-    """One fast AI answer. Gemini runs with a low thinking level (real-time chat) and, for general questions, may check
-    Google Search so that facts and current events are right. Returns None when the AI is busy or not reachable."""
+# Questions whose answer changes over time (news, prices, scores, who holds an office now): these are checked with Google
+# Search. Everything else is answered straight from the fast model's knowledge or this site's FACTS, in a second or two.
+FRESH = re.compile(
+    r"\b(today|tonight|now|right now|currently|current|latest|recent|recently|newest|news|update|this (week|month|year)|"
+    r"yesterday|tomorrow|live|score|scores|price|prices|rate|rates|cost|weather|forecast|rain|temperature|election|elections|"
+    r"result|results|won|win|winner|winners|match|vs|stock|sensex|nifty|gold|silver|petrol|diesel|dollar|rupee|exchange|"
+    r"president|prime minister|pm|chief minister|cm|minister|governor|ceo|captain|coach|collector|mla|mp|chairman|chairperson|"
+    r"leader|head of|mayor|champion|holiday|holidays|release|released|launch|launched|died|death|age of|how old|"
+    r"buy|laptop|smartphone|car|bike|scooter|under \d+|20[2-3][0-9])\b|"
+    r"இன்று|இப்போது|தற்போது|தற்போதைய|சமீப|புதிய|செய்தி|விலை|வானிலை|மழை|தேர்தல்|முடிவு|வென்ற|முதல்வர்|முதலமைச்சர்|அமைச்சர்|பிரதமர்|ஆளுநர்|"
+    r"आज|अभी|वर्तमान|ताज़ा|ताजा|नवीनतम|खबर|समाचार|कीमत|दाम|भाव|मौसम|बारिश|चुनाव|नतीजे|परिणाम|जीत|मुख्यमंत्री|प्रधानमंत्री|मंत्री|राज्यपाल|"
+    r"ఈరోజు|ధర|వార్త|ముఖ్యమంత్రి|ప్రధాని|ಇಂದು|ಬೆಲೆ|ಸುದ್ದಿ|ಮುಖ್ಯಮಂತ್ರಿ|ഇന്ന്|വില|വാർത്ത|മുഖ്യമന്ത്രി|আজ|দাম|খবর|মুখ্যমন্ত্রী|"
+    r"આજે|ભાવ|સમાચાર|ਅੱਜ|ਕੀਮਤ|ਖ਼ਬਰ|ଆଜି|ଦର|ଖବର|آج|قیمت|خبر|وزیر", re.I)
+
+
+def needs_search(msg):
+    return bool(FRESH.search(msg or ""))
+
+
+_POOL = None
+
+
+def _pool():
+    global _POOL
+    if _POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="chat-ai")
+    return _POOL
+
+
+def ai_complete(system, user, history, max_tokens=700, search=False, budget=12, hedge_after=5.0):
+    """One quick AI answer, or None when the AI is busy or not reachable.
+    Gemini runs on the fast chat models with a low thinking level. search=True (questions about recent things) lets the
+    model check Google Search; if that has not answered within hedge_after seconds, a plain answer is asked for at the
+    same time and whichever comes back first is used, so a slow search never keeps the visitor waiting."""
     from health_reportmate.services import llm
     if llm.provider() == "gemini":
         contents = [{"role": "user" if h["role"] == "user" else "model", "parts": [{"text": h["text"]}]} for h in history]
         contents.append({"role": "user", "parts": [{"text": user}]})
-        t0 = time.time()
-        try:
+        t_end = time.time() + budget
+
+        def call(with_search):
+            left = t_end - time.time()
             return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 2, temperature=0.2, thinking_level="low",
-                                       search=search, timeout=budget, deadline=time.time() + budget + 2)
-        except llm.LLMError as e:
-            print(f"[chat] gemini failed: {e}", flush=True)
-        left = budget - (time.time() - t0)
-        if search and left > 6:  # Search grounding can be refused or slow on some keys/models: ask once more without it
-            try:
-                return llm.gemini_generate(contents, system=system, max_tokens=max_tokens * 2, temperature=0.2, thinking_level="low",
-                                           timeout=left, deadline=time.time() + left)
-            except llm.LLMError as e:
-                print(f"[chat] gemini (no search) failed: {e}", flush=True)
+                                       search=with_search, fast=True, timeout=left, deadline=t_end + 2)
+
+        from concurrent.futures import FIRST_COMPLETED, wait
+        t0 = time.time()
+        jobs = {_pool().submit(call, search): search}
+        hedged = not search
+        while jobs and time.time() < t_end:
+            done, _ = wait(list(jobs), timeout=max(0.05, (hedge_after - (time.time() - t0)) if not hedged else (t_end - time.time())),
+                           return_when=FIRST_COMPLETED)
+            for f in done:
+                kind = jobs.pop(f)
+                try:
+                    out = f.result()
+                    print(f"[chat] ai {'search' if kind else 'plain'} answered in {int((time.time() - t0) * 1000)} ms", flush=True)
+                    return out
+                except llm.LLMError as e:
+                    print(f"[chat] gemini {'search' if kind else 'plain'} failed after {int((time.time() - t0) * 1000)} ms: {e}", flush=True)
+            if not hedged and (not jobs or time.time() - t0 >= hedge_after) and t_end - time.time() > 2:
+                hedged = True  # search is slow or was refused: ask for a plain answer too
+                jobs[_pool().submit(call, False)] = False
         if not os.environ.get("OPENAI_API_KEY"):
             return None
         try:  # a second AI service, if the administrator added one
-            return llm.complete_openai(system, user, history, max_tokens=max_tokens)
+            return llm.complete_openai(system, user, history, max_tokens=max_tokens, timeout=8)
         except Exception as e:  # noqa: BLE001
             print(f"[chat] openai fallback failed: {e}", flush=True)
             return None
@@ -813,7 +859,7 @@ def ai_extract_places(text):
     from health_reportmate.services import llm
     out = ai_complete("Extract the names of places in Tamil Nadu (districts, blocks, villages, towns) from the message and write "
                       "each in English (Latin) letters as commonly spelt. Reply with the names separated by commas, or NONE.",
-                      text, [], max_tokens=120, budget=7)
+                      text, [], max_tokens=120, budget=5)
     if not out or "NONE" in out.upper()[:6]:
         return ""
     return out.strip()[:300]
@@ -900,7 +946,7 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
 
         reply = None
         if use_ai:
-            ck = (lang, norm(msg), tuple(places), voice) if not history and not user else None
+            ck = (lang, norm(msg), tuple(places), voice, (user or {}).get("role"), (user or {}).get("gp_id")) if not history else None
             hit = _ANSWERS.get(ck) if ck else None
             if hit and hit[0] > time.time():
                 reply = hit[1]
@@ -933,17 +979,17 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
                 "today": datetime.now(IST).strftime("%d %b %Y")})
             prompt = "FACTS:\n" + json.dumps(facts, ensure_ascii=False, separators=(",", ":"), default=str) + "\n\nQUESTION: " + msg
             hist = [{"role": h.role, "text": h.text[:800]} for h in history[-6:]]
-            # Google Search is always allowed: the model looks things up whenever the FACTS and its own knowledge are not
-            # enough (current events, prices, anything general), and skips it for questions the FACTS answer.
+            # Google Search only for things that change (news, prices, who holds an office now): it takes several seconds,
+            # and the FACTS or the model's own knowledge answer everything else correctly in one or two.
             reply = ai_complete(SYSTEM.format(lang=LANG_NAMES.get(lang, "English"), voice=VOICE_NOTE if voice else ""), prompt, hist,
-                                search=True, max_tokens=500 if voice else 900)
+                                search=not places and not re.search(SITE_HOWTO, msg, re.I) and needs_search(msg), max_tokens=350 if voice else 700)
             if reply and ck:
                 if len(_ANSWERS) > 500:
                     _ANSWERS.clear()
                 _ANSWERS[ck] = (time.time() + 600, reply)
         web = None
         if not reply and not places and not scheme_q and not re.search(HOWTO, msg, re.I):
-            web = web_lookup(msg, lang_of_text(msg, lang))
+            web = web_lookup(msg, lang_of_text(msg, lang), budget=4)
             if web:
                 reply = web["text"] + "\n\n" + web["source"]
         if not use_ai or not reply or web:

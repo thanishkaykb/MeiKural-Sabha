@@ -275,11 +275,72 @@ def test_general_question_small_prompt_with_search(c, monkeypatch):
     monkeypatch.setattr(llm, "gemini_generate", fake)
     ask(c, "Who invented the telephone?")
     prompt, kw = calls[-1]
-    assert kw.get("search") is True and kw.get("thinking_level") == "low"
+    # Fixed knowledge: the fast model answers at once, no Google Search round-trip
+    assert kw.get("search") is False and kw.get("thinking_level") == "low" and kw.get("fast") is True
     assert "schemes_on_this_site" not in prompt and "site_guide" not in prompt and len(prompt) < 1500
     calls.clear()
     ask(c, "இன்று வானிலை எப்படி இருக்கும்?")  # Tamil, no place named: one AI call, no place-name extraction step
-    assert len(calls) == 1
+    assert len(calls) == 1 and calls[-1][1].get("search") is True  # weather changes: checked with Google Search
     calls.clear()
     ask(c, "schemes for farmers")
-    assert calls[-1][1].get("search") is True and "schemes_on_this_site" in calls[-1][0]
+    assert calls[-1][1].get("search") is False and "schemes_on_this_site" in calls[-1][0]
+    calls.clear()
+    ask(c, "Who is the current chief minister of Tamil Nadu?")
+    assert calls[-1][1].get("search") is True
+
+
+def test_slow_search_is_hedged_with_a_plain_answer(c, monkeypatch):
+    """A Google Search answer that takes too long does not hold the reply: a plain answer is asked for alongside."""
+    import time as _t
+    chatbot._ANSWERS.clear()
+
+    def fake(contents, system=None, **kw):
+        if kw.get("search"):
+            _t.sleep(3)
+            return "Slow searched answer."
+        return "Quick answer."
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm, "gemini_generate", fake)
+    t0 = _t.time()
+    out = chatbot.ai_complete("sys", "latest news on ISRO", [], search=True, hedge_after=0.5, budget=6)
+    assert out == "Quick answer." and _t.time() - t0 < 2
+
+
+def test_search_failure_gets_plain_answer_at_once(monkeypatch):
+    def fake(contents, system=None, **kw):
+        if kw.get("search"):
+            raise llm.LLMError("search refused")
+        return "Plain."
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm, "gemini_generate", fake)
+    assert chatbot.ai_complete("sys", "today's gold price", [], search=True, hedge_after=5, budget=6) == "Plain."
+
+
+def test_fast_models_skip_retired_and_busy(monkeypatch):
+    """Chat uses Flash-Lite first; a retired (404) or out-of-quota (429) model moves on to the next and the one that
+    answered is remembered."""
+    seen = []
+
+    class R:
+        def __init__(self, code, body):
+            self.status_code, self._b, self.text = code, body, str(body)
+
+        def json(self):
+            return self._b
+
+    def post(url, headers=None, json=None, timeout=None):
+        model = url.split("/models/")[1].split(":")[0]
+        seen.append(model)
+        if model == llm.GEMINI_FAST[0]:
+            return R(404, {})
+        if model == llm.GEMINI_FAST[1]:
+            return R(429, {})
+        return R(200, {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]})
+    monkeypatch.delenv("GEMINI_CHAT_MODEL", raising=False)
+    monkeypatch.setattr(llm.requests, "post", post)
+    llm._working_model.clear()
+    assert llm.gemini_generate([{"role": "user", "parts": [{"text": "hi"}]}], key="k2", fast=True) == "OK"
+    assert seen == llm.GEMINI_FAST[:3] and "lite" in seen[0]
+    seen.clear()
+    llm.gemini_generate([{"role": "user", "parts": [{"text": "hi"}]}], key="k2", fast=True)
+    assert seen == [llm.GEMINI_FAST[2]]
