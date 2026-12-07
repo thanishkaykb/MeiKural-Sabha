@@ -10,7 +10,10 @@ import requests
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 # Tried in order when GEMINI_MODEL is not set or stops working (Google retires models regularly;
 # gemini-2.5-flash shuts down on 16 Oct 2026). "gemini-flash-latest" always points at the current Flash model.
-GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+# Real-time chat: the fastest current models first ("Flash-Lite" answers in about a second; the full Flash models think
+# longer). GEMINI_CHAT_MODEL overrides the first choice.
+GEMINI_FAST = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-flash-latest"]
 _working_model = {}
 
 
@@ -34,6 +37,11 @@ def _gemini_candidates():
     first = os.environ.get("GEMINI_MODEL", "").strip()
     out = [first] if first else []
     return out + [m for m in GEMINI_FALLBACKS if m != first]
+
+
+def fast_candidates():
+    first = os.environ.get("GEMINI_CHAT_MODEL", "").strip()
+    return ([first] if first else []) + [m for m in GEMINI_FAST if m != first]
 
 
 def _explain(status, body):
@@ -64,15 +72,17 @@ def _gen_config(model, base, thinking_level, thinking_budget):
 
 
 def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key=None, json_mode=False, thinking_budget=None,
-                    timeout=90, deadline=None, thinking_level=None, search=False, models=None):
+                    timeout=90, deadline=None, thinking_level=None, search=False, models=None, fast=False):
     """Call Gemini, trying current models in order. Returns text; raises LLMError with a readable message.
     thinking_level="low" keeps answers fast (real-time chat); search=True lets the model check Google Search
-    for facts it is unsure of (current events, general knowledge)."""
+    for facts it is unsure of (current events, general knowledge). fast=True uses the quick chat models.
+    The model that answered is remembered per key, so later calls skip retired models."""
     key = key or os.environ.get("GEMINI_API_KEY")
+    slot = (key, "fast") if fast else key
     base = {"temperature": temperature, "maxOutputTokens": max_tokens}
     if json_mode:
         base["responseMimeType"] = "application/json"
-    candidates = models or ([_working_model[key]] if key in _working_model else _gemini_candidates())
+    candidates = models or ([_working_model[slot]] if slot in _working_model else fast_candidates() if fast else _gemini_candidates())
     last = "No Gemini model responded."
     for model in candidates:
         if deadline and time.time() > deadline - 3:  # the caller (a web request) cannot wait any longer
@@ -105,7 +115,13 @@ def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key
             break
         if r.status_code == 404:                       # model retired or not available to this key: try the next
             last = f"Model {model} is not available."
-            _working_model.pop(key, None)
+            if _working_model.pop(slot, None) and not models:  # the remembered model was retired: try the whole list
+                candidates.extend(m for m in (fast_candidates() if fast else _gemini_candidates()) if m not in candidates)
+            continue
+        if r.status_code in (429, 500, 502, 503, 504) and not models:
+            candidates.extend(m for m in (fast_candidates() if fast else _gemini_candidates()) if m not in candidates)
+        if r.status_code in (429, 500, 502, 503, 504) and model != candidates[-1]:  # busy or out of quota: the next model has its own
+            last = _explain(r.status_code, r.text)
             continue
         if r.status_code != 200:
             raise LLMError(_explain(r.status_code, r.text))
@@ -119,7 +135,7 @@ def gemini_generate(contents, system=None, max_tokens=2048, temperature=0.3, key
         if not text:
             raise LLMError("Gemini returned an empty answer. Try again, or use a clearer photo.")
         if not models:
-            _working_model[key] = model
+            _working_model[slot] = model
         return text
     raise LLMError(last + " The administrator can set GEMINI_MODEL to a current model from ai.google.dev/gemini-api/docs/models.")
 

@@ -161,14 +161,16 @@ def test_everyday_questions_get_no_unrelated_cards(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     seen = {}
 
-    def fake(system, user, history, max_tokens=900, search=False, budget=18):
+    def fake(system, user, history, max_tokens=700, search=False, budget=12):
         seen["search"] = search
         return "An answer."
     monkeypatch.setattr(chatbot, "ai_complete", fake)
     c = C()
-    for q in ("who is the prime minister of india", "how to grow tomatoes at home", "best mobile phone under 20000"):
+    # Things that change (office holders, phone prices) are checked with Google Search; fixed knowledge is answered at once
+    for q, srch in (("who is the prime minister of india", True), ("how to grow tomatoes at home", False),
+                    ("best mobile phone under 20000", True)):
         d = c.post("/api/chat", json={"message": q}, headers=H).json()
-        assert d["answer"] == "An answer." and d["cards"] == [] and seen["search"] is True, (q, d)
+        assert d["answer"] == "An answer." and d["cards"] == [] and seen["search"] is srch, (q, d)
     d = c.post("/api/chat", json={"message": "schemes for farmers"}, headers=H).json()
     assert any(x["type"] == "scheme" for x in d["cards"])
 
