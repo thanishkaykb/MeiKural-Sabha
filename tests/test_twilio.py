@@ -294,3 +294,31 @@ def test_gmail_sender_with_resend_is_flagged_and_gmail_smtp_goes_first(monkeypat
     assert mailer._backends() == ["smtp", "resend"]
     monkeypatch.setenv("SP_MAIL_FROM", "MeiKural Sabha <no-reply@meikural.in>")
     assert mailer._backends() == ["resend", "smtp"] and mailer.status()["warning"] == ""
+
+
+def test_notice_reaches_citizens_and_officials_officials_first_under_cap(monkeypatch):
+    monkeypatch.setenv("SP_SMS_BACKEND", "memory")
+    monkeypatch.setenv("SP_MAIL_BACKEND", "memory")
+    c = TestClient(main.app)
+    m = f"89{int(time.time()) % 100000000:08d}"
+    _register(c, m)
+    gp = c.get("/api/auth/me").json()["user"]["gp"]["id"]
+    om = f"88{int(time.time()) % 100000000:08d}"
+    o = _official(gp, om)
+    sms.OUTBOX.clear(); sms.WA_OUTBOX.clear()
+    info = o.get("/api/announcements").json()
+    assert info["officials"] >= 1
+    j = o.post("/api/announcements", json={"title": "Ward meeting moved", "email": True, "sms": True, "whatsapp": True}, headers=H).json()
+    to = [x["to"] for x in sms.OUTBOX]
+    assert m in to and om in to and len(to) == len(set(to))               # citizen and official, each once
+    assert {m, om} <= {x["to"] for x in sms.WA_OUTBOX}
+    assert j["officials"] >= 1 and j["sms_recipients"] == len(to)
+    # with room for only one SMS today, the official still gets it
+    monkeypatch.setenv("SMS_DAILY_LIMIT", "1")
+    monkeypatch.setattr(main, "_sms_sent_today", lambda con: 0)
+    sms.OUTBOX.clear()
+    j = o.post("/api/announcements", json={"title": "Second notice", "email": False, "sms": True}, headers=H).json()
+    assert len(sms.OUTBOX) == 1 and j["sms_skipped"] >= 1
+    first = sms.OUTBOX[0]["to"]
+    role = main.db.connect().execute("SELECT role FROM users WHERE mobile=?", (first,)).fetchone()["role"]
+    assert role != "citizen"

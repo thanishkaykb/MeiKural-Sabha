@@ -25,7 +25,10 @@
   "verify_optional": "Optional: confirm that {e} is yours. You can use everything without it.",
   "verify_my_email": "Verify my email",
   "verify_sent": "We sent a confirmation link to {e}. Open it to confirm. Check your spam folder too.",
-  "mail_public_sender": "SP_MAIL_FROM is a Gmail/Yahoo/Outlook address. Resend cannot send from those. Either verify your own domain in Resend and use an address on it, or send through Gmail: set SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER=your Gmail, SP_SMTP_PASSWORD=a Gmail app password."
+  "mail_public_sender": "SP_MAIL_FROM is a Gmail/Yahoo/Outlook address. Resend cannot send from those. Either verify your own domain in Resend and use an address on it, or send through Gmail: set SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER=your Gmail, SP_SMTP_PASSWORD=a Gmail app password.",
+  "nt_includes_officials": "Includes {n} Panchayat officials",
+  "nt_wa_skipped": "{n} WhatsApp messages not sent: today's limit of {m} is reached (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} emails not sent: one notice can email up to {m} people."
  },
  "ta": {
   "forgot_by_email": "மின்னஞ்சல் மூலம் மாற்று",
@@ -53,7 +56,10 @@
   "verify_optional": "விருப்பம்: {e} உங்களுடையது என உறுதிப்படுத்தலாம். இல்லாமலும் அனைத்தையும் பயன்படுத்தலாம்.",
   "verify_my_email": "என் மின்னஞ்சலைச் சரிபார்",
   "verify_sent": "{e} முகவரிக்கு உறுதிப்படுத்தும் இணைப்பு அனுப்பப்பட்டது. அதைத் திறக்கவும். ஸ்பேம் கோப்புறையையும் பார்க்கவும்.",
-  "mail_public_sender": "SP_MAIL_FROM ஒரு Gmail/Yahoo/Outlook முகவரி. Resend அவற்றிலிருந்து அனுப்ப முடியாது. Resend-இல் உங்கள் சொந்த டொமைனைச் சரிபார்க்கவும், அல்லது Gmail SMTP அமைக்கவும் (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)."
+  "mail_public_sender": "SP_MAIL_FROM ஒரு Gmail/Yahoo/Outlook முகவரி. Resend அவற்றிலிருந்து அனுப்ப முடியாது. Resend-இல் உங்கள் சொந்த டொமைனைச் சரிபார்க்கவும், அல்லது Gmail SMTP அமைக்கவும் (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password).",
+  "nt_includes_officials": "{n} பஞ்சாயத்து அலுவலர்களும் அடங்குவர்",
+  "nt_wa_skipped": "{n} WhatsApp செய்திகள் அனுப்பப்படவில்லை: இன்றைய வரம்பு {m} எட்டப்பட்டது (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} மின்னஞ்சல்கள் அனுப்பப்படவில்லை: ஒரு அறிவிப்பு {m} பேர் வரை மட்டுமே."
  },
  "hi": {
   "forgot_by_email": "ईमेल से रीसेट करें",
@@ -81,7 +87,10 @@
   "verify_optional": "वैकल्पिक: पुष्टि करें कि {e} आपका है। इसके बिना भी आप सब कुछ इस्तेमाल कर सकते हैं।",
   "verify_my_email": "मेरा ईमेल सत्यापित करें",
   "verify_sent": "{e} पर पुष्टि लिंक भेजा गया है। उसे खोलें। स्पैम फ़ोल्डर भी देखें।",
-  "mail_public_sender": "SP_MAIL_FROM एक Gmail/Yahoo/Outlook पता है। Resend इनसे नहीं भेज सकता। Resend में अपना डोमेन सत्यापित करें, या Gmail SMTP सेट करें (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।"
+  "mail_public_sender": "SP_MAIL_FROM एक Gmail/Yahoo/Outlook पता है। Resend इनसे नहीं भेज सकता। Resend में अपना डोमेन सत्यापित करें, या Gmail SMTP सेट करें (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।",
+  "nt_includes_officials": "{n} पंचायत अधिकारी भी शामिल",
+  "nt_wa_skipped": "{n} WhatsApp संदेश नहीं भेजे गए: आज की सीमा {m} पूरी हो गई (WHATSAPP_DAILY_LIMIT)।",
+  "nt_email_skipped": "{n} ईमेल नहीं भेजे गए: एक सूचना अधिकतम {m} लोगों को जाती है।"
  },
  "te": {
   "forgot_by_email": "ఈమెయిల్ ద్వారా రీసెట్",
@@ -109,7 +118,10 @@
   "verify_optional": "ఐచ్ఛికం: {e} మీదేనని నిర్ధారించండి. అది లేకుండానూ అన్నీ వాడవచ్చు.",
   "verify_my_email": "నా ఈమెయిల్ ధృవీకరించు",
   "verify_sent": "{e} కు నిర్ధారణ లింక్ పంపాము. దాన్ని తెరవండి. స్పామ్ ఫోల్డర్ కూడా చూడండి.",
-  "mail_public_sender": "SP_MAIL_FROM ఒక Gmail/Yahoo/Outlook చిరునామా. Resend వాటి నుండి పంపలేదు. Resend లో మీ డొమైన్ ధృవీకరించండి, లేదా Gmail SMTP సెట్ చేయండి (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)."
+  "mail_public_sender": "SP_MAIL_FROM ఒక Gmail/Yahoo/Outlook చిరునామా. Resend వాటి నుండి పంపలేదు. Resend లో మీ డొమైన్ ధృవీకరించండి, లేదా Gmail SMTP సెట్ చేయండి (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password).",
+  "nt_includes_officials": "{n} పంచాయతీ అధికారులు కూడా ఉన్నారు",
+  "nt_wa_skipped": "{n} WhatsApp సందేశాలు పంపలేదు: నేటి పరిమితి {m} చేరింది (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} ఈమెయిల్స్ పంపలేదు: ఒక నోటీసు గరిష్టంగా {m} మందికి."
  },
  "kn": {
   "forgot_by_email": "ಇಮೇಲ್ ಮೂಲಕ ಮರುಹೊಂದಿಸಿ",
@@ -137,7 +149,10 @@
   "verify_optional": "ಐಚ್ಛಿಕ: {e} ನಿಮ್ಮದೆಂದು ದೃಢೀಕರಿಸಿ. ಅದಿಲ್ಲದೆಯೂ ಎಲ್ಲವನ್ನೂ ಬಳಸಬಹುದು.",
   "verify_my_email": "ನನ್ನ ಇಮೇಲ್ ಪರಿಶೀಲಿಸಿ",
   "verify_sent": "{e} ಗೆ ದೃಢೀಕರಣ ಲಿಂಕ್ ಕಳುಹಿಸಲಾಗಿದೆ. ಅದನ್ನು ತೆರೆಯಿರಿ. ಸ್ಪ್ಯಾಮ್ ಫೋಲ್ಡರ್ ಸಹ ನೋಡಿ.",
-  "mail_public_sender": "SP_MAIL_FROM ಒಂದು Gmail/Yahoo/Outlook ವಿಳಾಸ. Resend ಅವುಗಳಿಂದ ಕಳುಹಿಸಲಾಗದು. Resend ನಲ್ಲಿ ನಿಮ್ಮ ಡೊಮೇನ್ ಪರಿಶೀಲಿಸಿ, ಅಥವಾ Gmail SMTP ಹೊಂದಿಸಿ (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)."
+  "mail_public_sender": "SP_MAIL_FROM ಒಂದು Gmail/Yahoo/Outlook ವಿಳಾಸ. Resend ಅವುಗಳಿಂದ ಕಳುಹಿಸಲಾಗದು. Resend ನಲ್ಲಿ ನಿಮ್ಮ ಡೊಮೇನ್ ಪರಿಶೀಲಿಸಿ, ಅಥವಾ Gmail SMTP ಹೊಂದಿಸಿ (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password).",
+  "nt_includes_officials": "{n} ಪಂಚಾಯತ್ ಅಧಿಕಾರಿಗಳೂ ಸೇರಿದ್ದಾರೆ",
+  "nt_wa_skipped": "{n} WhatsApp ಸಂದೇಶಗಳು ಹೋಗಿಲ್ಲ: ಇಂದಿನ ಮಿತಿ {m} ತಲುಪಿದೆ (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} ಇಮೇಲ್‌ಗಳು ಹೋಗಿಲ್ಲ: ಒಂದು ಸೂಚನೆ ಗರಿಷ್ಠ {m} ಜನರಿಗೆ."
  },
  "ml": {
   "forgot_by_email": "ഇമെയിൽ വഴി റീസെറ്റ്",
@@ -165,7 +180,10 @@
   "verify_optional": "ഐച്ഛികം: {e} നിങ്ങളുടേതാണെന്ന് സ്ഥിരീകരിക്കുക. ഇല്ലാതെയും എല്ലാം ഉപയോഗിക്കാം.",
   "verify_my_email": "എന്റെ ഇമെയിൽ സ്ഥിരീകരിക്കുക",
   "verify_sent": "{e} ലേക്ക് സ്ഥിരീകരണ ലിങ്ക് അയച്ചു. അത് തുറക്കുക. സ്പാം ഫോൾഡറും നോക്കുക.",
-  "mail_public_sender": "SP_MAIL_FROM ഒരു Gmail/Yahoo/Outlook വിലാസമാണ്. Resend-ന് അവയിൽ നിന്ന് അയയ്ക്കാനാവില്ല. Resend-ൽ സ്വന്തം ഡൊമെയ്ൻ സ്ഥിരീകരിക്കുക, അല്ലെങ്കിൽ Gmail SMTP സജ്ജമാക്കുക (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)."
+  "mail_public_sender": "SP_MAIL_FROM ഒരു Gmail/Yahoo/Outlook വിലാസമാണ്. Resend-ന് അവയിൽ നിന്ന് അയയ്ക്കാനാവില്ല. Resend-ൽ സ്വന്തം ഡൊമെയ്ൻ സ്ഥിരീകരിക്കുക, അല്ലെങ്കിൽ Gmail SMTP സജ്ജമാക്കുക (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password).",
+  "nt_includes_officials": "{n} പഞ്ചായത്ത് ഉദ്യോഗസ്ഥരും ഉൾപ്പെടുന്നു",
+  "nt_wa_skipped": "{n} WhatsApp സന്ദേശങ്ങൾ അയച്ചില്ല: ഇന്നത്തെ പരിധി {m} എത്തി (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} ഇമെയിലുകൾ അയച്ചില്ല: ഒരു അറിയിപ്പ് പരമാവധി {m} പേർക്ക്."
  },
  "bn": {
   "forgot_by_email": "ইমেলে রিসেট করুন",
@@ -193,7 +211,10 @@
   "verify_optional": "ঐচ্ছিক: {e} আপনার কিনা নিশ্চিত করুন। এটি ছাড়াও সব ব্যবহার করতে পারবেন।",
   "verify_my_email": "আমার ইমেল যাচাই করুন",
   "verify_sent": "{e}-এ নিশ্চিতকরণ লিংক পাঠানো হয়েছে। সেটি খুলুন। স্প্যাম ফোল্ডারও দেখুন।",
-  "mail_public_sender": "SP_MAIL_FROM একটি Gmail/Yahoo/Outlook ঠিকানা। Resend এগুলি থেকে পাঠাতে পারে না। Resend-এ নিজের ডোমেইন যাচাই করুন, অথবা Gmail SMTP সেট করুন (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।"
+  "mail_public_sender": "SP_MAIL_FROM একটি Gmail/Yahoo/Outlook ঠিকানা। Resend এগুলি থেকে পাঠাতে পারে না। Resend-এ নিজের ডোমেইন যাচাই করুন, অথবা Gmail SMTP সেট করুন (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।",
+  "nt_includes_officials": "{n} জন পঞ্চায়েত আধিকারিকও আছেন",
+  "nt_wa_skipped": "{n}টি WhatsApp বার্তা যায়নি: আজকের সীমা {m} পূর্ণ (WHATSAPP_DAILY_LIMIT)।",
+  "nt_email_skipped": "{n}টি ইমেল যায়নি: একটি নোটিস সর্বোচ্চ {m} জনকে।"
  },
  "mr": {
   "forgot_by_email": "ईमेलने रीसेट करा",
@@ -221,7 +242,10 @@
   "verify_optional": "ऐच्छिक: {e} तुमचा आहे याची पुष्टी करा. त्याशिवायही सर्व वापरता येते.",
   "verify_my_email": "माझा ईमेल सत्यापित करा",
   "verify_sent": "{e} वर पुष्टी लिंक पाठवली आहे. ती उघडा. स्पॅम फोल्डरही पहा.",
-  "mail_public_sender": "SP_MAIL_FROM हा Gmail/Yahoo/Outlook पत्ता आहे. Resend त्यांवरून पाठवू शकत नाही. Resend मध्ये स्वतःचे डोमेन सत्यापित करा, किंवा Gmail SMTP सेट करा (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)."
+  "mail_public_sender": "SP_MAIL_FROM हा Gmail/Yahoo/Outlook पत्ता आहे. Resend त्यांवरून पाठवू शकत नाही. Resend मध्ये स्वतःचे डोमेन सत्यापित करा, किंवा Gmail SMTP सेट करा (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password).",
+  "nt_includes_officials": "{n} पंचायत अधिकारीही समाविष्ट",
+  "nt_wa_skipped": "{n} WhatsApp संदेश गेले नाहीत: आजची मर्यादा {m} पूर्ण (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} ईमेल गेले नाहीत: एक सूचना जास्तीत जास्त {m} लोकांना."
  },
  "gu": {
   "forgot_by_email": "ઈમેલથી રીસેટ કરો",
@@ -249,7 +273,10 @@
   "verify_optional": "વૈકલ્પિક: {e} તમારું છે તેની પુષ્ટિ કરો. તેના વિના પણ બધું વાપરી શકો છો.",
   "verify_my_email": "મારો ઈમેલ ચકાસો",
   "verify_sent": "{e} પર પુષ્ટિ લિંક મોકલાઈ છે. તે ખોલો. સ્પામ ફોલ્ડર પણ જુઓ.",
-  "mail_public_sender": "SP_MAIL_FROM એ Gmail/Yahoo/Outlook સરનામું છે. Resend તેમાંથી મોકલી શકતું નથી. Resend માં તમારું ડોમેન ચકાસો, અથવા Gmail SMTP સેટ કરો (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)."
+  "mail_public_sender": "SP_MAIL_FROM એ Gmail/Yahoo/Outlook સરનામું છે. Resend તેમાંથી મોકલી શકતું નથી. Resend માં તમારું ડોમેન ચકાસો, અથવા Gmail SMTP સેટ કરો (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password).",
+  "nt_includes_officials": "{n} પંચાયત અધિકારીઓ પણ સામેલ",
+  "nt_wa_skipped": "{n} WhatsApp સંદેશા ગયા નથી: આજની મર્યાદા {m} પૂરી (WHATSAPP_DAILY_LIMIT).",
+  "nt_email_skipped": "{n} ઈમેલ ગયા નથી: એક સૂચના વધુમાં વધુ {m} લોકોને."
  },
  "pa": {
   "forgot_by_email": "ਈਮੇਲ ਨਾਲ ਰੀਸੈੱਟ ਕਰੋ",
@@ -277,7 +304,10 @@
   "verify_optional": "ਵਿਕਲਪਿਕ: ਪੁਸ਼ਟੀ ਕਰੋ ਕਿ {e} ਤੁਹਾਡਾ ਹੈ। ਇਸ ਤੋਂ ਬਿਨਾਂ ਵੀ ਸਭ ਕੁਝ ਵਰਤ ਸਕਦੇ ਹੋ।",
   "verify_my_email": "ਮੇਰੀ ਈਮੇਲ ਤਸਦੀਕ ਕਰੋ",
   "verify_sent": "{e} ਤੇ ਪੁਸ਼ਟੀ ਲਿੰਕ ਭੇਜਿਆ ਗਿਆ ਹੈ। ਉਸਨੂੰ ਖੋਲ੍ਹੋ। ਸਪੈਮ ਫੋਲਡਰ ਵੀ ਵੇਖੋ।",
-  "mail_public_sender": "SP_MAIL_FROM ਇੱਕ Gmail/Yahoo/Outlook ਪਤਾ ਹੈ। Resend ਇਹਨਾਂ ਤੋਂ ਨਹੀਂ ਭੇਜ ਸਕਦਾ। Resend ਵਿੱਚ ਆਪਣਾ ਡੋਮੇਨ ਤਸਦੀਕ ਕਰੋ, ਜਾਂ Gmail SMTP ਸੈੱਟ ਕਰੋ (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।"
+  "mail_public_sender": "SP_MAIL_FROM ਇੱਕ Gmail/Yahoo/Outlook ਪਤਾ ਹੈ। Resend ਇਹਨਾਂ ਤੋਂ ਨਹੀਂ ਭੇਜ ਸਕਦਾ। Resend ਵਿੱਚ ਆਪਣਾ ਡੋਮੇਨ ਤਸਦੀਕ ਕਰੋ, ਜਾਂ Gmail SMTP ਸੈੱਟ ਕਰੋ (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।",
+  "nt_includes_officials": "{n} ਪੰਚਾਇਤ ਅਧਿਕਾਰੀ ਵੀ ਸ਼ਾਮਲ",
+  "nt_wa_skipped": "{n} WhatsApp ਸੁਨੇਹੇ ਨਹੀਂ ਗਏ: ਅੱਜ ਦੀ ਸੀਮਾ {m} ਪੂਰੀ (WHATSAPP_DAILY_LIMIT)।",
+  "nt_email_skipped": "{n} ਈਮੇਲ ਨਹੀਂ ਗਈਆਂ: ਇੱਕ ਸੂਚਨਾ ਵੱਧ ਤੋਂ ਵੱਧ {m} ਲੋਕਾਂ ਨੂੰ।"
  },
  "or": {
   "forgot_by_email": "ଇମେଲ ଦ୍ୱାରା ରିସେଟ୍",
@@ -305,7 +335,10 @@
   "verify_optional": "ଇଚ୍ଛାଧୀନ: {e} ଆପଣଙ୍କର ବୋଲି ନିଶ୍ଚିତ କରନ୍ତୁ। ଏହା ବିନା ମଧ୍ୟ ସବୁ ବ୍ୟବହାର କରିପାରିବେ।",
   "verify_my_email": "ମୋ ଇମେଲ ଯାଞ୍ଚ କରନ୍ତୁ",
   "verify_sent": "{e} କୁ ନିଶ୍ଚିତକରଣ ଲିଙ୍କ ପଠାଯାଇଛି। ତାହା ଖୋଲନ୍ତୁ। ସ୍ପାମ୍ ଫୋଲ୍ଡର ମଧ୍ୟ ଦେଖନ୍ତୁ।",
-  "mail_public_sender": "SP_MAIL_FROM ଏକ Gmail/Yahoo/Outlook ଠିକଣା। Resend ସେଥିରୁ ପଠାଇପାରେ ନାହିଁ। Resend ରେ ନିଜ ଡୋମେନ ଯାଞ୍ଚ କରନ୍ତୁ, କିମ୍ବା Gmail SMTP ସେଟ୍ କରନ୍ତୁ (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।"
+  "mail_public_sender": "SP_MAIL_FROM ଏକ Gmail/Yahoo/Outlook ଠିକଣା। Resend ସେଥିରୁ ପଠାଇପାରେ ନାହିଁ। Resend ରେ ନିଜ ଡୋମେନ ଯାଞ୍ଚ କରନ୍ତୁ, କିମ୍ବା Gmail SMTP ସେଟ୍ କରନ୍ତୁ (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)।",
+  "nt_includes_officials": "{n} ପଞ୍ଚାୟତ ଅଧିକାରୀ ମଧ୍ୟ ଅଛନ୍ତି",
+  "nt_wa_skipped": "{n}ଟି WhatsApp ବାର୍ତ୍ତା ଯାଇନାହିଁ: ଆଜିର ସୀମା {m} ପୂରଣ (WHATSAPP_DAILY_LIMIT)।",
+  "nt_email_skipped": "{n}ଟି ଇମେଲ ଯାଇନାହିଁ: ଗୋଟିଏ ସୂଚନା ସର୍ବାଧିକ {m} ଜଣଙ୍କୁ।"
  },
  "ur": {
   "forgot_by_email": "ای میل سے ری سیٹ کریں",
@@ -333,6 +366,9 @@
   "verify_optional": "اختیاری: تصدیق کریں کہ {e} آپ کا ہے۔ اس کے بغیر بھی سب کچھ استعمال کر سکتے ہیں۔",
   "verify_my_email": "میرا ای میل تصدیق کریں",
   "verify_sent": "{e} پر تصدیقی لنک بھیجا گیا ہے۔ اسے کھولیں۔ اسپام فولڈر بھی دیکھیں۔",
-  "mail_public_sender": "SP_MAIL_FROM ایک Gmail/Yahoo/Outlook پتہ ہے۔ Resend ان سے نہیں بھیج سکتا۔ Resend میں اپنا ڈومین تصدیق کریں، یا Gmail SMTP سیٹ کریں (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)۔"
+  "mail_public_sender": "SP_MAIL_FROM ایک Gmail/Yahoo/Outlook پتہ ہے۔ Resend ان سے نہیں بھیج سکتا۔ Resend میں اپنا ڈومین تصدیق کریں، یا Gmail SMTP سیٹ کریں (SP_SMTP_HOST=smtp.gmail.com, SP_SMTP_PORT=465, SP_SMTP_USER, SP_SMTP_PASSWORD=Gmail app password)۔",
+  "nt_includes_officials": "{n} پنچایت افسران بھی شامل",
+  "nt_wa_skipped": "{n} WhatsApp پیغامات نہیں گئے: آج کی حد {m} پوری ہو گئی (WHATSAPP_DAILY_LIMIT)۔",
+  "nt_email_skipped": "{n} ای میلز نہیں گئیں: ایک نوٹس زیادہ سے زیادہ {m} لوگوں کو۔"
  }
 }

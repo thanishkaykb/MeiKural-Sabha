@@ -1322,7 +1322,7 @@ async function pgDesk(v, alive) {
   loadRoll();
   const waText = x => "https://wa.me/?text=" + encodeURIComponent(x.title + (x.body ? "\n\n" + x.body : ""));
   const loadNotices = async () => { try { const r = await api("/api/announcements?scope=" + encodeURIComponent($("#nt_sc").value)); if (!alive()) return;
-      $("#nt_place").textContent = t("nt_goes_to", { p: r.scope_label || "" });
+      $("#nt_place").textContent = t("nt_goes_to", { p: r.scope_label || "" }) + (r.officials ? " · " + t("nt_includes_officials", { n: num(r.officials, 0) }) : "");
       $("#nt_info").innerHTML = r.email_available ? t("nt_email_info", { n: num(r.email_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_email_off")}</span>`;
       $("#nt_sinfo").innerHTML = r.sms_available ? t("nt_sms_info", { n: num(r.sms_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_sms_off")}</span>`;
       $("#nt_winfo").innerHTML = r.whatsapp_available ? t("nt_wa_info", { n: num(r.sms_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_wa_off")}</span>`;
@@ -1341,7 +1341,10 @@ async function pgDesk(v, alive) {
         + (r.sms_skipped ? `<br><span style="color:var(--warn)">${t("nt_sms_skipped", { n: r.sms_skipped, m: r.sms_daily_limit })}</span>` : "")
         + ($("#nt_s").checked && !r.sms_available ? `<br><span style="color:var(--warn)">${t("nt_sms_off")}</span>` : "")
         + (r.whatsapped ? "<br>" + t("nt_wa_sent", { n: r.whatsapped }) : "") + (r.wa_failed ? "<br>" + t("nt_wa_failed", { n: r.wa_failed }) + (r.wa_error ? ` <small>${esc(r.wa_error)}</small>` : "") : "")
-        + ($("#nt_w").checked && !r.whatsapp_available ? `<br><span style="color:var(--warn)">${t("nt_wa_off")}</span>` : ""));
+        + ($("#nt_w").checked && !r.whatsapp_available ? `<br><span style="color:var(--warn)">${t("nt_wa_off")}</span>` : "")
+        + (r.wa_skipped ? `<br><span style="color:var(--warn)">${t("nt_wa_skipped", { n: r.wa_skipped, m: r.wa_daily_limit })}</span>` : "")
+        + (r.email_skipped ? `<br><span style="color:var(--warn)">${t("nt_email_skipped", { n: r.email_skipped, m: r.email_cap })}</span>` : "")
+        + (r.officials ? "<br><small>" + t("nt_includes_officials", { n: num(r.officials, 0) }) + "</small>" : ""));
       $("#nt_t").value = ""; $("#nt_b").value = ""; $("#nt_m").value = ""; $("#nt_ev").value = ""; NB.at = 0; loadNotices(); noticeWatch(); } catch (err) { say($("#ntm"), false, esc(err.message)); } }); });
   $("#ntc").addEventListener("click", async e => { const b = e.target.closest(".ntd"); if (!b || !confirm(t("confirm_remove"))) return; try { await api("/api/announcements/" + b.dataset.id, { method: "DELETE" }); loadNotices(); } catch (err) { toast(err.message, true); } });
   $("#vrf").addEventListener("submit", e => { e.preventDefault(); const f = $("#vr_f").files[0]; if (!f) return; const fd = new FormData(); fd.append("file", f);
