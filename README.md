@@ -1,4 +1,4 @@
-# 🏛️ MeiKural Sabha
+# 🏛️ MeiKural Sabha - Trust Through Transparency
 
 <p align="center">
   Citizen-Verified Gram Sabha & Intelligent Panchayat Governance Platform
