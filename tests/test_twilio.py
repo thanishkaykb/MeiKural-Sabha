@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import secrets
+
 import pytest
 
 os.environ.setdefault("SP_DATA_DIR", tempfile.mkdtemp())
@@ -24,6 +26,7 @@ import sms  # noqa: E402
 from security import limiter  # noqa: E402
 
 H = {"X-SP-Request": "1"}
+NEW_PW = "Pw" + secrets.token_hex(5) + "9"  # made up per run, so no fixed password sits in the code
 VARS = ["RESEND_API_KEY", "SP_MAIL_FROM", "SP_MAIL_BACKEND", "SP_SMS_BACKEND", "SMSGATE_USERNAME",
         "SMSGATE_PASSWORD", "TEXTBEE_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER",
         "TWILIO_MESSAGING_SERVICE_SID", "SP_SMTP_HOST", "SMTP_HOST"]
@@ -176,10 +179,10 @@ def test_reset_password_with_emailed_code(monkeypatch):
     mail = mailer.OUTBOX[-1]
     code = mail["subject"][:6]
     assert code.isdigit() and code in mail["text"] and "#reset?token=" in mail["text"]   # code and link both work
-    r = c.post("/api/auth/password/reset-otp", json={"email": em.upper(), "code": code, "password": "Brandnew123x"}, headers=H)
+    r = c.post("/api/auth/password/reset-otp", json={"email": em.upper(), "code": code, "password": NEW_PW}, headers=H)
     assert r.status_code == 200, r.text
     me = TestClient(main.app)
-    assert me.post("/api/auth/login", json={"mobile": em, "password": "Brandnew123x"}, headers=H).status_code == 200
+    assert me.post("/api/auth/login", json={"mobile": em, "password": NEW_PW}, headers=H).status_code == 200
     assert me.get("/api/auth/me").json()["user"]["email_verified"] is True   # the code proved the email
 
 
