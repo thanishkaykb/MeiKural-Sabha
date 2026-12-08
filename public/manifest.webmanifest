@@ -1,11 +1,11 @@
 {
+  "id": "/",
   "name": "MeiKural Sabha – Trust Through Transparency",
   "short_name": "MeiKural Sabha",
   "description": "Citizen-verified Gram Sabha attendance, resolutions, budget, Mahila Sabha, health camps and grievances.",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#7a1f2b",
   "theme_color": "#7a1f2b",
   "lang": "en-IN",
@@ -45,5 +45,15 @@
         }
       ]
     }
-  ]
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "categories": [
+    "government",
+    "utilities",
+    "social"
+  ],
+  "prefer_related_applications": false
 }

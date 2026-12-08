@@ -194,9 +194,10 @@ dialog .mb{padding:18px}
  .bnav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:.7rem;color:var(--mute);text-decoration:none;min-height:56px}
  .bnav a svg{width:22px;height:22px}.bnav a.on{color:var(--m2)}
  body{padding-bottom:64px}footer .wrap{grid-template-columns:1fr}
- table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:600}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:600}.stack td.full{padding-inline-start:0}.stack td.full::before{content:none}.stack td:first-child.full{font-weight:600}.stack td:empty{display:none}.stack td.n{white-space:nowrap}.stack tr{padding-inline:16px}.stack.cmp tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px}.stack.cmp td{padding-inline-start:0;display:flex;justify-content:space-between;align-items:center;gap:6px}.stack.cmp td::before{float:none;width:auto;margin:0;font-weight:500;font-size:.8rem}.stack.cmp td.full,.stack.cmp td:first-child{grid-column:1/-1;display:block}.stack.cmp td:first-child::before{content:none}
  .rows .r{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto}}
 @media(display-mode:standalone){.util,.tick{display:none}}
+html.installed .installBtn{display:none!important}
 /* Phones and the installed app: a small round sun/moon button in the header switches light/dark (the top bar button is hidden there). */
 .thIcon{display:none;width:40px;height:40px;flex:0 0 40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.15rem;line-height:1;cursor:pointer;padding:0;align-items:center;justify-content:center}
 @media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}}
@@ -373,6 +374,39 @@ dialog.wide{max-width:860px}
 .panel{min-width:0}
 .offbar{position:sticky;top:0;z-index:60;background:light-dark(#fff4d6,#3a2c05);color:light-dark(#5a4100,#ffe39a);border-bottom:1px solid light-dark(#e8c76a,#6b5410);font-size:.86rem;padding:6px 0}.offbar b{margin-inline-start:6px}
 .nocall a[href^="tel:"]{cursor:copy;user-select:all}
+
+/* Rows of bars line up: every row shares one set of columns, so all bars in a card have the same length */
+@supports (grid-template-columns:subgrid){.rows{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;column-gap:10px}.rows .r{grid-column:1/-1;grid-template-columns:subgrid}}
+.facts li>b{flex:0 0 auto;max-width:55%;text-align:end;overflow-wrap:normal}
+details.fold>summary{list-style:none;justify-content:space-between;gap:12px}details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary h3{margin:0}details.fold>summary::after{content:"▾";font-size:1.1rem;color:var(--mute);transition:transform .2s}details.fold[open]>summary::after{transform:rotate(180deg)}
+@media(max-width:640px){
+ .util .wrap>span[data-i=tagline]{display:none}.util .wrap{padding-block:6px}.util .tools{flex-wrap:nowrap;width:100%;gap:6px}.util .tools .langSel{flex:1;min-width:0}
+ header.top .wrap{row-gap:10px}.hd-act{width:100%;flex-wrap:wrap;gap:8px 10px}.hd-act .installBtn{padding-inline:12px}.hd-act .userchip{flex:1 1 100%;justify-content:flex-end}
+ .schips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}.schips .chip{flex:none}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpis.one{grid-template-columns:minmax(0,1fr)}.kpi{padding:12px 14px}.kpi small{font-size:.78rem;line-height:1.35;display:block}
+ .sched{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rowbtn,.card a.lnk{min-height:36px;padding-block:6px}
+ .rows{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto}
+ .card{scroll-margin-top:12px}
+ footer .wrap{padding-block:28px;gap:18px}
+}
+@media(max-width:380px){.kpi b{font-size:1.3rem}}
+.clampmore{grid-column:1/-1;width:100%;justify-content:center;margin-top:4px}[data-clamp]>[hidden]{display:none!important}
+
+/* The bell: unread alerts for this account */
+.bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;flex:none}
+.bell svg{width:22px;height:22px}.bell:hover{border-color:var(--m)}.bell.ring svg{animation:bellring 1s ease 1}
+.bellN{position:absolute;top:-4px;inset-inline-end:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#d93025;color:#fff;font-size:.72rem;line-height:20px;text-align:center;font-weight:700;box-shadow:0 0 0 2px var(--card)}
+@keyframes bellring{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-4deg)}}
+@media(prefers-reduced-motion:reduce){.bell.ring svg{animation:none}}
+.alhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.allist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.allist li{display:grid;grid-template-columns:36px minmax(0,1fr) 10px;gap:10px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.allist li:hover,.allist li:focus-visible{border-color:var(--m)}.allist li.unread{background:light-dark(#fff6f3,#2a1418);border-color:light-dark(#f0c9bd,#5a2a33)}
+.allist .ali{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:light-dark(#f6ece9,#33191e);font-size:1.05rem}
+.allist .alt b{display:block;line-height:1.35}.allist .alt p{margin:2px 0 0;font-size:.88rem;color:var(--mute);overflow-wrap:anywhere}.allist .alt small{color:var(--mute);font-size:.76rem}
+.allist .dot{width:10px;height:10px;border-radius:50%;background:#d93025;margin-top:6px}.allist li:not(.unread) .dot{visibility:hidden}
 /* Health camps → My health reports (frontend_src/health_inapp.js) */
 .htabs a{flex:1;padding:14px 12px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;min-height:50px;display:inline-flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap;text-decoration:none}
 .htabs a svg{width:20px;height:20px}.htabs a[aria-selected=true]{color:var(--m2);border-bottom-color:var(--m)}
@@ -497,6 +531,7 @@ dialog.wide{max-width:860px}
   <div class="wrap">
     <a class="brand" href="#home"><img src="icon.svg" alt=""><div><span class="tn">மெய்க்குரல் சபா</span><b data-i="brand_name">MeiKural Sabha</b><span data-i="tag">Trust Through Transparency</span></div></a>
     <div class="hd-act">
+      <button class="bell" type="button" id="bellBtn" hidden aria-haspopup="dialog" aria-label="Notifications" data-ia="bell_title" title="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><b class="bellN" id="bellN" hidden></b></button>
       <button class="thIcon" type="button" id="thb2" aria-pressed="false" aria-label="Light mode" title="Light mode"><span aria-hidden="true" class="thi">☀</span></button>
       <button class="btn s installBtn" type="button" id="hdrInstall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span data-i="download_app">Download App</span></button>
       <div class="userchip" id="userBox" hidden>
@@ -510,7 +545,7 @@ dialog.wide{max-width:860px}
 <nav class="main" aria-label="Main" data-ia="aria_main"><ul id="navList"></ul></nav>
 <main id="main" tabindex="-1"><div id="view"></div></main>
 <footer>
-  <div class="wrap" style="grid-template-columns:2fr 1fr">
+  <div class="wrap fwrap">
     <div><b style="color:light-dark(#1d1a1c,#fff);font-size:1.1rem" data-i="brand_name">MeiKural Sabha</b><p data-i="footer_about">A citizen-verified Gram Sabha and smart Panchayat governance platform for PAI Theme 8 – Panchayat with Good Governance.</p></div>
     <div><h4 data-i="data_sources">Data sources</h4><a href="https://pai.gov.in" target="_blank" rel="noopener" data-i="src_pai">Panchayat Advancement Index – pai.gov.in</a><a href="https://tnrd.tn.gov.in" target="_blank" rel="noopener" data-i="src_tnrd">TN Rural Development &amp; Panchayat Raj</a></div>
   </div>
@@ -519,7 +554,7 @@ dialog.wide{max-width:860px}
 <nav class="bnav" id="bnav" aria-label="App" data-ia="aria_app"></nav>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="mh"><b id="dlgT"></b><button type="button" id="dlgX" aria-label="Close" data-ia="aria_close">×</button></div><div class="mb" id="dlgB"></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="/i18n-base.js?v=3fbdc5e4cc"></script>
-<script src="/app.js?v=7693f7bfd8"></script>
+<script src="/i18n-base.js?v=13dfe9c993"></script>
+<script src="/app.js?v=1cde9c3c4a"></script>
 </body>
 </html>
