@@ -261,3 +261,25 @@ def test_notify_villagers_on_whatsapp(monkeypatch):
     sms.WA_OUTBOX.clear()
     j = o.post("/api/announcements", json={"title": "Water off Monday", "email": False, "sms": False, "whatsapp": True}, headers=H).json()
     assert j["whatsapp_available"] and j["whatsapped"] == len(sms.WA_OUTBOX) >= 1 and any(x["to"] == m for x in sms.WA_OUTBOX)
+
+
+# ------------------------------------------------------------------ set-up check and delivery-aware test SMS
+def test_messaging_check_lists_names_only(monkeypatch):
+    twilio_env(monkeypatch)
+    j = _admin().get("/api/admin/messaging-check").json()
+    by = {v["name"]: v["ok"] for v in j["vars"]}
+    assert by["TWILIO_ACCOUNT_SID"] and by["TWILIO_AUTH_TOKEN"] and by["TWILIO_FROM_NUMBER"] and not by["RESEND_API_KEY"]
+    assert "AC123" not in json.dumps(j) and "tok" not in json.dumps(j).replace("TOKEN", "")
+
+
+def test_admin_test_sms_shows_twilio_delivery_failure(monkeypatch):
+    twilio_env(monkeypatch)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+
+    def fake(req, timeout=0):
+        if req.get_method() == "POST":
+            return Resp(201, b'{"sid": "SM1"}')
+        return Resp(200, b'{"status": "undelivered", "error_code": 30034, "error_message": "Unregistered sender"}')
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    r = _admin().post("/api/admin/sms-test", json={"to": "9876543210"}, headers=H)
+    assert r.status_code == 502 and "30034" in r.json()["detail"] and "DLT" in r.json()["detail"]

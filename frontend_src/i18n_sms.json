@@ -16,7 +16,12 @@
   "nt_wa_info": "{n} registered mobile numbers will get it on WhatsApp.",
   "nt_wa_off": "WhatsApp sending is not set up on this server yet.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp not delivered: {n}"
+  "nt_wa_failed": "WhatsApp not delivered: {n}",
+  "msg_check": "Email, SMS and WhatsApp settings check",
+  "msg_check_hint": "Variables this deployment can see in Vercel (values are never shown). After adding or changing one, redeploy.",
+  "msg_var_ok": "found",
+  "msg_var_missing": "missing",
+  "msg_var_optional": "optional, not set"
  },
  "ta": {
   "forgot_by_email": "மின்னஞ்சல் மூலம் மாற்று",
@@ -35,7 +40,12 @@
   "nt_wa_info": "பதிவு செய்த {n} மொபைல் எண்களுக்கு WhatsApp-இல் செல்லும்.",
   "nt_wa_off": "இந்த சர்வரில் WhatsApp அனுப்புதல் இன்னும் அமைக்கப்படவில்லை.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp சேரவில்லை: {n}"
+  "nt_wa_failed": "WhatsApp சேரவில்லை: {n}",
+  "msg_check": "மின்னஞ்சல், SMS, WhatsApp அமைப்புச் சோதனை",
+  "msg_check_hint": "Vercel-இல் இந்த தளம் காணும் மாறிகள் (மதிப்புகள் காட்டப்படாது). சேர்த்த பின் மீண்டும் deploy செய்யவும்.",
+  "msg_var_ok": "உள்ளது",
+  "msg_var_missing": "இல்லை",
+  "msg_var_optional": "விருப்பம், அமைக்கவில்லை"
  },
  "hi": {
   "forgot_by_email": "ईमेल से रीसेट करें",
@@ -54,7 +64,12 @@
   "nt_wa_info": "{n} पंजीकृत मोबाइल नंबरों को WhatsApp पर मिलेगा।",
   "nt_wa_off": "इस सर्वर पर WhatsApp भेजना अभी सेट नहीं है।",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp नहीं पहुँचा: {n}"
+  "nt_wa_failed": "WhatsApp नहीं पहुँचा: {n}",
+  "msg_check": "ईमेल, SMS और WhatsApp सेटिंग जाँच",
+  "msg_check_hint": "Vercel में यह साइट जो वेरिएबल देख पाती है (मान कभी नहीं दिखाए जाते)। जोड़ने के बाद दोबारा deploy करें।",
+  "msg_var_ok": "मिला",
+  "msg_var_missing": "नहीं है",
+  "msg_var_optional": "वैकल्पिक, सेट नहीं"
  },
  "te": {
   "forgot_by_email": "ఈమెయిల్ ద్వారా రీసెట్",
@@ -73,7 +88,12 @@
   "nt_wa_info": "నమోదైన {n} మొబైల్ నంబర్లకు WhatsApp లో వెళ్తుంది.",
   "nt_wa_off": "ఈ సర్వర్‌లో WhatsApp పంపడం ఇంకా సెట్ చేయలేదు.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp చేరలేదు: {n}"
+  "nt_wa_failed": "WhatsApp చేరలేదు: {n}",
+  "msg_check": "ఈమెయిల్, SMS, WhatsApp సెట్టింగ్ తనిఖీ",
+  "msg_check_hint": "Vercel లో ఈ సైట్ చూడగలిగే వేరియబుల్స్ (విలువలు చూపబడవు). జోడించిన తర్వాత మళ్లీ deploy చేయండి.",
+  "msg_var_ok": "ఉంది",
+  "msg_var_missing": "లేదు",
+  "msg_var_optional": "ఐచ్ఛికం, సెట్ చేయలేదు"
  },
  "kn": {
   "forgot_by_email": "ಇಮೇಲ್ ಮೂಲಕ ಮರುಹೊಂದಿಸಿ",
@@ -92,7 +112,12 @@
   "nt_wa_info": "ನೋಂದಾಯಿತ {n} ಮೊಬೈಲ್ ಸಂಖ್ಯೆಗಳಿಗೆ WhatsApp ನಲ್ಲಿ ಹೋಗುತ್ತದೆ.",
   "nt_wa_off": "ಈ ಸರ್ವರ್‌ನಲ್ಲಿ WhatsApp ಕಳುಹಿಸುವಿಕೆ ಇನ್ನೂ ಹೊಂದಿಸಿಲ್ಲ.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp ತಲುಪಲಿಲ್ಲ: {n}"
+  "nt_wa_failed": "WhatsApp ತಲುಪಲಿಲ್ಲ: {n}",
+  "msg_check": "ಇಮೇಲ್, SMS, WhatsApp ಸೆಟ್ಟಿಂಗ್ ಪರಿಶೀಲನೆ",
+  "msg_check_hint": "Vercel ನಲ್ಲಿ ಈ ತಾಣ ನೋಡುವ ವೇರಿಯಬಲ್‌ಗಳು (ಮೌಲ್ಯಗಳನ್ನು ತೋರಿಸುವುದಿಲ್ಲ). ಸೇರಿಸಿದ ನಂತರ ಮತ್ತೆ deploy ಮಾಡಿ.",
+  "msg_var_ok": "ಇದೆ",
+  "msg_var_missing": "ಇಲ್ಲ",
+  "msg_var_optional": "ಐಚ್ಛಿಕ, ಹೊಂದಿಸಿಲ್ಲ"
  },
  "ml": {
   "forgot_by_email": "ഇമെയിൽ വഴി റീസെറ്റ്",
@@ -111,7 +136,12 @@
   "nt_wa_info": "രജിസ്റ്റർ ചെയ്ത {n} മൊബൈൽ നമ്പറുകൾക്ക് WhatsApp-ൽ ലഭിക്കും.",
   "nt_wa_off": "ഈ സെർവറിൽ WhatsApp അയയ്ക്കൽ ഇതുവരെ സജ്ജമാക്കിയിട്ടില്ല.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp എത്തിയില്ല: {n}"
+  "nt_wa_failed": "WhatsApp എത്തിയില്ല: {n}",
+  "msg_check": "ഇമെയിൽ, SMS, WhatsApp ക്രമീകരണ പരിശോധന",
+  "msg_check_hint": "Vercel-ൽ ഈ സൈറ്റ് കാണുന്ന വേരിയബിളുകൾ (മൂല്യങ്ങൾ കാണിക്കില്ല). ചേർത്ത ശേഷം വീണ്ടും deploy ചെയ്യുക.",
+  "msg_var_ok": "ഉണ്ട്",
+  "msg_var_missing": "ഇല്ല",
+  "msg_var_optional": "ഐച്ഛികം, സജ്ജമാക്കിയിട്ടില്ല"
  },
  "bn": {
   "forgot_by_email": "ইমেলে রিসেট করুন",
@@ -130,7 +160,12 @@
   "nt_wa_info": "নিবন্ধিত {n}টি মোবাইল নম্বরে WhatsApp-এ যাবে।",
   "nt_wa_off": "এই সার্ভারে WhatsApp পাঠানো এখনও চালু হয়নি।",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp পৌঁছায়নি: {n}"
+  "nt_wa_failed": "WhatsApp পৌঁছায়নি: {n}",
+  "msg_check": "ইমেল, SMS ও WhatsApp সেটিং পরীক্ষা",
+  "msg_check_hint": "Vercel-এ এই সাইট যে ভেরিয়েবল দেখতে পায় (মান কখনো দেখানো হয় না)। যোগ করার পর আবার deploy করুন।",
+  "msg_var_ok": "আছে",
+  "msg_var_missing": "নেই",
+  "msg_var_optional": "ঐচ্ছিক, সেট নেই"
  },
  "mr": {
   "forgot_by_email": "ईमेलने रीसेट करा",
@@ -149,7 +184,12 @@
   "nt_wa_info": "नोंदणीकृत {n} मोबाइल नंबरना WhatsApp वर मिळेल.",
   "nt_wa_off": "या सर्व्हरवर WhatsApp पाठवणे अजून सेट केलेले नाही.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp पोहोचला नाही: {n}"
+  "nt_wa_failed": "WhatsApp पोहोचला नाही: {n}",
+  "msg_check": "ईमेल, SMS आणि WhatsApp सेटिंग तपासणी",
+  "msg_check_hint": "Vercel मध्ये ही साइट पाहू शकणारे व्हेरिएबल (मूल्ये कधीही दाखवली जात नाहीत). जोडल्यानंतर पुन्हा deploy करा.",
+  "msg_var_ok": "आहे",
+  "msg_var_missing": "नाही",
+  "msg_var_optional": "ऐच्छिक, सेट नाही"
  },
  "gu": {
   "forgot_by_email": "ઈમેલથી રીસેટ કરો",
@@ -168,7 +208,12 @@
   "nt_wa_info": "નોંધાયેલા {n} મોબાઇલ નંબરને WhatsApp પર મળશે.",
   "nt_wa_off": "આ સર્વર પર WhatsApp મોકલવાનું હજી સેટ નથી.",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp પહોંચ્યો નહીં: {n}"
+  "nt_wa_failed": "WhatsApp પહોંચ્યો નહીં: {n}",
+  "msg_check": "ઈમેલ, SMS અને WhatsApp સેટિંગ તપાસ",
+  "msg_check_hint": "Vercel માં આ સાઇટ જોઈ શકે તે વેરિએબલ (મૂલ્યો ક્યારેય બતાવાતા નથી). ઉમેર્યા પછી ફરી deploy કરો.",
+  "msg_var_ok": "છે",
+  "msg_var_missing": "નથી",
+  "msg_var_optional": "વૈકલ્પિક, સેટ નથી"
  },
  "pa": {
   "forgot_by_email": "ਈਮੇਲ ਨਾਲ ਰੀਸੈੱਟ ਕਰੋ",
@@ -187,7 +232,12 @@
   "nt_wa_info": "ਰਜਿਸਟਰਡ {n} ਮੋਬਾਈਲ ਨੰਬਰਾਂ ਨੂੰ WhatsApp ਤੇ ਮਿਲੇਗਾ।",
   "nt_wa_off": "ਇਸ ਸਰਵਰ ਤੇ WhatsApp ਭੇਜਣਾ ਅਜੇ ਸੈੱਟ ਨਹੀਂ ਹੈ।",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp ਨਹੀਂ ਪਹੁੰਚਿਆ: {n}"
+  "nt_wa_failed": "WhatsApp ਨਹੀਂ ਪਹੁੰਚਿਆ: {n}",
+  "msg_check": "ਈਮੇਲ, SMS ਅਤੇ WhatsApp ਸੈਟਿੰਗ ਜਾਂਚ",
+  "msg_check_hint": "Vercel ਵਿੱਚ ਇਹ ਸਾਈਟ ਜੋ ਵੇਰੀਏਬਲ ਵੇਖ ਸਕਦੀ ਹੈ (ਮੁੱਲ ਕਦੇ ਨਹੀਂ ਵਿਖਾਏ ਜਾਂਦੇ)। ਜੋੜਨ ਤੋਂ ਬਾਅਦ ਦੁਬਾਰਾ deploy ਕਰੋ।",
+  "msg_var_ok": "ਹੈ",
+  "msg_var_missing": "ਨਹੀਂ ਹੈ",
+  "msg_var_optional": "ਵਿਕਲਪਿਕ, ਸੈੱਟ ਨਹੀਂ"
  },
  "or": {
   "forgot_by_email": "ଇମେଲ ଦ୍ୱାରା ରିସେଟ୍",
@@ -206,7 +256,12 @@
   "nt_wa_info": "ପଞ୍ଜୀକୃତ {n}ଟି ମୋବାଇଲ ନମ୍ବରକୁ WhatsApp ରେ ଯିବ।",
   "nt_wa_off": "ଏହି ସର୍ଭରରେ WhatsApp ପଠାଇବା ଏପର୍ଯ୍ୟନ୍ତ ସେଟ୍ ହୋଇନାହିଁ।",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp ପହଞ୍ଚିଲା ନାହିଁ: {n}"
+  "nt_wa_failed": "WhatsApp ପହଞ୍ଚିଲା ନାହିଁ: {n}",
+  "msg_check": "ଇମେଲ, SMS ଓ WhatsApp ସେଟିଂ ଯାଞ୍ଚ",
+  "msg_check_hint": "Vercel ରେ ଏହି ସାଇଟ ଦେଖୁଥିବା ଭେରିଏବଲ୍ (ମୂଲ୍ୟ କେବେ ଦେଖାଯାଏ ନାହିଁ)। ଯୋଡିବା ପରେ ପୁଣି deploy କରନ୍ତୁ।",
+  "msg_var_ok": "ଅଛି",
+  "msg_var_missing": "ନାହିଁ",
+  "msg_var_optional": "ଇଚ୍ଛାଧୀନ, ସେଟ୍ ନାହିଁ"
  },
  "ur": {
   "forgot_by_email": "ای میل سے ری سیٹ کریں",
@@ -225,6 +280,11 @@
   "nt_wa_info": "{n} رجسٹرڈ موبائل نمبروں کو WhatsApp پر ملے گا۔",
   "nt_wa_off": "اس سرور پر WhatsApp بھیجنا ابھی سیٹ نہیں ہے۔",
   "nt_wa_sent": "WhatsApp: {n}",
-  "nt_wa_failed": "WhatsApp نہیں پہنچا: {n}"
+  "nt_wa_failed": "WhatsApp نہیں پہنچا: {n}",
+  "msg_check": "ای میل، SMS اور WhatsApp سیٹنگ کی جانچ",
+  "msg_check_hint": "Vercel میں یہ سائٹ جو ویری ایبل دیکھ سکتی ہے (قدریں کبھی نہیں دکھائی جاتیں)۔ شامل کرنے کے بعد دوبارہ deploy کریں۔",
+  "msg_var_ok": "موجود",
+  "msg_var_missing": "موجود نہیں",
+  "msg_var_optional": "اختیاری، سیٹ نہیں"
  }
 }
