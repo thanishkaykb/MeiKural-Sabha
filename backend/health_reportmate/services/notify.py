@@ -63,6 +63,14 @@ def mask(phone):
     return phone[:3] + " ••••• " + phone[-3:] if phone and len(phone) > 7 else ""
 
 
+def _sms_from():
+    for n in ("TWILIO_SMS_FROM", "TWILIO_FROM_NUMBER", "TWILIO_PHONE_NUMBER"):
+        v = os.environ.get(n, "").strip()
+        if v:
+            return v
+    return ""
+
+
 def _creds():
     return os.environ.get("TWILIO_ACCOUNT_SID", "").strip(), os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
 
@@ -72,11 +80,11 @@ def channels():
     ok = bool(sid and tok)
     return {
         "whatsapp": ok,
-        "sms": ok and bool(os.environ.get("TWILIO_SMS_FROM", "").strip()),
+        "sms": ok and bool(_sms_from()),
         "sandbox_number": os.environ.get("TWILIO_WHATSAPP_FROM", SANDBOX_NUMBER).replace("whatsapp:", ""),
         "sandbox_code": os.environ.get("TWILIO_SANDBOX_CODE", "").strip(),
         "account": (sid[:4] + "…" + sid[-4:]) if ok and len(sid) > 8 else "",
-        "sms_from": os.environ.get("TWILIO_SMS_FROM", "").strip(),
+        "sms_from": _sms_from(),
     }
 
 
@@ -89,10 +97,11 @@ def send(channel, to_phone, body):
     if not to:
         raise NotifyError("No valid phone number for this person. Add one under Medicine reminders → WhatsApp & SMS.")
     if channel == "whatsapp":
+        import sms as _site_sms  # the site's own Twilio helper: uses the approved template (TWILIO_WHATSAPP_CONTENT_SID) if set
         frm = os.environ.get("TWILIO_WHATSAPP_FROM", SANDBOX_NUMBER)
-        data = {"From": frm if frm.startswith("whatsapp:") else "whatsapp:" + frm, "To": "whatsapp:" + to, "Body": body[:1500]}
+        data = _site_sms.whatsapp_payload(frm if frm.startswith("whatsapp:") else "whatsapp:" + frm, to, body)
     elif channel == "sms":
-        frm = os.environ.get("TWILIO_SMS_FROM", "").strip()
+        frm = _sms_from()
         if not frm:
             raise NotifyError("SMS needs TWILIO_SMS_FROM (a Twilio number) in the server settings. WhatsApp works without it.")
         data = {"From": frm, "To": to, "Body": body[:600]}

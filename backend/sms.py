@@ -60,7 +60,7 @@ def _twilio():
     key, secret = _env("TWILIO_API_KEY_SID", "TWILIO_API_KEY"), _env("TWILIO_API_KEY_SECRET", "TWILIO_API_SECRET")
     token = _env("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "SP_TWILIO_AUTH_TOKEN")
     msid = _env("TWILIO_MESSAGING_SERVICE_SID", "TWILIO_MESSAGING_SID")
-    frm = _env("TWILIO_FROM_NUMBER", "TWILIO_PHONE_NUMBER", "TWILIO_FROM", "TWILIO_NUMBER", "TWILIO_SENDER_ID")
+    frm = _env("TWILIO_FROM_NUMBER", "TWILIO_SMS_FROM", "TWILIO_PHONE_NUMBER", "TWILIO_FROM", "TWILIO_NUMBER", "TWILIO_SENDER_ID")
     user, pw = (key, secret) if key and secret else (sid, token)
     if not (sid and user and pw and (msid or frm)):
         return None
@@ -224,3 +224,90 @@ def _msg(body):
     if isinstance(m, list):
         m = " ".join(str(x) for x in m)
     return str(m or "no reason given")[:300]
+
+
+# ---------------------------------------------------------------- WhatsApp (Twilio)
+# TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN, and TWILIO_WHATSAPP_FROM (your WhatsApp sender, e.g. whatsapp:+9180xxxxxxx) or,
+# for testing, TWILIO_SANDBOX_CODE (Twilio's sandbox +14155238886; each phone must first send "join <code>" to it).
+# WhatsApp only lets a business start a conversation with a Meta-approved template. Set TWILIO_WHATSAPP_CONTENT_SID to a
+# template whose body has one variable, e.g. "MeiKural Sabha: {{1}}", and every message is sent through it.
+WA_SANDBOX = "whatsapp:+14155238886"
+
+
+def _wa():
+    sid = _env("TWILIO_ACCOUNT_SID", "TWILIO_SID", "SP_TWILIO_ACCOUNT_SID")
+    key, secret = _env("TWILIO_API_KEY_SID", "TWILIO_API_KEY"), _env("TWILIO_API_KEY_SECRET", "TWILIO_API_SECRET")
+    token = _env("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "SP_TWILIO_AUTH_TOKEN")
+    user, pw = (key, secret) if key and secret else (sid, token)
+    frm = _env("TWILIO_WHATSAPP_FROM", "TWILIO_WHATSAPP_NUMBER") or (WA_SANDBOX if _env("TWILIO_SANDBOX_CODE") else "")
+    if not (sid and user and pw and frm):
+        return None
+    return sid, user, pw, frm if frm.startswith("whatsapp:") else "whatsapp:" + frm
+
+
+def whatsapp_configured() -> bool:
+    if os.environ.get("SP_SMS_BACKEND") == "memory" and not os.environ.get("VERCEL"):
+        return True
+    return _wa() is not None
+
+
+def whatsapp_daily_limit() -> int:
+    try:
+        return max(0, int(_env("WHATSAPP_DAILY_LIMIT", "SP_WHATSAPP_DAILY_LIMIT") or 200))
+    except ValueError:
+        return 200
+
+
+WA_OUTBOX = []  # test backend only
+WA_LAST_ERROR = ""
+
+
+def whatsapp_payload(frm, to, text):
+    """Twilio form fields for one WhatsApp message: through the approved template when one is set, else free text."""
+    content = _env("TWILIO_WHATSAPP_CONTENT_SID", "TWILIO_CONTENT_SID")
+    data = {"From": frm, "To": "whatsapp:" + to}
+    if content:
+        data.update({"ContentSid": content, "ContentVariables": json.dumps({"1": text[:1000]})})
+    else:
+        data["Body"] = text[:1500]
+    return data
+
+
+def _wa_one(number, text):
+    sid, user, pw, frm = _wa()
+    auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
+    req = urllib.request.Request(TWILIO_URL.format(sid=sid), method="POST",
+                                 data=urllib.parse.urlencode(whatsapp_payload(frm, number, text)).encode(),
+                                 headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded",
+                                          "User-Agent": "meikural-sabha"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return "" if 200 <= r.status < 300 else f"Twilio refused the WhatsApp message (HTTP {r.status})."
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode() or "{}")
+            why = f"{body.get('message') or 'no reason given'}" + (f" (Twilio error {body['code']})" if body.get("code") else "")
+        except Exception:  # noqa: BLE001
+            why = "no reason given"
+        return f"Twilio refused the WhatsApp message (HTTP {e.code}): {why[:300]}"
+    except Exception as e:  # noqa: BLE001
+        return f"Could not reach Twilio ({type(e).__name__})."
+
+
+def whatsapp_send_many(numbers, text):
+    """One text to many WhatsApp numbers (Indian mobiles). Returns (sent, failed); WA_LAST_ERROR holds the first reason."""
+    global WA_LAST_ERROR
+    WA_LAST_ERROR = ""
+    nums = clean_numbers(numbers)
+    if os.environ.get("SP_SMS_BACKEND") == "memory" and not os.environ.get("VERCEL"):
+        WA_OUTBOX.extend({"to": n, "text": text} for n in nums)
+        return len(nums), 0
+    if not _wa():
+        raise SmsNotConfigured("WhatsApp sending is not set up on this server.")
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        errs = list(ex.map(lambda n: _wa_one("+91" + n, text), nums))
+    WA_LAST_ERROR = next((e for e in errs if e), "")
+    if WA_LAST_ERROR:
+        print(f"whatsapp: {WA_LAST_ERROR}", flush=True)
+    failed = sum(1 for e in errs if e)
+    return len(nums) - failed, failed

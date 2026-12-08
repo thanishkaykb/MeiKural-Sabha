@@ -66,7 +66,7 @@ def register(c, email, pw=None):
 
 
 def test_register_sends_verification_and_gates_services(mail, monkeypatch):
-    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", True)  # optional strict mode (off by default since Dec 2026)
+    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", True)  # on by default since 8 Dec 2026
     c = TestClient(main.app)
     _, body = register(c, "asha1@example.org")
     assert body["email_status"] == "sent" and body["user"]["needs_email_verification"]
@@ -82,7 +82,9 @@ def test_register_sends_verification_and_gates_services(mail, monkeypatch):
     assert c.get("/api/grievances").status_code == 200
 
 
-def test_email_confirmation_not_required_by_default(mail):
+def test_email_confirmation_on_by_default_and_can_be_turned_off(mail, monkeypatch):
+    assert main.REQUIRE_EMAIL_CONFIRMATION is True or os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION") == "0"  # YKB, 8 Dec 2026
+    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", False)   # SP_REQUIRE_EMAIL_CONFIRMATION=0
     c = TestClient(main.app)
     _, body = register(c, "nogate@example.org")
     assert body["email_status"] == "sent" and not body["user"]["needs_email_verification"]

@@ -3,7 +3,6 @@
 Configure one or more of these (Vercel → Settings → Environment Variables). When several are set they are tried in
 this order, and a later one is used only if an earlier one refuses or cannot be reached:
 
-* Twilio SendGrid:     SENDGRID_API_KEY (starts with "SG."), SP_MAIL_FROM (a sender verified in SendGrid)
 * Resend (HTTPS API):  SP_RESEND_API_KEY, SP_MAIL_FROM  (e.g. "MeiKural Sabha <no-reply@yourdomain.in>")
 * Any SMTP server:     SP_SMTP_HOST, SP_SMTP_PORT (587 STARTTLS or 465 SSL), SP_SMTP_USER, SP_SMTP_PASSWORD, SP_MAIL_FROM
 
@@ -59,16 +58,6 @@ def _resend_key():
     return ""
 
 
-def _sendgrid_key():
-    k = _env("SENDGRID_API_KEY", "SP_SENDGRID_API_KEY", "TWILIO_SENDGRID_API_KEY", "SENDGRID_KEY", "SENDGRID")
-    if k:
-        return k
-    for n, v in os.environ.items():  # any other spelling, as long as it holds a SendGrid key
-        if "SENDGRID" in n.upper() and v.strip().startswith("SG."):
-            return v.strip()
-    return ""
-
-
 def _smtp(name, default=""):
     return _env("SP_SMTP_" + name, "SMTP_" + name) or default
 
@@ -95,8 +84,6 @@ def _backends():
     if os.environ.get("SP_MAIL_BACKEND") == "memory" and not os.environ.get("VERCEL"):
         return ["memory"]
     out = []
-    if _sendgrid_key() and _from_env():  # SendGrid refuses any sender it has not verified, so it needs SP_MAIL_FROM
-        out.append("sendgrid")
     if _resend_key():
         out.append("resend")
     if _smtp("HOST") and (_from_env() or "@" in _smtp("USER")):
@@ -115,8 +102,6 @@ def status() -> dict:
     out = {"provider": kind or "none", "from": _sender() if kind else "", "warning": "", "fallbacks": _backends()[1:]}
     if kind == "resend" and not _from_env():
         out["warning"] = "test_sender"
-    if _sendgrid_key() and not _from_env():
-        out["warning"] = out["warning"] or "sendgrid_needs_sender"
     return out
 
 
@@ -134,31 +119,6 @@ def _resend_post(url, payload, timeout):
         except Exception:
             msg = ""
         raise MailFailed(f"Resend refused the email (HTTP {e.code}){': ' + msg[:300] if msg else ''}") from e
-
-
-def _sendgrid_post(payload, timeout):
-    req = urllib.request.Request("https://api.sendgrid.com/v3/mail/send", method="POST", data=json.dumps(payload).encode(),
-                                 headers={"Authorization": "Bearer " + _sendgrid_key(), "Content-Type": "application/json",
-                                          "User-Agent": "meikural-sabha"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            if r.status >= 300:
-                raise MailFailed(f"SendGrid returned HTTP {r.status}")
-    except urllib.error.HTTPError as e:
-        try:
-            errs = json.loads(e.read().decode() or "{}").get("errors") or []
-            msg = "; ".join(str(x.get("message") or "") for x in errs if isinstance(x, dict))
-        except Exception:
-            msg = ""
-        raise MailFailed(f"SendGrid refused the email (HTTP {e.code}){': ' + msg[:300] if msg else ''}") from e
-
-
-def _sg_from():
-    f = _sender()
-    if "<" in f:
-        name, addr = f.split("<", 1)
-        return {"email": addr.strip(" >"), "name": name.strip().strip('"') or "MeiKural Sabha"}
-    return {"email": f, "name": "MeiKural Sabha"}
 
 
 def configured() -> bool:
@@ -193,9 +153,6 @@ def _send_via(kind, to, subject, text):
     sender = _sender()
     if kind == "memory":
         OUTBOX.append({"to": to, "subject": subject, "text": text})
-    elif kind == "sendgrid":
-        _sendgrid_post({"personalizations": [{"to": [{"email": to}]}], "from": _sg_from(), "subject": subject,
-                        "content": [{"type": "text/plain", "value": text}]}, 15)
     elif kind == "resend":
         _resend_post("https://api.resend.com/emails", {"from": sender, "to": [to], "subject": subject, "text": text}, 15)
     else:
@@ -232,21 +189,6 @@ def _many_via(kind, msgs):
         OUTBOX.extend({"to": m["to"], "subject": m["subject"], "text": m["text"]} for m in msgs)
         return len(msgs), [], ""
     sent, failed, err = 0, [], ""
-    if kind == "sendgrid":
-        groups = {}  # SendGrid sends one subject and text to up to 1000 people per request
-        for m in msgs:
-            groups.setdefault((m["subject"], m["text"]), []).append(m)
-        for (subject, text), ms in groups.items():
-            for i in range(0, len(ms), 1000):
-                chunk = ms[i:i + 1000]
-                try:
-                    _sendgrid_post({"personalizations": [{"to": [{"email": m["to"]}]} for m in chunk], "from": _sg_from(),
-                                    "subject": subject, "content": [{"type": "text/plain", "value": text}]}, 25)
-                    sent += len(chunk)
-                except Exception as e:
-                    err = str(e) if isinstance(e, MailFailed) else f"Could not send email ({type(e).__name__})."
-                    failed += chunk
-        return sent, failed, err
     if kind == "resend":
         for i in range(0, len(msgs), 100):
             chunk = msgs[i:i + 100]
@@ -275,7 +217,7 @@ def _many_via(kind, msgs):
 
 def send_many(messages):
     """Send several emails [{"to", "subject", "text"}]. Returns (sent, failed). Messages a provider refuses are handed to
-    the next configured one, so a SendGrid outage falls back to Resend or SMTP. Batches keep a notice to a whole village
+    the next configured one, so a Resend outage falls back to SMTP when both are set. Batches keep a notice to a whole village
     inside the hosting time limit."""
     kinds = _backends()
     if not kinds:
