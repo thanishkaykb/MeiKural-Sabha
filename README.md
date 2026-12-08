@@ -636,7 +636,7 @@ Built with the vision of making grassroots governance more accessible, transpare
 |---|---|
 | **Thanishka Yogesh** | Project Contributor |
 | **Nithish Kumar S** | Project Contributor |
-| **Kartikeyan** | Project Contributor |
+| **Kartikeyan A** | Project Contributor |
 
 ---
 
