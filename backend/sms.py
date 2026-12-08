@@ -1,6 +1,11 @@
-"""Outgoing SMS to registered mobile numbers, sent free through an Android phone's own SIM. Real delivery only.
+"""Outgoing SMS to registered mobile numbers. Real delivery only.
 
-No paid SMS company is used. The panchayat installs a free SMS-gateway app on an Android phone with a SIM; the
+0. Twilio (paid, YKB asked for it on 8 Dec 2026) - tried first when set. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and
+   either TWILIO_FROM_NUMBER (a Twilio number or a DLT-approved sender ID) or TWILIO_MESSAGING_SERVICE_SID.
+   An API key may stand in for the auth token: TWILIO_API_KEY_SID + TWILIO_API_KEY_SECRET.
+   Messages Twilio refuses are handed to the free phone gateway below, if that is also set.
+
+The free options: the panchayat installs a free SMS-gateway app on an Android phone with a SIM; the
 website hands each notice to that phone, and the phone sends the SMS from its own number on its own plan.
 
 1. SMSGate (sms-gate.app, free and open source, Apache-2.0) - recommended, no message cap of its own.
@@ -15,17 +20,22 @@ SP_SMS_BACKEND=memory keeps messages in OUTBOX for automated tests and is refuse
 """
 import base64
 import json
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 
 OUTBOX = []  # test backend only
 LAST_ERROR = ""
+LAST_VIA = ""  # provider that sent the last message
+FALLBACK_REASON = ""  # why an earlier provider was skipped last time
 SMSGATE_DEFAULT = "https://api.sms-gate.app/3rdparty/v1/messages"
 TEXTBEE_URL = "https://api.textbee.dev/api/v1/gateway/send-sms"
 BATCH = 100
-NAMES = {"smsgate": "SMSGate", "textbee": "textbee", "memory": "test outbox"}
+TWILIO_URL = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+NAMES = {"twilio": "Twilio", "smsgate": "SMSGate", "textbee": "textbee", "memory": "test outbox"}
 
 
 class SmsNotConfigured(RuntimeError):
@@ -44,15 +54,37 @@ def _gate():
     return _env("SMSGATE_USERNAME", "SMSGATE_USER", "SMS_GATE_USERNAME"), _env("SMSGATE_PASSWORD", "SMSGATE_PASS", "SMS_GATE_PASSWORD")
 
 
-def _backend():
+def _twilio():
+    """(account sid, auth user, auth secret, sender params) or None."""
+    sid = _env("TWILIO_ACCOUNT_SID", "TWILIO_SID", "SP_TWILIO_ACCOUNT_SID")
+    key, secret = _env("TWILIO_API_KEY_SID", "TWILIO_API_KEY"), _env("TWILIO_API_KEY_SECRET", "TWILIO_API_SECRET")
+    token = _env("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "SP_TWILIO_AUTH_TOKEN")
+    msid = _env("TWILIO_MESSAGING_SERVICE_SID", "TWILIO_MESSAGING_SID")
+    frm = _env("TWILIO_FROM_NUMBER", "TWILIO_PHONE_NUMBER", "TWILIO_FROM", "TWILIO_NUMBER", "TWILIO_SENDER_ID")
+    user, pw = (key, secret) if key and secret else (sid, token)
+    if not (sid and user and pw and (msid or frm)):
+        return None
+    return sid, user, pw, ({"MessagingServiceSid": msid} if msid else {"From": frm})
+
+
+def _backends():
+    """Every configured way to send, in the order they are tried."""
     if os.environ.get("SP_SMS_BACKEND") == "memory" and not os.environ.get("VERCEL"):
-        return "memory"
+        return ["memory"]
+    out = []
+    if _twilio():
+        out.append("twilio")
     u, p = _gate()
     if u and p:
-        return "smsgate"
+        out.append("smsgate")
     if _env("TEXTBEE_API_KEY", "TEXTBEE_KEY"):
-        return "textbee"
-    return None
+        out.append("textbee")
+    return out
+
+
+def _backend():
+    b = _backends()
+    return b[0] if b else None
 
 
 def configured() -> bool:
@@ -68,7 +100,8 @@ def daily_limit() -> int:
 
 def status() -> dict:
     kind = _backend()
-    return {"provider": NAMES.get(kind, "none") if kind else "none", "daily_limit": daily_limit()}
+    return {"provider": NAMES.get(kind, "none") if kind else "none", "daily_limit": daily_limit(),
+            "fallbacks": [NAMES[k] for k in _backends()[1:]]}
 
 
 def clean_numbers(numbers):
@@ -90,21 +123,43 @@ def _post(url, payload, headers):
         return r.status, json.loads(r.read().decode() or "{}")
 
 
-def send_many(numbers, text):
-    """Hand one text for many numbers to the phone. Returns (sent, failed); LAST_ERROR holds the reason after a failure."""
-    global LAST_ERROR
-    LAST_ERROR = ""
-    kind = _backend()
-    if not kind:
-        raise SmsNotConfigured("SMS sending is not set up on this server.")
-    nums = clean_numbers(numbers)
+def _twilio_one(number, text):
+    """One SMS through Twilio's Messages API. Returns '' when accepted, else the reason."""
+    sid, user, pw, sender = _twilio()
+    auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
+    data = urllib.parse.urlencode({"To": number, "Body": text, **sender}).encode()
+    req = urllib.request.Request(TWILIO_URL.format(sid=sid), method="POST", data=data,
+                                 headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded",
+                                          "User-Agent": "meikural-sabha"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return "" if 200 <= r.status < 300 else f"Twilio refused the SMS (HTTP {r.status})."
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode() or "{}")
+            why = f"{body.get('message') or 'no reason given'}" + (f" (Twilio error {body['code']})" if body.get("code") else "")
+        except Exception:  # noqa: BLE001
+            why = "no reason given"
+        return f"Twilio refused the SMS (HTTP {e.code}): {why[:300]}"
+    except Exception as e:  # noqa: BLE001
+        return f"Could not reach Twilio ({type(e).__name__})."
+
+
+def _many_via(kind, nums, text):
+    """Send with one provider. Returns (sent, numbers that failed, reason)."""
     if kind == "memory":
         OUTBOX.extend({"to": n, "text": text} for n in nums)
-        return len(nums), 0
-    sent = failed = 0
+        return len(nums), [], ""
+    if kind == "twilio":  # one request per number; a few at a time so a village fits in the time limit
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            errs = list(ex.map(lambda n: _twilio_one("+91" + n, text), nums))
+        failed = [n for n, e in zip(nums, errs) if e]
+        return len(nums) - len(failed), failed, next((e for e in errs if e), "")
+    sent, failed, err = 0, [], ""
     name = NAMES[kind]
     for i in range(0, len(nums), BATCH):
-        chunk = ["+91" + n for n in nums[i:i + BATCH]]
+        part = nums[i:i + BATCH]
+        chunk = ["+91" + n for n in part]
         try:
             if kind == "smsgate":
                 u, p = _gate()
@@ -118,22 +173,50 @@ def send_many(numbers, text):
             if 200 <= code < 300:
                 sent += len(chunk)
             else:
-                failed += len(chunk)
-                LAST_ERROR = f"{name} refused the SMS (HTTP {code}): " + _msg(body)
+                failed += part
+                err = f"{name} refused the SMS (HTTP {code}): " + _msg(body)
         except urllib.error.HTTPError as e:
-            failed += len(chunk)
+            failed += part
             try:
-                LAST_ERROR = f"{name} refused the SMS (HTTP {e.code}): " + _msg(json.loads(e.read().decode() or "{}"))
+                err = f"{name} refused the SMS (HTTP {e.code}): " + _msg(json.loads(e.read().decode() or "{}"))
             except Exception:  # noqa: BLE001
-                LAST_ERROR = f"{name} refused the SMS (HTTP {e.code})."
+                err = f"{name} refused the SMS (HTTP {e.code})."
             if e.code == 401:
-                LAST_ERROR += " Check the username and password from the app's Home screen."
+                err += " Check the username and password from the app's Home screen."
         except Exception as e:  # noqa: BLE001
-            failed += len(chunk)
-            LAST_ERROR = f"Could not reach {name} ({type(e).__name__})."
-        if LAST_ERROR:
-            print(f"sms: {LAST_ERROR}", flush=True)
-    return sent, failed
+            failed += part
+            err = f"Could not reach {name} ({type(e).__name__})."
+    return sent, failed, err
+
+
+def send_many(numbers, text):
+    """Send one text to many numbers. Returns (sent, failed); LAST_ERROR holds the first reason after a failure.
+    Numbers the first provider refuses are handed to the next configured one."""
+    global LAST_ERROR, LAST_VIA, FALLBACK_REASON
+    LAST_ERROR = LAST_VIA = FALLBACK_REASON = ""
+    kinds = _backends()
+    if not kinds:
+        raise SmsNotConfigured("SMS sending is not set up on this server.")
+    left = clean_numbers(numbers)
+    sent = 0
+    for kind in kinds:
+        if not left:
+            break
+        n, left, err = _many_via(kind, left, text)
+        sent += n
+        if n:
+            LAST_VIA = NAMES[kind]
+        if err:
+            LAST_ERROR = LAST_ERROR or err
+            print(f"sms via {kind}: {err}", flush=True)
+    if not left:
+        FALLBACK_REASON, LAST_ERROR = LAST_ERROR, ""
+    return sent, len(left)
+
+
+def send_one(number, text) -> bool:
+    """One SMS, e.g. a password code. True when a provider accepted it."""
+    return send_many([number], text)[0] == 1
 
 
 def _msg(body):

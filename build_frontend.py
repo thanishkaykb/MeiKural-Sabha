@@ -24,6 +24,9 @@ for _f in sorted((src / "i18n_values").glob("*.json")):
 # Site assistant (round chat button): its labels in every language, kept in one file of their own.
 for _c, _d in _json.loads((src / "i18n_chat.json").read_text(encoding="utf-8")).items():
     i18n += f"\nI18N.{_c} = Object.assign(I18N.{_c} || {{}}, {_json.dumps(_d, ensure_ascii=False)});"
+# Password codes by SMS and the admin's test SMS (Twilio): their labels in every language, in one file of their own.
+for _c, _d in _json.loads((src / "i18n_sms.json").read_text(encoding="utf-8")).items():
+    i18n += f"\nI18N.{_c} = Object.assign(I18N.{_c} || {{}}, {_json.dumps(_d, ensure_ascii=False)});"
 # Language list order and the English name shown next to each native name ("தமிழ் - Tamil").
 i18n += "\nconst LANG_ORDER = ['en','ta','hi','te','kn','ml','bn','mr','gu','pa','or','ur'];"
 i18n += "\nObject.assign(I18N.en, {_en: 'English'}); Object.assign(I18N.ta, {_en: 'Tamil'}); Object.assign(I18N.hi, {_en: 'Hindi'}); Object.assign(I18N.ur, {_en: 'Urdu'});"

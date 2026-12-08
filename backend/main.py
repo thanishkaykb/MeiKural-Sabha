@@ -997,7 +997,9 @@ def change_password(body: PasswordIn, request: Request, response: Response, user
     audit(con, request, user, "password_changed")
     notify(user, "Your MeiKural Sabha password was changed",
            "The password for your MeiKural Sabha account was just changed and other devices were signed out.\n\n"
-           "If you did not do this, reset your password at once using 'Forgot password' on the sign-in page.")
+           "If you did not do this, reset your password at once using 'Forgot password' on the sign-in page.",
+           # No SMS when an official swaps the admin's temporary password at first sign-in: nothing to warn about.
+           sms_text="" if user["must_change_pw"] else "Your MeiKural Sabha password was just changed. Not you? Use 'Forgot password' at once.")
     return {"ok": True}
 
 
@@ -1035,15 +1037,20 @@ def take_token(con, tok: str, purpose: str):
     return row
 
 
-def notify(user, subject: str, text: str, to: Optional[str] = None):
-    """Best-effort security notice; never blocks the action that triggered it."""
+def notify(user, subject: str, text: str, to: Optional[str] = None, sms_text: str = ""):
+    """Best-effort security notice by email, and by SMS when sms_text is given; never blocks the action that triggered it."""
     addr = to or (user.get("email") if hasattr(user, "get") else None)
-    if not addr or not mailer.configured():
-        return
-    try:
-        mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– MeiKural Sabha")
-    except Exception as e:
-        print(f"notify failed: {type(e).__name__}", flush=True)
+    if addr and mailer.configured():
+        try:
+            mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– MeiKural Sabha")
+        except Exception as e:
+            print(f"notify failed: {type(e).__name__}", flush=True)
+    mobile = user["mobile"] if sms_text and "mobile" in user.keys() else ""
+    if mobile and sms.configured():
+        try:
+            sms.send_one(mobile, sms_text + " – MeiKural Sabha")
+        except Exception as e:
+            print(f"notify sms failed: {type(e).__name__}", flush=True)
 
 
 def send_verification(con, request: Request, user, email: str) -> str:
@@ -1096,7 +1103,28 @@ def check_password(user, password: Optional[str]):
 def auth_config():
     ms = mailer.status()
     return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"],
-            "sms": sms.configured(), "sms_provider": sms.status()["provider"]}
+            "sms": sms.configured(), "sms_provider": sms.status()["provider"],
+            "email_fallbacks": ms.get("fallbacks", []), "sms_fallbacks": sms.status()["fallbacks"]}
+
+
+class SmsTestIn(BaseModel):
+    to: str = Field(max_length=20)
+
+
+@app.post("/api/admin/sms-test")
+def admin_sms_test(body: SmsTestIn, request: Request, user=Depends(admin), con=Depends(get_db)):
+    """Send one test SMS so the administrator sees at once whether Twilio (or the phone gateway) accepts it."""
+    if not limiter.allow("smstest:" + str(user["id"]), 5, 3600):
+        raise HTTPException(429, "Too many test messages. Try again later.")
+    if not sms.configured():
+        raise HTTPException(400, "SMS sending is not set up on this server yet.")
+    nums = sms.clean_numbers([body.to])
+    if not nums:
+        raise HTTPException(422, "Enter a 10-digit mobile number.")
+    if not sms.send_one(nums[0], "Test SMS from MeiKural Sabha. If you can read this, SMS notices and password codes work."):
+        raise HTTPException(502, sms.LAST_ERROR or "The SMS could not be sent.")
+    audit(con, request, user, "sms_test", nums[0], None)
+    return {"ok": True, "provider": sms.LAST_VIA, "fallback_reason": sms.FALLBACK_REASON}
 
 
 class MailTestIn(BaseModel):
@@ -1121,7 +1149,7 @@ def admin_mail_test(body: MailTestIn, request: Request, user=Depends(admin), con
     except mailer.MailFailed as e:
         raise HTTPException(502, str(e))
     audit(con, request, user, "mail_test", body.to, None)
-    return {"ok": True, "from": mailer.status()["from"]}
+    return {"ok": True, "from": mailer.status()["from"], "provider": mailer.LAST_VIA, "fallback_reason": mailer.FALLBACK_REASON}
 
 
 @app.post("/api/auth/email/verify")
@@ -1222,7 +1250,91 @@ def reset_password(body: ResetIn, request: Request, con=Depends(get_db)):
     con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
     audit(con, request, u, "password_reset")
     notify(u, "Your MeiKural Sabha password was reset", "Your password was reset and all devices were signed out. "
-           "If you did not do this, contact the Panchayat office.")
+           "If you did not do this, contact the Panchayat office.",
+           sms_text="Your MeiKural Sabha password was reset. Not you? Contact the Panchayat office.")
+    return {"ok": True}
+
+
+# Password reset by a code sent in an SMS (Twilio, or the free phone gateway), for accounts with only a mobile number.
+OTP_MINUTES, OTP_TRIES = 10, 5
+
+
+class ForgotSmsIn(BaseModel):
+    mobile: str = Field(max_length=20)
+
+
+class ResetOtpIn(BaseModel):
+    mobile: str = Field(max_length=20)
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(max_length=128)
+
+
+def _otp_digest(uid: int, salt: str, code: str) -> str:
+    return token_digest(f"otp:{uid}:{salt}:{code}")
+
+
+@app.post("/api/auth/password/forgot-sms")
+def forgot_password_sms(body: ForgotSmsIn, request: Request, con=Depends(get_db)):
+    """Texts a 6-digit code. Always answers the same way, so it cannot be used to find out which numbers have accounts."""
+    if not limiter.allow("forgot-sms:" + client_ip(request), 5, 900):
+        raise HTTPException(429, "Too many requests. Try again in a few minutes.")
+    if not sms.configured():
+        raise HTTPException(503, "Password reset by SMS is not available on this server yet. Contact the Panchayat office.")
+    generic = {"ok": True, "minutes": OTP_MINUTES,
+               "message": f"If an account uses this mobile number, a 6-digit code has been sent by SMS. It is valid for {OTP_MINUTES} minutes."}
+    mobile = re.sub(r"\D", "", body.mobile or "")[-10:]
+    if not MOBILE_RE.match(mobile) or not limiter.allow("forgot-sms-num:" + mobile, 3, 3600):
+        return generic
+    u = con.execute("SELECT * FROM users WHERE mobile=? AND active=1 AND deleted_at IS NULL", (mobile,)).fetchone()
+    if u:
+        code, salt, now = f"{secrets.randbelow(10**6):06d}", secrets.token_hex(8), time.time()
+        con.execute("DELETE FROM auth_tokens WHERE expires_at < ?", (now - 86400,))
+        con.execute("UPDATE auth_tokens SET used_at=? WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL", (now, u["id"]))
+        con.execute("INSERT INTO auth_tokens(token_hash,user_id,purpose,data,created_at,expires_at) VALUES(?,?,?,?,?,?)",
+                    (_otp_digest(u["id"], salt, code), u["id"], "reset_password", f"sms_otp|{salt}|0", now, now + OTP_MINUTES * 60))
+        try:
+            if sms.send_one(mobile, f"{code} is your MeiKural Sabha password reset code. Valid {OTP_MINUTES} min. "
+                                    "Do not share it with anyone."):
+                audit(con, request, u, "password_reset_sms_requested")
+            else:
+                print(f"reset sms failed: {sms.LAST_ERROR}", flush=True)
+        except Exception as e:
+            print(f"reset sms failed: {type(e).__name__}", flush=True)
+    return generic
+
+
+@app.post("/api/auth/password/reset-otp")
+def reset_password_otp(body: ResetOtpIn, request: Request, con=Depends(get_db)):
+    if not limiter.allow("reset-otp:" + client_ip(request), 20, 3600):
+        raise HTTPException(429, "Too many attempts. Try again later.")
+    problem = password_problem(body.password)
+    if problem:
+        raise HTTPException(422, problem)
+    bad = HTTPException(400, "The code is wrong or has expired. Please request a new one.")
+    mobile = re.sub(r"\D", "", body.mobile or "")[-10:]
+    u = con.execute("SELECT * FROM users WHERE mobile=? AND active=1 AND deleted_at IS NULL", (mobile,)).fetchone() \
+        if MOBILE_RE.match(mobile) else None
+    now = time.time()
+    row = u and con.execute("SELECT * FROM auth_tokens WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL "
+                            "AND expires_at>=? AND data LIKE 'sms_otp|%' ORDER BY created_at DESC", (u["id"], now)).fetchone()
+    if not row:
+        raise bad
+    _, salt, tries = row["data"].split("|")
+    if int(tries) >= OTP_TRIES:  # a wrong code five times ends this code, so it cannot be guessed
+        con.execute("UPDATE auth_tokens SET used_at=? WHERE token_hash=?", (now, row["token_hash"]))
+        raise bad
+    if not hmac.compare_digest(row["token_hash"], _otp_digest(u["id"], salt, (body.code or "").strip())):
+        con.execute("UPDATE auth_tokens SET data=? WHERE token_hash=?", (f"sms_otp|{salt}|{int(tries) + 1}", row["token_hash"]))
+        raise bad
+    cur = con.execute("UPDATE auth_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL", (now, row["token_hash"]))
+    if cur.rowcount != 1:
+        raise bad
+    con.execute("UPDATE users SET pw_hash=?, pw_login=1, must_change_pw=0, failed_logins=0, locked_until=0 WHERE id=?",
+                (hash_password(body.password), u["id"]))
+    con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+    audit(con, request, u, "password_reset", "by SMS code")
+    notify(u, "Your MeiKural Sabha password was reset", "Your password was reset with a code sent to your mobile, and all "
+           "devices were signed out. If you did not do this, contact the Panchayat office.")
     return {"ok": True}
 
 
