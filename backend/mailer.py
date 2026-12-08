@@ -87,7 +87,8 @@ def _backends():
     if _resend_key():
         out.append("resend")
     if _smtp("HOST") and (_from_env() or "@" in _smtp("USER")):
-        out.append("smtp")
+        # Resend always refuses a Gmail/Yahoo "from" address, so then Gmail's own SMTP goes first
+        out.insert(0, "smtp") if out and _public_sender() else out.append("smtp")
     return out
 
 
@@ -102,7 +103,20 @@ def status() -> dict:
     out = {"provider": kind or "none", "from": _sender() if kind else "", "warning": "", "fallbacks": _backends()[1:]}
     if kind == "resend" and not _from_env():
         out["warning"] = "test_sender"
+    elif kind == "resend" and _public_sender():
+        out["warning"] = "public_sender"
     return out
+
+
+PUBLIC_MAIL = ("gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.in", "outlook.com", "hotmail.com", "live.com",
+               "icloud.com", "rediffmail.com", "protonmail.com", "aol.com", "zoho.com")
+
+
+def _public_sender():
+    """Resend can only send from a domain you own and verified. A Gmail/Yahoo/Outlook "from" address is always refused."""
+    f = _from_env()
+    addr = f.split("<")[-1].strip(" >").lower() if f else ""
+    return addr.rsplit("@", 1)[-1] in PUBLIC_MAIL if "@" in addr else False
 
 
 def _resend_post(url, payload, timeout):
@@ -124,7 +138,10 @@ def _resend_post(url, payload, timeout):
 def setup_check() -> list:
     """Which email settings the server can see (names only)."""
     return [{"name": "RESEND_API_KEY", "ok": bool(_resend_key()) and _resend_key().startswith("re_")},
-            {"name": "SP_MAIL_FROM", "ok": bool(_from_env())}]
+            {"name": "SP_MAIL_FROM", "ok": bool(_from_env()) and not (_resend_key() and _public_sender())},
+            {"name": "SP_SMTP_HOST", "ok": bool(_smtp("HOST")), "optional": True},
+            {"name": "SP_SMTP_USER", "ok": bool(_smtp("USER")), "optional": True},
+            {"name": "SP_SMTP_PASSWORD", "ok": bool(_smtp("PASSWORD") or _smtp("PASS")), "optional": True}]
 
 
 def configured() -> bool:

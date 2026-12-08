@@ -374,10 +374,10 @@ def public_user(con, u) -> dict:
             "gp": dict(g) if g else None}
 
 
-# YKB's rule (8 Dec 2026, replacing the 6 Dec one): a citizen who gives an email must confirm it before using services.
-# SP_REQUIRE_EMAIL_CONFIRMATION=0 turns this off again. It only applies while email really reaches people: never with
-# Resend's shared test sender (which only reaches the Resend account owner), so nobody is locked out by a set-up gap.
-REQUIRE_EMAIL_CONFIRMATION = os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION", "1").strip() not in ("0", "false", "no", "off")
+# YKB's rule (8 Dec 2026, latest): confirming an email is optional. Nobody is ever blocked; no link is sent at sign-up.
+# A citizen confirms only by opening Account and pressing "Verify my email". SP_REQUIRE_EMAIL_CONFIRMATION=1 would
+# bring back the old blocking mode (not used).
+REQUIRE_EMAIL_CONFIRMATION = os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION", "").strip() == "1"
 
 
 def needs_verification(u) -> bool:
@@ -899,7 +899,7 @@ def register(body: RegisterIn, request: Request, response: Response, con=Depends
     con.execute("INSERT INTO user_gp_history(user_id,gp_id,ward,from_at) VALUES(?,?,?,?)", (uid, body.gp_id, body.ward, now))
     u = con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
     audit(con, request, u, "register", mask(body.mobile))
-    email_status = send_verification(con, request, u, body.email) if body.email else "none"
+    email_status = "not_sent" if body.email else "none"  # confirming is optional: Account → Verify my email
     start_session(con, request, response, uid)
     return {"user": public_user(con, u), "email_status": email_status}
 
@@ -1073,6 +1073,7 @@ def send_verification(con, request: Request, user, email: str) -> str:
         return "sent"
     except Exception as e:
         print(f"verification mail failed: {e}", flush=True)
+        request.state.mail_error = str(e)[:300] if isinstance(e, mailer.MailFailed) else ""
         return "failed"
 
 
@@ -1204,7 +1205,8 @@ def resend_verification(request: Request, user=Depends(current_user), con=Depend
     if status == "not_configured":
         raise HTTPException(503, "Email sending is not configured on this server yet.")
     if status == "failed":
-        raise HTTPException(502, "The email could not be sent. Please try again later.")
+        why = getattr(request.state, "mail_error", "")
+        raise HTTPException(502, "The email could not be sent." + (f" {why}" if why else " Please try again later."))
     return {"ok": True, "email": email}
 
 

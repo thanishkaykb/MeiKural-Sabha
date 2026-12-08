@@ -626,7 +626,7 @@ async function pgLogin(v) {
           if (b.email && !EMAIL.test(b.email)) return say(m, false, t("v_email"));
           if (!b.gp_id) return say(m, false, t("v_village")); if (b.password.length < 8 || !/[A-Za-z]/.test(b.password) || !/\d/.test(b.password)) return say(m, false, t("pw_rule"));
           if (b.password !== $("#rpw2").value) return say(m, false, t("v_pw_match"));
-          busy(e.target, async () => { try { const r = await api("/api/auth/register", { method: "POST", body: b }); ME = r.user; toast(r.email_status === "sent" ? t("check_email", { e: b.email }) : t("welcome")); go("home"); } catch (err) { say(m, false, esc(err.message)); } }); });
+          busy(e.target, async () => { try { const r = await api("/api/auth/register", { method: "POST", body: b }); ME = r.user; toast(t("welcome")); go("home"); } catch (err) { say(m, false, esc(err.message)); } }); });
       };
       $$("[data-c]", body).forEach(b => b.addEventListener("click", () => sub(b.dataset.c))); signIn();
     }
@@ -718,7 +718,7 @@ async function pgAccount(v) {
       <dt>${t("email")}</dt><dd>${esc(u.email || "")} ${emailState}</dd><dt>${t("role")}</dt><dd>${esc(t("role_" + u.role))}${u.designation ? " · " + esc(tv(u.designation)) : ""}</dd>
       <dt>${t("village_panchayat")}</dt><dd>${u.gp ? esc(u.gp.name + ", " + u.gp.block + ", " + u.gp.district) : t("no_gp")}</dd></dl></div>
     <div class="card"><h3>${t("email")}</h3>${!cfg.email ? `<p class="msg show w">${t("email_off")}</p>` : ""}
-      ${u.email && !u.email_verified && cfg.email ? `<p>${t("verify_needed_sub", { e: esc(u.email) })}</p><button class="btn o sm" id="rsnd">${t("resend_email")}</button>` : ""}
+      ${u.email && !u.email_verified && cfg.email ? `<p class="hint">${t("verify_optional", { e: esc(u.email) })}</p><button class="btn o sm" id="rsnd">${t("verify_my_email")}</button>` : ""}
       ${`<form id="ef" class="mt" novalidate><label for="ee">${t(u.email ? "new_email" : "add_email")}</label><input id="ee" type="email" maxlength="254" autocomplete="email">
         <label for="ep">${t("current_password")}</label><input id="ep" type="password" autocomplete="current-password"><button class="btn p sm mt" ${cfg.email ? "" : "disabled"}>${t("send_confirmation")}</button></form>`}
       <div class="msg" id="em" role="alert"></div></div>
@@ -731,7 +731,7 @@ async function pgAccount(v) {
      ${ses.sessions.length > 1 ? `<button class="btn o sm" id="rvo">${t("sign_out_others")}</button>` : ""}</div>
    ${cit ? `<div class="card mt danger"><h3>${t("delete_account")}</h3><p class="hint">${t("delete_sub")}</p><form id="df" novalidate><label for="dp">${t("current_password")}</label><input id="dp" type="password" autocomplete="current-password">
      <label for="dc">${t("type_delete")}</label><input id="dc" maxlength="10" autocomplete="off"><button class="btn sm mt bad">${t("delete_account")}</button><div class="msg" id="dm" role="alert"></div></form></div>` : ""}`);
-  const rs = $("#rsnd"); if (rs) rs.addEventListener("click", e => busy(e.target, async () => { try { await api("/api/auth/email/resend", { method: "POST" }); say($("#em"), true, t("email_resent")); } catch (err) { say($("#em"), false, esc(err.message)); } }));
+  const rs = $("#rsnd"); if (rs) rs.addEventListener("click", e => busy(e.target, async () => { try { await api("/api/auth/email/resend", { method: "POST" }); say($("#em"), true, t("verify_sent", { e: esc(ME.email || "") })); } catch (err) { say($("#em"), false, esc(err.message)); } }));
   const ef = $("#ef"); if (ef) ef.addEventListener("submit", e => { e.preventDefault(); const em = $("#ee").value.trim(); if (!EMAIL.test(em)) return say($("#em"), false, t("v_email"));
     busy(e.target, async () => { try { await api("/api/auth/email/change", { method: "POST", body: { email: em, password: ($("#ep") || {}).value } }); say($("#em"), true, esc(t("email_change_sent", { e: em }))); } catch (err) { say($("#em"), false, esc(err.message)); } }); });
   const cp = $("#cpw"); if (cp) cp.addEventListener("click", () => pwDialog(false));
@@ -1492,7 +1492,8 @@ async function pgAdmin(v, alive) {
     busy(e.target, async () => { try { const r = await api("/api/admin/mail-test", { method: "POST", body: { to } }); say($("#mtm"), true, esc(t("mail_test_ok", { e: to }))); } catch (err) { say($("#mtm"), false, esc(err.message)); } }); });
   api("/api/admin/messaging-check").then(r => { if (!alive()) return; const l = $("#mchkl"); if (!l) return;
     l.innerHTML = r.vars.map(x => `<li><span>${x.ok ? "✅" : x.optional ? "➖" : "⚠️"} <code>${esc(x.name)}</code> ${x.ok ? t("msg_var_ok") : x.optional ? t("msg_var_optional") : t("msg_var_missing")}</span></li>`).join("")
-      + (r.email_warning === "test_sender" ? `<li><span>⚠️ ${t("mail_test_sender")}</span></li>` : "");
+      + (r.email_warning === "test_sender" ? `<li><span>⚠️ ${t("mail_test_sender")}</span></li>` : "")
+      + (r.email_warning === "public_sender" ? `<li><span>⚠️ ${t("mail_public_sender")}</span></li>` : "");
     if (r.vars.some(x => !x.ok && !x.optional)) $("#mchk").open = true; }).catch(() => {});
   const stf = $("#stf"); if (stf) stf.addEventListener("submit", e => { e.preventDefault(); const to = $("#st_to").value.trim(); if (!MOB.test(to)) return say($("#stm"), false, t("v_mobile"));
     busy(e.target, async () => { try { const r = await api("/api/admin/sms-test", { method: "POST", body: { to } }); say($("#stm"), true, esc(t("sms_test_ok", { m: to, p: r.provider || "" })) + (r.status ? " (" + esc(r.status) + ")" : "") + (r.fallback_reason ? "<br>" + esc(r.fallback_reason) : "")); } catch (err) { say($("#stm"), false, esc(err.message)); } }); });
