@@ -3020,6 +3020,94 @@ def read_note(note_id: int, user=Depends(current_user), con=Depends(get_db)):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- the bell: every alert for this account in one list
+# YKB (8 Dec 2026): alerts and notifications get their own place, a bell with an unread count. One request gathers the
+# personal notices, grievance updates, upcoming meetings and camps, village notices and the person's own health
+# reminders (only "a medicine reminder is due", never what it is for). Read marks are kept per account (alert_reads).
+ALERT_DAYS = 30
+
+
+def _alerts(con, user):
+    now, uid, gp, role = time.time(), user["id"], user["gp_id"], user["role"]
+    since = now - ALERT_DAYS * 86400
+    out = []
+    add = lambda key, kind, at, **kw: out.append({"key": key, "kind": kind, "at": at, **kw})  # noqa: E731
+    for r in con.execute("SELECT id, kind, title, body, ref, created_at, read_at FROM user_notes WHERE user_id=? AND created_at>=? "
+                         "ORDER BY id DESC LIMIT 30", (uid, since)):
+        add(f"n:{r['id']}", r["kind"] if r["kind"] == "grievance_deleted" else "note", r["created_at"], title=r["title"], body=r["body"],
+            ref=r["ref"], note=r["id"], read=bool(r["read_at"]))
+    if role == "citizen":  # replies and status changes from officials on my grievances
+        for r in con.execute(
+                "SELECT m.id, m.kind, m.body, m.meta, m.at, g.ref, g.subject, g.status FROM grievance_messages m JOIN grievances g ON g.id=m.grievance_id "
+                "WHERE g.user_id=? AND m.author_role<>'citizen' AND m.internal=0 AND m.at>=? ORDER BY m.at DESC LIMIT 30", (uid, since)):
+            add(f"g:{r['id']}", "grievance_update", r["at"], ref=r["ref"], title=r["subject"], body=r["body"], status=r["status"], what=r["kind"],
+                link="#grievance?ref=" + r["ref"])
+    else:  # officials and the administrator: new grievances, and citizens' new messages on them
+        gw, ga = ("g.gp_id=?", (gp,)) if role != "admin" or gp else ("1=1", ())
+        for r in con.execute(f"SELECT g.ref, g.subject, g.category, g.created_at FROM grievances g WHERE {gw} AND g.created_at>=? "
+                             "ORDER BY g.created_at DESC LIMIT 20", (*ga, now - 14 * 86400)):
+            add(f"gn:{r['ref']}", "grievance_new", r["created_at"], ref=r["ref"], title=r["subject"], body=r["category"], link="#grievance?ref=" + r["ref"])
+        for r in con.execute(
+                f"SELECT m.id, m.body, m.at, g.ref, g.subject FROM grievance_messages m JOIN grievances g ON g.id=m.grievance_id "
+                f"WHERE {gw} AND m.author_role='citizen' AND m.at>=? ORDER BY m.at DESC LIMIT 20", (*ga, now - 14 * 86400)):
+            add(f"g:{r['id']}", "grievance_reply", r["at"], ref=r["ref"], title=r["subject"], body=r["body"], link="#grievance?ref=" + r["ref"])
+    if gp:
+        for r in con.execute("SELECT id, kind, title, occasion, venue, starts_at, ends_at FROM meetings WHERE gp_id=? AND ends_at>=? AND starts_at<=? "
+                             "ORDER BY starts_at LIMIT 5", (gp, now, now + 7 * 86400)):
+            add(f"m:{r['id']}", "meeting_live" if r["starts_at"] <= now else "meeting", min(r["starts_at"], now), title=r["title"], body=r["venue"],
+                event_at=r["starts_at"], link="#meetings")
+        for r in con.execute("SELECT id, title, camp_type, venue, starts_at FROM camps WHERE gp_id=? AND cancelled=0 AND ends_at>=? AND starts_at<=? "
+                             "ORDER BY starts_at LIMIT 5", (gp, now, now + 7 * 86400)):
+            add(f"c:{r['id']}", "camp", min(r["starts_at"], now), title=r["title"], body=r["venue"], event_at=r["starts_at"], link="#health")
+        for r in con.execute(f"SELECT {_NOTICE_COLS} FROM announcements a LEFT JOIN users u ON u.id=a.created_by "
+                             f"WHERE {_NOTICE_AREA} AND (a.created_at>=? OR a.event_at>=?) ORDER BY a.created_at DESC LIMIT 20",
+                             (gp, gp, gp, since, now)):
+            add(f"a:{r['id']}", "notice", r["created_at"], title=r["title"], body=r["body"], event_at=r["event_at"], notice=r["id"],
+                by=r["by_name"] or "", link="#home")
+    try:  # the person's own Health ReportMate reminders due in the next day (what they are for stays private)
+        soon = datetime.now(IST).replace(tzinfo=None)
+        for r in con.execute("SELECT id, kind, due_at FROM hr_reminders WHERE user_id=? AND status='pending' ORDER BY due_at LIMIT 20", (uid,)):
+            due = hrm_reminders.parse(r["due_at"])
+            if -12 * 3600 <= (due - soon).total_seconds() <= 24 * 3600:
+                add(f"h:{r['id']}:{r['due_at']}", "health_" + (r["kind"] if r["kind"] in ("medicine", "test", "appointment") else "reminder"),
+                    min(due.replace(tzinfo=IST).timestamp(), now), event_at=due.replace(tzinfo=IST).timestamp(), link="#hrm")
+    except Exception:
+        pass
+    keys = [x["key"] for x in out]
+    read = set()
+    for i in range(0, len(keys), 200):
+        part = keys[i:i + 200]
+        if part:
+            read |= {r[0] for r in con.execute(f"SELECT k FROM alert_reads WHERE user_id=? AND k IN ({','.join('?' * len(part))})", (uid, *part))}
+    for x in out:
+        x["read"] = x.get("read") or x["key"] in read
+    out.sort(key=lambda x: -x["at"])
+    return out[:60]
+
+
+@app.get("/api/me/alerts")
+def my_alerts(user=Depends(current_user), con=Depends(get_db)):
+    items = _alerts(con, user)
+    return {"alerts": items, "unread": sum(1 for x in items if not x["read"])}
+
+
+class AlertsReadIn(BaseModel):
+    keys: list[str] = Field(default_factory=list, max_length=100)
+    all: bool = False
+
+
+@app.post("/api/me/alerts/read")
+def read_alerts(body: AlertsReadIn, user=Depends(current_user), con=Depends(get_db)):
+    keys = [x["key"] for x in _alerts(con, user)] if body.all else [k[:80] for k in body.keys if k]
+    now = time.time()
+    for k in dict.fromkeys(keys):
+        con.execute("INSERT OR IGNORE INTO alert_reads(user_id,k,at) VALUES(?,?,?)", (user["id"], k, now))
+        if k.startswith("n:") and k[2:].isdigit():
+            con.execute("UPDATE user_notes SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL", (now, int(k[2:]), user["id"]))
+    con.execute("DELETE FROM alert_reads WHERE user_id=? AND at<?", (user["id"], now - 90 * 86400))
+    return {"ok": True}
+
+
 @app.get("/api/grievances")
 def grievances(scope: str = "mine", status: str = "", category: str = "", gp_id: Optional[int] = None,
                 user=Depends(current_user), con=Depends(get_db)):

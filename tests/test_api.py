@@ -638,3 +638,27 @@ def test_translate_any_text_is_cached(monkeypatch):
     assert r.json()["texts"][0].startswith("[hi]") and len(calls) == 2  # second time from the database
     assert c.post("/api/translate", json={"texts": ["x"], "to": "xx"}, headers=H).status_code == 422
     assert c.post("/api/translate", json={"texts": ["a" * 4000] * 4, "to": "ta"}, headers=H).status_code == 413
+
+
+def test_bell_gathers_alerts_and_marks_them_read():
+    gp = a_gp(C(), 7)
+    o = official(gp, "9876500292")
+    cit = C(); register(cit, "9876500293", gp)
+    ref = cit.post("/api/grievances", data={"category": "Drinking water", "subject": "No water in ward 2",
+                                             "details": "The tap has been dry for three days."}, headers=H).json()["ref"]
+    assert o.post("/api/announcements", json={"title": "Gram Sabha on Friday", "body": "At the school, 10 am."}, headers=H).status_code == 201
+    mine = o.get("/api/me/alerts").json()
+    assert any(x["kind"] == "grievance_new" and x["ref"] == ref for x in mine["alerts"])
+    d = cit.get("/api/me/alerts").json()
+    kinds = {x["kind"] for x in d["alerts"]}
+    assert "notice" in kinds and d["unread"] >= 1
+    key = next(x["key"] for x in d["alerts"] if x["kind"] == "notice")
+    assert cit.post("/api/me/alerts/read", json={"keys": [key]}, headers=H).status_code == 200
+    d2 = cit.get("/api/me/alerts").json()
+    assert next(x for x in d2["alerts"] if x["key"] == key)["read"] and d2["unread"] == d["unread"] - 1
+    assert cit.post("/api/me/alerts/read", json={"all": True}, headers=H).status_code == 200
+    assert cit.get("/api/me/alerts").json()["unread"] == 0
+    assert o.post(f"/api/grievances/{ref}/messages", json={"body": "A tanker will come tomorrow."}, headers=H).status_code == 201
+    up = [x for x in cit.get("/api/me/alerts").json()["alerts"] if x["kind"] == "grievance_update"]
+    assert up and up[0]["ref"] == ref and not up[0]["read"]
+    assert C().get("/api/me/alerts").status_code == 401
