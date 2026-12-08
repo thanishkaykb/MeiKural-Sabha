@@ -2670,7 +2670,8 @@ function buildNav() {
   const list = (ME ? NAV_IN : NAV_OUT).filter(allowed).filter(noApp);
   const lbl = n => t(ME && GROUP_NAV[n] && groupTabs(n).length > 1 ? GROUP_NAV[n] : ROUTES[n].nav || "n_login");
   $("#navList").innerHTML = list.map(n => `<li><a href="${ROUTES[n].href || "#" + n}" data-r="${n}">${esc(lbl(n))}</a></li>`).join("");
-  const mob = ME ? (ME.role === "admin" ? ["home", "meetings", "schemes", "grievance", "admin"] : ["home", "panchayat", "meetings", "schemes", "grievance"]) : ["login", "checkin", "panchayat", "schemes", "app"].filter(noApp);
+  const mob = list;  // phones show the menu once, in the bottom bar (the top menu is hidden there)
+  $("#bnav").style.gridTemplateColumns = `repeat(${mob.length},minmax(0,1fr))`;
   $("#bnav").innerHTML = mob.map(n => `<a href="#${n}" data-r="${n}">${ic(ROUTES[n].icon || "login")}<span>${esc(lbl(n))}</span></a>`).join("");
   $("#userBox").hidden = !ME;
   if (ME) { $("#uName").textContent = ME.name; $("#uRole").textContent = t("role_" + ME.role) + (ME.designation ? " · " + tv(ME.designation) : ""); $("#uGp").textContent = ME.gp ? ME.gp.name + ", " + ME.gp.block : t("no_gp"); }
