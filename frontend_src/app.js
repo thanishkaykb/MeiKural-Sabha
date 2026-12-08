@@ -520,12 +520,27 @@ async function pgVerify(v) {
 
 async function pgForgot(v) {
   const cfg = await authCfg();
-  v.innerHTML = page(t("forgot_title"), t("forgot_sub"), `<div class="card narrow"><form id="ff" novalidate><label for="fe">${t("email")}</label><input id="fe" type="email" autocomplete="email" maxlength="254">
+  const smsBox = cfg.sms ? `<div class="card narrow mt"><h3>${t("forgot_by_sms")}</h3><form id="fsf" novalidate><label for="fpm">${t("mobile")}</label><input id="fpm" inputmode="numeric" maxlength="10" autocomplete="tel-national">
+    <button class="btn p wide mt">${t("send_code")}</button><div class="msg" id="fsmm" role="alert"></div></form>
+    <form id="fcf" novalidate hidden><label for="fcc">${t("sms_code")}</label><input id="fcc" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+    <label for="fc1">${t("new_password")}</label>${pwInput("fc1", "new-password")}<div class="hint">${t("pw_rule")}</div><label for="fc2">${t("confirm_password")}</label><input id="fc2" type="password" autocomplete="new-password">
+    <button class="btn p wide mt">${t("save_password")}</button><div class="msg" id="fcm" role="alert"></div></form></div>` : "";
+  v.innerHTML = page(t("forgot_title"), t("forgot_sub"), `<div class="card narrow">${cfg.sms ? `<h3>${t("forgot_by_email")}</h3>` : ""}<form id="ff" novalidate><label for="fe">${t("email")}</label><input id="fe" type="email" autocomplete="email" maxlength="254">
     <button class="btn p wide mt">${t("send_reset")}</button><div class="msg" id="fm" role="alert"></div></form>
-    ${cfg.email ? "" : `<p class="msg show w">${t("email_off")}</p>`}<p class="hint mt">${t("forgot_mobile_only")}</p><a href="#login">← ${t("sign_in")}</a></div>`);
+    ${cfg.email ? "" : `<p class="msg show w">${t("email_off")}</p>`}${cfg.sms ? "" : `<p class="hint mt">${t("forgot_mobile_only")}</p>`}<a href="#login">← ${t("sign_in")}</a></div>${smsBox}`);
   $("#ff").addEventListener("submit", e => { e.preventDefault(); const m = $("#fm"), em = $("#fe").value.trim();
     if (!EMAIL.test(em)) return say(m, false, t("v_email"));
     busy(e.target, async () => { try { const r = await api("/api/auth/password/forgot", { method: "POST", body: { email: em } }); say(m, true, esc(t("reset_sent"))); } catch (err) { say(m, false, esc(err.message)); } }); });
+  if (!cfg.sms) return;
+  bindEyes(v);
+  let mob = "";
+  $("#fsf").addEventListener("submit", e => { e.preventDefault(); const m = $("#fsmm"); mob = $("#fpm").value.trim();
+    if (!MOB.test(mob)) return say(m, false, t("v_mobile"));
+    busy(e.target, async () => { try { await api("/api/auth/password/forgot-sms", { method: "POST", body: { mobile: mob } }); say(m, true, esc(t("code_sent"))); $("#fcf").hidden = false; $("#fcc").focus(); } catch (err) { say(m, false, esc(err.message)); } }); });
+  $("#fcf").addEventListener("submit", e => { e.preventDefault(); const m = $("#fcm"), code = $("#fcc").value.trim(), p1 = $("#fc1").value;
+    if (!/^\d{6}$/.test(code)) return say(m, false, t("v_code"));
+    if (!pwOk(p1)) return say(m, false, t("pw_rule")); if (p1 !== $("#fc2").value) return say(m, false, t("v_pw_match"));
+    busy(e.target, async () => { try { await api("/api/auth/password/reset-otp", { method: "POST", body: { mobile: mob, code, password: p1 } }); ME = null; e.target.innerHTML = `<p class="msg show ok">${t("reset_done")}</p><a class="btn p" href="#login">${t("sign_in")}</a>`; } catch (err) { say(m, false, esc(err.message)); } }); });
 }
 
 async function pgReset(v) {
@@ -1293,7 +1308,9 @@ async function pgAdmin(v, alive) {
        ${hl.locations ? `<p class="hint">${t("adm_st_loc", { d: num(hl.locations.districts, 0), b: num(hl.locations.blocks, 0), g: num(hl.locations.gram_panchayats, 0) })}</p>` : ""}
        ${cfg.email ? `<p class="hint">${t("mail_from_is", { f: esc(cfg.email_from || "") })}</p>${cfg.email_warning === "test_sender" ? `<p class="msg show w">${t("mail_test_sender")}</p>` : ""}
          <form id="mtf" class="row mt" novalidate><input id="mt_to" type="email" maxlength="254" placeholder="${esc(t("email"))}" value="${esc(ME.email || "")}" aria-label="${esc(t("email"))}"><button class="btn o sm">${t("mail_test_btn")}</button></form><div class="msg" id="mtm" role="alert"></div>`
-         : `<p class="hint">${t("mail_setup_steps")}</p>`}</div></div>
+         : `<p class="hint">${t("mail_setup_steps")}</p>`}
+       ${cfg.email ? `<p class="hint">${t("sent_via", { p: esc([cfg.email_provider].concat(cfg.email_fallbacks || []).join(" → ")) })}</p>` : ""}
+       ${cfg.sms ? `<p class="hint">${t("sms_via", { p: esc([cfg.sms_provider].concat(cfg.sms_fallbacks || []).join(" → ")) })}</p><form id="stf" class="row mt" novalidate><input id="st_to" inputmode="numeric" maxlength="10" placeholder="${esc(t("mobile"))}" value="${esc(ME.mobile || "")}" aria-label="${esc(t("mobile"))}"><button class="btn o sm">${t("sms_test_btn")}</button></form><div class="msg" id="stm" role="alert"></div>` : ""}</div></div>
     ${allBoxes()}
     <form class="card mt" id="of"><h3>${t("create_official")}</h3><p class="hint">${t("create_official_hint")}</p><div class="g2"><div><label for="o_n">${t("full_name")}</label><input id="o_n" maxlength="80"></div><div><label for="o_m">${t("mobile")}</label><input id="o_m" inputmode="numeric" maxlength="10"></div></div>
       <div class="g3"><div><label for="o_e">${t("email_optional")}</label><input id="o_e" type="email" maxlength="254"></div><div><label for="o_d">${t("designation")}</label><select id="o_d">${desOpts("")}</select></div><div><label for="o_r">${t("role")}</label><select id="o_r"><option value="official">${t("role_official")}</option><option value="admin">${t("role_admin")}</option></select></div></div>
@@ -1313,6 +1330,8 @@ async function pgAdmin(v, alive) {
   $("#o_g").addEventListener("click", () => { $("#o_p").value = genPw(); });
   const mtf = $("#mtf"); if (mtf) mtf.addEventListener("submit", e => { e.preventDefault(); const to = $("#mt_to").value.trim(); if (!EMAIL.test(to)) return say($("#mtm"), false, t("v_email"));
     busy(e.target, async () => { try { const r = await api("/api/admin/mail-test", { method: "POST", body: { to } }); say($("#mtm"), true, esc(t("mail_test_ok", { e: to }))); } catch (err) { say($("#mtm"), false, esc(err.message)); } }); });
+  const stf = $("#stf"); if (stf) stf.addEventListener("submit", e => { e.preventDefault(); const to = $("#st_to").value.trim(); if (!MOB.test(to)) return say($("#stm"), false, t("v_mobile"));
+    busy(e.target, async () => { try { const r = await api("/api/admin/sms-test", { method: "POST", body: { to } }); say($("#stm"), true, esc(t("sms_test_ok", { m: to, p: r.provider || "" })) + (r.fallback_reason ? "<br>" + esc(r.fallback_reason) : "")); } catch (err) { say($("#stm"), false, esc(err.message)); } }); });
   $("#of").addEventListener("submit", e => { e.preventDefault(); const b = { name: $("#o_n").value.trim(), mobile: $("#o_m").value.trim(), email: $("#o_e").value.trim(), designation: $("#o_d").value, role: $("#o_r").value, gp_id: opk.get(), password: $("#o_p").value };
     if (b.name.length < 2) return say($("#om"), false, t("v_name")); if (!MOB.test(b.mobile)) return say($("#om"), false, t("v_mobile")); if (b.role === "official" && !b.gp_id) return say($("#om"), false, t("v_village")); if (!b.password) return say($("#om"), false, t("adm_need_pw"));
     busy(e.target, async () => { try { await api("/api/admin/officials", { method: "POST", body: b });
