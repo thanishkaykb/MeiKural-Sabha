@@ -1106,7 +1106,14 @@ def auth_config():
     ms = mailer.status()
     return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"],
             "sms": sms.configured(), "sms_provider": sms.status()["provider"],
-            "email_fallbacks": ms.get("fallbacks", []), "sms_fallbacks": sms.status()["fallbacks"]}
+            "email_fallbacks": ms.get("fallbacks", []), "sms_fallbacks": sms.status()["fallbacks"],
+            "whatsapp": sms.whatsapp_configured()}
+
+
+@app.get("/api/admin/messaging-check")
+def admin_messaging_check(user=Depends(admin)):
+    """For the admin's System status card: which email/SMS/WhatsApp variables this deployment can see (never their values)."""
+    return {"vars": mailer.setup_check() + sms.setup_check(), "email_warning": mailer.status()["warning"]}
 
 
 class SmsTestIn(BaseModel):
@@ -1123,7 +1130,14 @@ def admin_sms_test(body: SmsTestIn, request: Request, user=Depends(admin), con=D
     nums = sms.clean_numbers([body.to])
     if not nums:
         raise HTTPException(422, "Enter a 10-digit mobile number.")
-    if not sms.send_one(nums[0], "Test SMS from MeiKural Sabha. If you can read this, SMS notices and password codes work."):
+    text = "Test SMS from MeiKural Sabha. If you can read this, SMS notices and password codes work."
+    if sms.status()["provider"] == "Twilio":  # follow Twilio's delivery report, so a DLT or trial block shows here
+        r = sms.twilio_test(nums[0], text)
+        audit(con, request, user, "sms_test", f"{nums[0]} {'ok ' + r.get('status', '') if r['ok'] else r['error'][:300]}", None)
+        if not r["ok"]:
+            raise HTTPException(502, r["error"])
+        return {"ok": True, "provider": "Twilio", "status": r.get("status"), "fallback_reason": ""}
+    if not sms.send_one(nums[0], text):
         raise HTTPException(502, sms.LAST_ERROR or "The SMS could not be sent.")
     audit(con, request, user, "sms_test", nums[0], None)
     return {"ok": True, "provider": sms.LAST_VIA, "fallback_reason": sms.FALLBACK_REASON}
@@ -1235,6 +1249,7 @@ def forgot_password(body: ForgotIn, request: Request, con=Depends(get_db)):
             audit(con, request, u, "password_reset_requested")
         except Exception as e:
             print(f"reset mail failed: {e}", flush=True)
+            audit(con, request, u, "password_reset_email_failed", str(e)[:400])  # the admin sees why in the audit log
     return generic
 
 
@@ -1308,9 +1323,10 @@ def forgot_password_sms(body: ForgotSmsIn, request: Request, con=Depends(get_db)
         try:
             if sms.send_one(mobile, f"{code} is your MeiKural Sabha password reset code. Valid {OTP_MINUTES} min. "
                                     "Do not share it with anyone."):
-                audit(con, request, u, "password_reset_sms_requested")
+                audit(con, request, u, "password_reset_sms_requested", f"via {sms.LAST_VIA}")
             else:
                 print(f"reset sms failed: {sms.LAST_ERROR}", flush=True)
+                audit(con, request, u, "password_reset_sms_failed", sms.LAST_ERROR[:400])  # the admin sees why in the audit log
         except Exception as e:
             print(f"reset sms failed: {type(e).__name__}", flush=True)
     return generic

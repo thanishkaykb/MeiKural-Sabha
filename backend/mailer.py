@@ -121,6 +121,12 @@ def _resend_post(url, payload, timeout):
         raise MailFailed(f"Resend refused the email (HTTP {e.code}){': ' + msg[:300] if msg else ''}") from e
 
 
+def setup_check() -> list:
+    """Which email settings the server can see (names only)."""
+    return [{"name": "RESEND_API_KEY", "ok": bool(_resend_key()) and _resend_key().startswith("re_")},
+            {"name": "SP_MAIL_FROM", "ok": bool(_from_env())}]
+
+
 def configured() -> bool:
     return _backend() is not None
 

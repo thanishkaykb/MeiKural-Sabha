@@ -311,3 +311,85 @@ def whatsapp_send_many(numbers, text):
         print(f"whatsapp: {WA_LAST_ERROR}", flush=True)
     failed = sum(1 for e in errs if e)
     return len(nums) - failed, failed
+
+
+# ---------------------------------------------------------------- set-up check and test (admin page)
+def setup_check() -> list:
+    """Which messaging settings the server can see (names only, never values), so a missing or misspelt variable shows."""
+    has = lambda *n: bool(_env(*n))  # noqa: E731
+    return [
+        {"name": "TWILIO_ACCOUNT_SID", "ok": has("TWILIO_ACCOUNT_SID", "TWILIO_SID", "SP_TWILIO_ACCOUNT_SID")
+         and _env("TWILIO_ACCOUNT_SID", "TWILIO_SID", "SP_TWILIO_ACCOUNT_SID").startswith("AC")},
+        {"name": "TWILIO_AUTH_TOKEN", "ok": has("TWILIO_AUTH_TOKEN", "TWILIO_TOKEN", "SP_TWILIO_AUTH_TOKEN", "TWILIO_API_KEY_SECRET")},
+        {"name": "TWILIO_FROM_NUMBER", "ok": has("TWILIO_FROM_NUMBER", "TWILIO_SMS_FROM", "TWILIO_PHONE_NUMBER", "TWILIO_FROM",
+                                                 "TWILIO_NUMBER", "TWILIO_SENDER_ID", "TWILIO_MESSAGING_SERVICE_SID")},
+        {"name": "TWILIO_WHATSAPP_FROM", "ok": has("TWILIO_WHATSAPP_FROM", "TWILIO_WHATSAPP_NUMBER", "TWILIO_SANDBOX_CODE")},
+        {"name": "TWILIO_WHATSAPP_CONTENT_SID", "ok": has("TWILIO_WHATSAPP_CONTENT_SID", "TWILIO_CONTENT_SID"), "optional": True},
+        {"name": "CRON_SECRET", "ok": has("CRON_SECRET")},
+    ]
+
+
+# Twilio error codes seen when an SMS to India is accepted but never delivered, in plain words
+DELIVERY_REASONS = {
+    "30003": "The phone is switched off or out of coverage.",
+    "30004": "The number has blocked messages (DND or blocked sender).",
+    "30005": "The number does not exist.",
+    "30006": "The number cannot receive SMS (landline or unreachable network).",
+    "30007": "The mobile network filtered it as spam. In India, SMS needs a DLT-registered sender ID and template.",
+    "30008": "The network could not deliver it (unknown reason).",
+    "30032": "Toll-free number not verified.",
+    "30034": "Blocked: the sender is not registered. In India, register your sender ID and template on DLT and add them to Twilio.",
+    "21608": "This is a Twilio trial account: it can only text numbers verified in the Twilio console. Verify the number or upgrade the account.",
+    "21408": "Twilio is not allowed to send SMS to India on this account. Turn India on in Twilio → Messaging → Settings → Geo permissions.",
+    "21211": "The phone number is not valid.",
+    "21606": "The 'from' number cannot send SMS. Use an SMS-capable Twilio number or a Messaging Service.",
+    "21659": "The 'from' number is not a Twilio number on this account.",
+    "20003": "Twilio rejected the Account SID or Auth Token.",
+}
+
+
+def _explain(text):
+    for code, why in DELIVERY_REASONS.items():
+        if code in (text or ""):
+            return f"{text} — {why}"
+    return text
+
+
+def twilio_test(number, text, wait=(2.5, 3.5, 4.0)) -> dict:
+    """Send one SMS through Twilio and follow its delivery status for a few seconds, so the admin sees the real result."""
+    import time as _t
+    if not _twilio():
+        return {"ok": False, "error": "Twilio SMS is not fully set up (see the list above)."}
+    sid, user, pw, sender = _twilio()
+    auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
+    hdr = {"Authorization": "Basic " + auth, "User-Agent": "meikural-sabha"}
+    req = urllib.request.Request(TWILIO_URL.format(sid=sid), method="POST",
+                                 data=urllib.parse.urlencode({"To": "+91" + number, "Body": text, **sender}).encode(),
+                                 headers={**hdr, "Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            msid = json.loads(r.read().decode() or "{}").get("sid")
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read().decode() or "{}")
+            msg = f"Twilio error {body.get('code')}: {body.get('message')}"
+        except Exception:  # noqa: BLE001
+            msg = f"Twilio refused the SMS (HTTP {e.code})."
+        return {"ok": False, "error": _explain(msg)}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"Could not reach Twilio ({type(e).__name__})."}
+    status = "queued"
+    for pause in wait:
+        _t.sleep(pause)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(TWILIO_URL.format(sid=sid).replace(".json", f"/{msid}.json"),
+                                                               headers=hdr), timeout=15) as r:
+                j = json.loads(r.read().decode() or "{}")
+        except Exception:  # noqa: BLE001
+            break
+        status = j.get("status") or status
+        if status in ("failed", "undelivered"):
+            return {"ok": False, "status": status, "error": _explain(f"Twilio error {j.get('error_code')}: {j.get('error_message') or status}")}
+        if status == "delivered":
+            break
+    return {"ok": True, "status": status}
