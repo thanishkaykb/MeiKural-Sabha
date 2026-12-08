@@ -62,14 +62,17 @@ def register(c, email, pw=None):
     r = c.post("/api/auth/register", headers=H, json={"name": "Asha K", "mobile": m, "gender": "female", "ward": "3",
                                                        "gp_id": g, "district_id": d, "block_id": b, "email": email, "password": pw})
     assert r.status_code == 201, r.text
+    # YKB, 8 Dec 2026: no link at sign-up; the citizen presses "Verify my email" in Account (same request as here)
+    c.post("/api/auth/email/resend", headers=H)
     return m, r.json()
 
 
 def test_register_sends_verification_and_gates_services(mail, monkeypatch):
-    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", True)  # on by default since 8 Dec 2026
+    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", True)  # old strict mode (SP_REQUIRE_EMAIL_CONFIRMATION=1), off by default
     c = TestClient(main.app)
     _, body = register(c, "asha1@example.org")
-    assert body["email_status"] == "sent" and body["user"]["needs_email_verification"]
+    assert body["email_status"] == "not_sent"
+    assert c.get("/api/auth/me").json()["user"]["needs_email_verification"]
     assert len(mail) == 1 and mail[0]["to"] == "asha1@example.org" and "asha1@example.org" in mail[0]["text"]
     assert c.get("/api/grievances").status_code == 403          # protected service blocked
     assert c.get("/api/auth/me").status_code == 200             # account pages still work
@@ -82,12 +85,15 @@ def test_register_sends_verification_and_gates_services(mail, monkeypatch):
     assert c.get("/api/grievances").status_code == 200
 
 
-def test_email_confirmation_on_by_default_and_can_be_turned_off(mail, monkeypatch):
-    assert main.REQUIRE_EMAIL_CONFIRMATION is True or os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION") == "0"  # YKB, 8 Dec 2026
-    monkeypatch.setattr(main, "REQUIRE_EMAIL_CONFIRMATION", False)   # SP_REQUIRE_EMAIL_CONFIRMATION=0
+def test_email_confirmation_is_optional_by_default(mail):
+    assert main.REQUIRE_EMAIL_CONFIRMATION is False or os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION") == "1"  # YKB, 8 Dec 2026
     c = TestClient(main.app)
-    _, body = register(c, "nogate@example.org")
-    assert body["email_status"] == "sent" and not body["user"]["needs_email_verification"]
+    mail.clear()
+    d, b, g, _ = a_gp(c)
+    r = c.post("/api/auth/register", headers=H, json={"name": "Asha K", "mobile": mobile(), "gender": "female", "ward": "3",
+                                                       "gp_id": g, "district_id": d, "block_id": b, "email": "nogate@example.org", "password": PW})
+    body = r.json()
+    assert body["email_status"] == "not_sent" and not body["user"]["needs_email_verification"] and not mail  # no email at sign-up
     assert c.get("/api/grievances").status_code == 200          # services open straight away
     assert c.get("/api/auth/me").json()["user"]["email_verified"] is False
 
@@ -208,4 +214,4 @@ def test_email_not_configured_is_reported(monkeypatch):
     assert c.get("/api/auth/config").json()["email"] is False
     assert c.post("/api/auth/password/forgot", headers=H, json={"email": "x@example.org"}).status_code == 503
     _, body = register(c, "nomail@example.org")
-    assert body["email_status"] == "not_configured" and not body["user"]["needs_email_verification"]
+    assert body["email_status"] == "not_sent" and not body["user"]["needs_email_verification"]

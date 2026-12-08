@@ -27,7 +27,7 @@ from security import limiter  # noqa: E402
 
 H = {"X-SP-Request": "1"}
 NEW_PW = "Pw" + secrets.token_hex(5) + "9"  # made up per run, so no fixed password sits in the code
-VARS = ["RESEND_API_KEY", "SP_MAIL_FROM", "SP_MAIL_BACKEND", "SP_SMS_BACKEND", "SMSGATE_USERNAME",
+VARS = ["SP_SMTP_USER", "SMTP_USER", "RESEND_API_KEY", "SP_MAIL_FROM", "SP_MAIL_BACKEND", "SP_SMS_BACKEND", "SMSGATE_USERNAME",
         "SMSGATE_PASSWORD", "TEXTBEE_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER",
         "TWILIO_MESSAGING_SERVICE_SID", "SP_SMTP_HOST", "SMTP_HOST"]
 
@@ -283,3 +283,14 @@ def test_admin_test_sms_shows_twilio_delivery_failure(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", fake)
     r = _admin().post("/api/admin/sms-test", json={"to": "9876543210"}, headers=H)
     assert r.status_code == 502 and "30034" in r.json()["detail"] and "DLT" in r.json()["detail"]
+
+
+def test_gmail_sender_with_resend_is_flagged_and_gmail_smtp_goes_first(monkeypatch):
+    monkeypatch.setenv("RESEND_API_KEY", "re_x")
+    monkeypatch.setenv("SP_MAIL_FROM", "someone@gmail.com")
+    assert mailer.status()["warning"] == "public_sender"
+    monkeypatch.setenv("SP_SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SP_SMTP_USER", "someone@gmail.com")
+    assert mailer._backends() == ["smtp", "resend"]
+    monkeypatch.setenv("SP_MAIL_FROM", "MeiKural Sabha <no-reply@meikural.in>")
+    assert mailer._backends() == ["resend", "smtp"] and mailer.status()["warning"] == ""
