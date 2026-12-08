@@ -1,7 +1,7 @@
 # 🏛️ MeiKural Sabha
-### Citizen-Verified Gram Sabha & Intelligent Panchayat Governance Platform
 
 <p align="center">
+  ### Citizen-Verified Gram Sabha & Intelligent Panchayat Governance Platform
   <strong>மெய்க்குரல் சபா</strong><br/>
   <i>Every Voice Matters. Every Decision Counts.</i>
 </p>
