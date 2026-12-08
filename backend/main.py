@@ -3462,7 +3462,7 @@ def delete_women_scheme(sid: int, request: Request, user=Depends(official), con=
 
 
 # ---------------------------------------------------------------- notices to villagers
-ANNOUNCE_EMAIL_CAP = 2000
+ANNOUNCE_EMAIL_CAP = 5000  # per notice and channel; anyone past it is counted as skipped and shown to the sender
 
 
 def _fmt_ist(ts) -> str:
@@ -3486,14 +3486,27 @@ def _scope_for(user, scope):
 
 
 def _notice_recipients(con, gp, count=False, scope="village", kind="email"):
-    """Everyone registered in the area with an email address (kind=email) or a mobile number (kind=sms):
-    villagers and officials."""
+    """Everyone registered in the area with an email address (kind=email) or a mobile number (kind=sms): every citizen
+    and every Panchayat official / administrator of that area (YKB, 8 Dec 2026). Officials come first, so a daily cap
+    never leaves them out. Each address or number appears once."""
     where, args, _, _ = _scope_where(con, gp, scope)
     col = "email" if kind == "email" else "mobile"
     q = f"FROM users WHERE {where} AND deleted_at IS NULL AND active=1 AND {col} IS NOT NULL AND {col}<>''"
     if count:
         return con.execute("SELECT COUNT(*) " + q, args).fetchone()[0]
-    return con.execute(f"SELECT name, {col} " + q + " ORDER BY id LIMIT ?", args + (ANNOUNCE_EMAIL_CAP,)).fetchall()
+    rows = con.execute(f"SELECT name, role, {col} " + q + " ORDER BY CASE WHEN role='citizen' THEN 1 ELSE 0 END, id", args).fetchall()
+    out, seen = [], set()
+    for r in rows:
+        key = (r[col] or "").strip().lower() if kind == "email" else re.sub(r"\D", "", r[col] or "")[-10:]
+        if key and key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out
+
+
+def _officials_count(con, gp, scope="village"):
+    where, args, _, _ = _scope_where(con, gp, scope)
+    return con.execute(f"SELECT COUNT(*) FROM users WHERE {where} AND deleted_at IS NULL AND active=1 AND role<>'citizen'", args).fetchone()[0]
 
 
 _NOTICE_COLS = ("a.id, a.gp_id, a.title, a.body, a.meeting_id, a.emailed, a.smsed, a.whatsapped, a.scope, a.event_at, a.created_at, "
@@ -3512,6 +3525,7 @@ def list_announcements(scope: str = "village", user=Depends(current_user), con=D
             "whatsapp_available": sms.whatsapp_configured(),
             "email_recipients": _notice_recipients(con, gp, count=True, scope=scope),
             "sms_recipients": _notice_recipients(con, gp, count=True, scope=scope, kind="sms"),
+            "officials": _officials_count(con, gp, scope),
             "scope_label": _scope_where(con, gp, scope)[2], "can_widen": user["role"] == "admin"}
 
 
@@ -3574,6 +3588,8 @@ def send_notice(con, gp, scope, title, text, event_at, link, sign, meeting_id, b
     emailed = failed = smsed = sms_failed = whatsapped = wa_failed = 0
     email_error = sms_error = wa_error = ""
     rcpts = _notice_recipients(con, gp, scope=scope) if email else []
+    email_total, email_skipped = len(rcpts), max(0, len(rcpts) - ANNOUNCE_EMAIL_CAP)
+    rcpts = rcpts[:ANNOUNCE_EMAIL_CAP]
     if rcpts and mailer.configured():
         when = f"When: {when_s}\n\n" if event_at else ""
         msgs = [{"to": r["email"], "subject": f"{place}: {title}",
@@ -3587,7 +3603,7 @@ def send_notice(con, gp, scope, title, text, event_at, link, sign, meeting_id, b
         email_error = mailer.LAST_ERROR if failed else ""
     short = _sms_text(place, title, text, when_s, link)
     phones = _notice_recipients(con, gp, scope=scope, kind="sms") if sms_on else []
-    sms_skipped = 0
+    sms_total, sms_skipped = len(phones), 0
     if phones and sms.configured():
         # The SIM plan / Twilio budget allows only so many SMS a day: stay under SMS_DAILY_LIMIT (all notices, today in India)
         left = max(0, sms.daily_limit() - _sms_sent_today(con))
@@ -3600,7 +3616,7 @@ def send_notice(con, gp, scope, title, text, event_at, link, sign, meeting_id, b
             sms_failed = len(phones)
         sms_error = sms.LAST_ERROR if sms_failed else ""
     wa = _notice_recipients(con, gp, scope=scope, kind="sms") if wa_on else []
-    wa_skipped = 0
+    wa_total, wa_skipped = len(wa), 0
     if wa and sms.whatsapp_configured():
         left = max(0, sms.whatsapp_daily_limit() - _wa_sent_today(con))
         if len(wa) > left:
@@ -3615,17 +3631,19 @@ def send_notice(con, gp, scope, title, text, event_at, link, sign, meeting_id, b
     aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,smsed,whatsapped,scope,scope_id,created_by,created_at,event_at) "
                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                       (gp, title, text, meeting_id, emailed, smsed, whatsapped, scope, scope_id, by, time.time(), event_at)).lastrowid
-    return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured(),
-            "email_error": email_error, "smsed": smsed, "sms_failed": sms_failed, "sms_recipients": len(phones),
+    return {"id": aid, "emailed": emailed, "failed": failed, "recipients": email_total, "email_skipped": email_skipped,
+            "email_available": mailer.configured(), "officials": _officials_count(con, gp, scope),
+            "email_error": email_error, "smsed": smsed, "sms_failed": sms_failed, "sms_recipients": sms_total,
             "sms_available": sms.configured(), "sms_error": sms_error, "sms_skipped": sms_skipped,
             "sms_daily_limit": sms.daily_limit(), "place": place,
-            "whatsapped": whatsapped, "wa_failed": wa_failed, "wa_recipients": len(wa), "wa_error": wa_error, "wa_skipped": wa_skipped,
+            "whatsapped": whatsapped, "wa_failed": wa_failed, "wa_recipients": wa_total, "wa_error": wa_error, "wa_skipped": wa_skipped, "wa_daily_limit": sms.whatsapp_daily_limit(),
+            "email_cap": ANNOUNCE_EMAIL_CAP,
             "whatsapp_available": sms.whatsapp_configured()}
 
 
 # ---------------------------------------------------------------- automatic Gram Sabha reminders (Vercel Cron, daily)
 def remind_meetings(con, link: str, now: Optional[float] = None) -> int:
-    """Remind every registered villager of each meeting that starts in the next 36 hours, once per meeting, by email,
+    """Remind every registered citizen and official of the panchayat of each meeting that starts in the next 36 hours, once per meeting, by email,
     SMS and WhatsApp (whichever are set up). Returns how many meetings were reminded."""
     now = now or time.time()
     rows = con.execute("SELECT * FROM meetings WHERE starts_at>? AND starts_at<=? AND reminded_at IS NULL ORDER BY starts_at",
