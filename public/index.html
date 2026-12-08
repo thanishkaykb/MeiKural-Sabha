@@ -196,11 +196,11 @@ dialog .mb{padding:18px}
  body{padding-bottom:64px}footer .wrap{grid-template-columns:1fr}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:600}.stack td.full{padding-inline-start:0}.stack td.full::before{content:none}.stack td:first-child.full{font-weight:600}.stack td:empty{display:none}.stack td.n{white-space:nowrap}.stack tr{padding-inline:16px}.stack.cmp tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px}.stack.cmp td{padding-inline-start:0;display:flex;justify-content:space-between;align-items:center;gap:6px}.stack.cmp td::before{float:none;width:auto;margin:0;font-weight:500;font-size:.8rem}.stack.cmp td.full,.stack.cmp td:first-child{grid-column:1/-1;display:block}.stack.cmp td:first-child::before{content:none}
  .rows .r{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto}}
-@media(display-mode:standalone){.util,.tick{display:none}}
+@media(display-mode:standalone){.tick{display:none}.util .wrap>span[data-i=tagline]{display:none}}
 html.installed .installBtn{display:none!important}
 /* Phones and the installed app: a small round sun/moon button in the header switches light/dark (the top bar button is hidden there). */
 .thIcon{display:none;width:40px;height:40px;flex:0 0 40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.15rem;line-height:1;cursor:pointer;padding:0;align-items:center;justify-content:center}
-@media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}}
+@media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}#thb{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .hc{--mute:var(--ink);--line:light-dark(#000,#fff)}.hc .tile,.hc .card,.hc .kpi{border-width:2px}
 /* ---- v3 shell ---- */
@@ -407,6 +407,9 @@ details.fold>summary h3{margin:0}details.fold>summary::after{content:"▾";font-
 .allist .ali{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:light-dark(#f6ece9,#33191e);font-size:1.05rem}
 .allist .alt b{display:block;line-height:1.35}.allist .alt p{margin:2px 0 0;font-size:.88rem;color:var(--mute);overflow-wrap:anywhere}.allist .alt small{color:var(--mute);font-size:.76rem}
 .allist .dot{width:10px;height:10px;border-radius:50%;background:#d93025;margin-top:6px}.allist li:not(.unread) .dot{visibility:hidden}
+
+/* Phones: the menu shows once, in the bottom bar */
+@media(max-width:640px){nav.main{display:none}.bnav a span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* Health camps → My health reports (frontend_src/health_inapp.js) */
 .htabs a{flex:1;padding:14px 12px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;min-height:50px;display:inline-flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap;text-decoration:none}
 .htabs a svg{width:20px;height:20px}.htabs a[aria-selected=true]{color:var(--m2);border-bottom-color:var(--m)}
@@ -555,6 +558,6 @@ details.fold>summary h3{margin:0}details.fold>summary::after{content:"▾";font-
 <dialog id="dlg" aria-labelledby="dlgT"><div class="mh"><b id="dlgT"></b><button type="button" id="dlgX" aria-label="Close" data-ia="aria_close">×</button></div><div class="mb" id="dlgB"></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="/i18n-base.js?v=6dcc987263"></script>
-<script src="/app.js?v=1d0f4d42c6"></script>
+<script src="/app.js?v=76e8cfffec"></script>
 </body>
 </html>

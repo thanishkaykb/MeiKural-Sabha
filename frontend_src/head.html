@@ -196,10 +196,10 @@ dialog .mb{padding:18px}
  body{padding-bottom:64px}footer .wrap{grid-template-columns:1fr}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-weight:600}.stack td.full{padding-inline-start:0}.stack td.full::before{content:none}.stack td:first-child.full{font-weight:600}.stack td:empty{display:none}.stack td.n{white-space:nowrap}.stack tr{padding-inline:16px}.stack.cmp tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px}.stack.cmp td{padding-inline-start:0;display:flex;justify-content:space-between;align-items:center;gap:6px}.stack.cmp td::before{float:none;width:auto;margin:0;font-weight:500;font-size:.8rem}.stack.cmp td.full,.stack.cmp td:first-child{grid-column:1/-1;display:block}.stack.cmp td:first-child::before{content:none}
  .rows .r{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto}}
-@media(display-mode:standalone){.util,.tick{display:none}}
+@media(display-mode:standalone){.tick{display:none}.util .wrap>span[data-i=tagline]{display:none}}
 html.installed .installBtn{display:none!important}
 /* Phones and the installed app: a small round sun/moon button in the header switches light/dark (the top bar button is hidden there). */
 .thIcon{display:none;width:40px;height:40px;flex:0 0 40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.15rem;line-height:1;cursor:pointer;padding:0;align-items:center;justify-content:center}
-@media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}}
+@media(max-width:640px){.thIcon{display:inline-flex}#thb{display:none}}@media(display-mode:standalone){.thIcon{display:inline-flex}#thb{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .hc{--mute:var(--ink);--line:light-dark(#000,#fff)}.hc .tile,.hc .card,.hc .kpi{border-width:2px}
