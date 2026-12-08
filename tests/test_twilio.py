@@ -1,4 +1,4 @@
-"""Twilio SMS and Twilio SendGrid email, with Resend / SMTP and the free phone gateway as fallbacks; password codes by SMS."""
+"""Twilio SMS and WhatsApp, with the free phone gateway as fallbacks; password codes by SMS."""
 import io
 import json
 import os
@@ -9,6 +9,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+import secrets
 
 import pytest
 
@@ -24,7 +26,8 @@ import sms  # noqa: E402
 from security import limiter  # noqa: E402
 
 H = {"X-SP-Request": "1"}
-VARS = ["SENDGRID_API_KEY", "RESEND_API_KEY", "SP_MAIL_FROM", "SP_MAIL_BACKEND", "SP_SMS_BACKEND", "SMSGATE_USERNAME",
+NEW_PW = "Pw" + secrets.token_hex(5) + "9"  # made up per run, so no fixed password sits in the code
+VARS = ["RESEND_API_KEY", "SP_MAIL_FROM", "SP_MAIL_BACKEND", "SP_SMS_BACKEND", "SMSGATE_USERNAME",
         "SMSGATE_PASSWORD", "TEXTBEE_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER",
         "TWILIO_MESSAGING_SERVICE_SID", "SP_SMTP_HOST", "SMTP_HOST"]
 
@@ -63,34 +66,6 @@ def twilio_env(monkeypatch):
 
 
 # ------------------------------------------------------------------ email
-def test_sendgrid_first_then_resend_when_sendgrid_refuses(monkeypatch):
-    monkeypatch.setenv("SENDGRID_API_KEY", "SG.abc")
-    monkeypatch.setenv("RESEND_API_KEY", "re_x")
-    monkeypatch.setenv("SP_MAIL_FROM", "MeiKural Sabha <no-reply@example.in>")
-    assert mailer.provider() == "sendgrid" and mailer.status()["fallbacks"] == ["resend"]
-    calls = []
-
-    def fake(req, timeout=0):
-        calls.append((req.full_url, json.loads(req.data)))
-        if "sendgrid" in req.full_url:
-            raise urllib.error.HTTPError(req.full_url, 403, "x", {}, io.BytesIO(b'{"errors":[{"message":"sender not verified"}]}'))
-        return Resp(200)
-    monkeypatch.setattr(urllib.request, "urlopen", fake)
-    mailer.send("a@example.org", "Hi", "Body")
-    assert calls[0][0] == "https://api.sendgrid.com/v3/mail/send"
-    assert calls[0][1]["from"] == {"email": "no-reply@example.in", "name": "MeiKural Sabha"}
-    assert calls[1][0] == "https://api.resend.com/emails" and mailer.LAST_VIA == "resend" and "not verified" in mailer.FALLBACK_REASON
-    calls.clear()
-    assert mailer.send_many([{"to": f"p{i}@example.org", "subject": "N", "text": "T"} for i in range(3)]) == (3, 0)
-    assert calls[0][0].endswith("/mail/send") and len(calls[0][1]["personalizations"]) == 3   # one request for the group
-    assert calls[1][0].endswith("/emails/batch") and len(calls[1][1]) == 3
-
-
-def test_sendgrid_needs_a_sender_address(monkeypatch):
-    monkeypatch.setenv("SENDGRID_API_KEY", "SG.abc")
-    assert not mailer.configured() and mailer.status()["warning"] == "sendgrid_needs_sender"
-
-
 # ------------------------------------------------------------------ SMS
 def test_twilio_request_and_fallback_to_phone_gateway(monkeypatch):
     twilio_env(monkeypatch)
@@ -185,3 +160,104 @@ def test_admin_test_sms(monkeypatch):
     sms.OUTBOX.clear()
     r = a.post("/api/admin/sms-test", json={"to": "9876543210"}, headers=H)
     assert r.status_code == 200 and sms.OUTBOX[-1]["to"] == "9876543210"
+
+
+# ------------------------------------------------------------------ password reset code by email
+def test_reset_password_with_emailed_code(monkeypatch):
+    monkeypatch.setenv("SP_MAIL_BACKEND", "memory")
+    mailer.OUTBOX.clear()
+    c = TestClient(main.app)
+    m = f"94{int(time.time()) % 100000000:08d}"
+    em = f"code{m}@example.org"
+    d = c.get("/api/pai/districts").json()["districts"][1]
+    b = c.get("/api/pai/blocks", params={"district_id": d["id"]}).json()["blocks"][0]
+    g = c.get("/api/pai/gps", params={"block_id": b["id"]}).json()["gps"][0]["id"]
+    assert c.post("/api/auth/register", headers=H, json={"name": "Meena Raj", "mobile": m, "gender": "female", "ward": "1", "gp_id": g,
+                  "district_id": d["id"], "block_id": b["id"], "email": em, "password": "Villager123x"}).status_code == 201
+    mailer.OUTBOX.clear()
+    assert c.post("/api/auth/password/forgot", json={"email": em}, headers=H).status_code == 200
+    mail = mailer.OUTBOX[-1]
+    code = mail["subject"][:6]
+    assert code.isdigit() and code in mail["text"] and "#reset?token=" in mail["text"]   # code and link both work
+    r = c.post("/api/auth/password/reset-otp", json={"email": em.upper(), "code": code, "password": NEW_PW}, headers=H)
+    assert r.status_code == 200, r.text
+    me = TestClient(main.app)
+    assert me.post("/api/auth/login", json={"mobile": em, "password": NEW_PW}, headers=H).status_code == 200
+    assert me.get("/api/auth/me").json()["user"]["email_verified"] is True   # the code proved the email
+
+
+# ------------------------------------------------------------------ WhatsApp
+def test_whatsapp_uses_approved_template_when_set(monkeypatch):
+    twilio_env(monkeypatch)
+    monkeypatch.setenv("TWILIO_WHATSAPP_FROM", "+918000000000")
+    assert sms.whatsapp_configured()
+    seen = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: (seen.append(urllib.parse.parse_qs(req.data.decode())) or Resp()))
+    assert sms.whatsapp_send_many(["9876543210"], "Gram Sabha tomorrow") == (1, 0)
+    assert seen[-1]["From"] == ["whatsapp:+918000000000"] and seen[-1]["To"] == ["whatsapp:+919876543210"] and seen[-1]["Body"] == ["Gram Sabha tomorrow"]
+    monkeypatch.setenv("TWILIO_WHATSAPP_CONTENT_SID", "HX123")
+    sms.whatsapp_send_many(["9876543210"], "Hello")
+    assert seen[-1]["ContentSid"] == ["HX123"] and json.loads(seen[-1]["ContentVariables"][0]) == {"1": "Hello"} and "Body" not in seen[-1]
+
+
+def test_health_reminder_whatsapp_uses_template(monkeypatch):
+    from health_reportmate.services import notify
+    monkeypatch.setenv("TWILIO_WHATSAPP_CONTENT_SID", "HX9")
+    p = notify.SANDBOX_NUMBER
+    data = sms.whatsapp_payload("whatsapp:" + p, "+919876543210", "Take your tablet")
+    assert data["ContentSid"] == "HX9" and data["To"] == "whatsapp:+919876543210"
+    monkeypatch.setenv("TWILIO_FROM_NUMBER", "+15550001111")
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC1")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t")
+    assert notify.channels()["sms"] is True   # the site's SMS number also works for health SMS
+
+
+def _admin():
+    a = TestClient(main.app)
+    assert a.post("/api/auth/login", json={"mobile": "9000000001", "password": "AdminPass123", "portal": "admin"}, headers=H).status_code == 200
+    return a
+
+
+def _official(gp, om):
+    r = _admin().post("/api/admin/officials", json={"name": "Remind Officer", "mobile": om, "gp_id": gp, "designation": "Special Officer",
+                                                    "password": "TempPass123x"}, headers=H)
+    assert r.status_code in (200, 201), r.text
+    o = TestClient(main.app)
+    o.post("/api/auth/login", json={"mobile": om, "password": "TempPass123x", "portal": "official"}, headers=H)
+    o.post("/api/auth/password", json={"current": "TempPass123x", "new": "Officer123xy"}, headers=H)
+    return o
+
+
+def test_gram_sabha_reminder_cron_sends_email_sms_and_whatsapp(monkeypatch):
+    monkeypatch.setenv("SP_SMS_BACKEND", "memory")
+    sms.OUTBOX.clear(); sms.WA_OUTBOX.clear()
+    c = TestClient(main.app)
+    m = f"93{int(time.time()) % 100000000:08d}"
+    _register(c, m)
+    gp = c.get("/api/auth/me").json()["user"]["gp"]["id"]
+    o = _official(gp, f"92{int(time.time()) % 100000000:08d}")
+    mid = o.post("/api/meetings", json={"kind": "gram", "occasion": "Republic Day", "venue": "School hall", "quorum": 50,
+                                         "starts_at": time.time() + 20 * 3600}, headers=H).json()["id"]
+    assert TestClient(main.app).get("/api/cron/daily").status_code == 401
+    monkeypatch.setenv("CRON_SECRET", "s3cret")
+    cron = lambda: TestClient(main.app).get("/api/cron/daily", headers={"Authorization": "Bearer s3cret"})
+    j = cron().json()
+    assert j["meetings_reminded"] >= 1
+    assert any(x["to"] == m and "Gram Sabha" in x["text"] for x in sms.OUTBOX)
+    assert any(x["to"] == m and "School hall" in x["text"] for x in sms.WA_OUTBOX)
+    n = len(sms.WA_OUTBOX)
+    cron()
+    assert len(sms.WA_OUTBOX) == n   # once per meeting
+    notices = c.get("/api/announcements").json()["announcements"]
+    assert any(x["meeting_id"] == mid and x["whatsapped"] >= 1 for x in notices)
+
+
+def test_notify_villagers_on_whatsapp(monkeypatch):
+    monkeypatch.setenv("SP_SMS_BACKEND", "memory")
+    c = TestClient(main.app)
+    m = f"91{int(time.time()) % 100000000:08d}"
+    _register(c, m)
+    o = _official(c.get("/api/auth/me").json()["user"]["gp"]["id"], f"90{int(time.time()) % 100000000:08d}")
+    sms.WA_OUTBOX.clear()
+    j = o.post("/api/announcements", json={"title": "Water off Monday", "email": False, "sms": False, "whatsapp": True}, headers=H).json()
+    assert j["whatsapp_available"] and j["whatsapped"] == len(sms.WA_OUTBOX) >= 1 and any(x["to"] == m for x in sms.WA_OUTBOX)
