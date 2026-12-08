@@ -3524,6 +3524,83 @@ def list_schemes(lang: str = "en", user=Depends(optional_user), con=Depends(get_
     return out
 
 
+# ---------------------------------------------------------------- translate anything people typed
+# YKB's rule (8 Dec 2026): when the language is changed, everything on the page is shown in that language, including what
+# citizens and officials typed (grievance updates, messages, notices, suggestions...). Any source language, to any of the
+# 12. Each text is translated once and kept in the database (text_tr, key "auto:"), so the next visitor gets it instantly.
+UT_LANGS = {"en", "ta", "hi", "te", "kn", "ml", "bn", "mr", "gu", "pa", "or", "ur"}
+UT_NAMES = {"en": "English", "ta": "Tamil", "hi": "Hindi", "te": "Telugu", "kn": "Kannada", "ml": "Malayalam", "bn": "Bengali",
+            "mr": "Marathi", "gu": "Gujarati", "pa": "Punjabi", "or": "Odia", "ur": "Urdu"}
+
+
+def _google_tr(text, lang):
+    from deep_translator import GoogleTranslator
+    return GoogleTranslator(source="auto", target=lang).translate(text) or ""
+
+
+def translate_any(con, texts, lang):
+    """[(text) ...] -> translations in `lang` (the text itself when it cannot be translated). Google's free translator,
+    several at once; the AI (Gemini) for whatever Google could not do."""
+    key = lambda t: hashlib.sha1(("auto:" + t).encode("utf-8")).hexdigest()  # noqa: E731
+    uniq = [t for t in dict.fromkeys(texts) if t and t.strip()]
+    got = {}
+    for i in range(0, len(uniq), 50):
+        part = uniq[i:i + 50]
+        for r in con.execute(f"SELECT src_hash, text FROM text_tr WHERE lang=? AND src_hash IN ({','.join('?' * len(part))})",
+                             (lang, *[key(t) for t in part])).fetchall():
+            got[r["src_hash"]] = r["text"]
+    out = {t: got[key(t)] for t in uniq if key(t) in got}
+    todo = [t for t in uniq if t not in out]
+    if todo:
+        from concurrent.futures import ThreadPoolExecutor
+        def one(t):
+            try:
+                return t, _google_tr(t[:4500], lang)
+            except Exception as e:
+                print(f"[translate] google: {type(e).__name__}", flush=True)
+                return t, ""
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            done = dict(ex.map(one, todo))
+        left = [t for t in todo if not (done.get(t) or "").strip()]
+        if left:
+            try:
+                from health_reportmate.services import llm
+                if llm.provider() == "gemini":
+                    raw = llm.gemini_generate([{"role": "user", "parts": [{"text":
+                        f"Translate each item of this JSON list into {UT_NAMES[lang]} ({UT_NAMES[lang]} script). Keep names, numbers, "
+                        "dates and reference codes as they are. Reply with only a JSON list of the same length.\n" + json.dumps(left, ensure_ascii=False)}]}],
+                        max_tokens=4096, temperature=0, json_mode=True, thinking_level="low", fast=True, timeout=15)
+                    arr = json.loads(raw[raw.find("["): raw.rfind("]") + 1])
+                    if isinstance(arr, list) and len(arr) == len(left):
+                        done.update({s: str(d) for s, d in zip(left, arr) if str(d).strip()})
+            except Exception as e:
+                print(f"[translate] ai: {type(e).__name__}", flush=True)
+        for t in todo:
+            d = (done.get(t) or "").strip()
+            if d:
+                out[t] = d
+                con.execute("INSERT OR IGNORE INTO text_tr(lang,src_hash,text) VALUES(?,?,?)", (lang, key(t), d))
+    return [out.get(t, t) for t in texts]
+
+
+class TranslateIn(BaseModel):
+    texts: list[str] = Field(max_length=80)
+    to: str = Field(max_length=5)
+
+
+@app.post("/api/translate")
+def translate_api(body: TranslateIn, request: Request, con=Depends(get_db)):
+    """Text shown on a page (typed by citizens and officials) in the chosen language. Up to 80 texts, 12,000 characters."""
+    if body.to not in UT_LANGS:
+        raise HTTPException(422, "Unknown language.")
+    texts = [str(t)[:4500] for t in body.texts]
+    if sum(len(t) for t in texts) > 12000:
+        raise HTTPException(413, "Too much text at once.")
+    if not limiter.allow("utr:" + client_ip(request), 90, 60) or not limiter.allow("utr:day:" + client_ip(request), 3000, 86400):
+        raise HTTPException(429, "Too many requests. Wait a minute.")
+    return {"texts": translate_any(con, texts, body.to), "to": body.to}
+
+
 @app.post("/api/schemes/translate")
 def translate_schemes(body: dict, request: Request, user=Depends(optional_user), con=Depends(get_db)):
     lang = str(body.get("lang", ""))[:2]

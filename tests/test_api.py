@@ -620,3 +620,21 @@ def test_cross_site_writes_and_huge_bodies_are_refused():
     r = c.post("/api/auth/login", json={"mobile": "9000000001", "password": "x"}, headers={**H, "Content-Length": str(50 * 1024 * 1024)})
     assert r.status_code == 413
     assert c.get("/api/ping").json()["ok"] is True
+
+
+def test_translate_any_text_is_cached(monkeypatch):
+    calls = []
+
+    def fake(text, lang):
+        calls.append(text)
+        return f"[{lang}] {text}"
+    monkeypatch.setattr(main, "_google_tr", fake)
+    c = C()
+    texts = ["Your grievance has been accepted.", "குடிநீர் வரவில்லை", "Your grievance has been accepted."]
+    r = c.post("/api/translate", json={"texts": texts, "to": "hi"}, headers=H)
+    assert r.status_code == 200 and r.json()["texts"][0] == "[hi] Your grievance has been accepted." and r.json()["texts"][2] == r.json()["texts"][0]
+    assert len(calls) == 2  # each distinct text once
+    r = c.post("/api/translate", json={"texts": texts[:1], "to": "hi"}, headers=H)
+    assert r.json()["texts"][0].startswith("[hi]") and len(calls) == 2  # second time from the database
+    assert c.post("/api/translate", json={"texts": ["x"], "to": "xx"}, headers=H).status_code == 422
+    assert c.post("/api/translate", json={"texts": ["a" * 4000] * 4, "to": "ta"}, headers=H).status_code == 413
