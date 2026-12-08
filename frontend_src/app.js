@@ -102,30 +102,41 @@ const utSame = (x, l) => l === "en" ? !UT_ANY.test(x) : UT_SCRIPT[l] ? UT_SCRIPT
 const utNeeds = x => /\p{L}{2}/u.test(x);  // only real words (not numbers, dates, codes)
 const UTC = {};
 const utCache = l => UTC[l] = UTC[l] || store.get("sp_ut_" + l, {});
-let utBusy = false, utTimer = null;
+// A text the translator could not do just now is never kept as "done": it is tried again after 8 s, 16 s, 32 s, 64 s
+// (and on the next visit), so one failed request no longer leaves English on screen for good.
+const UTF = {};
+let utBusy = false, utTimer = null, utRetry = null;
 function utScan() { clearTimeout(utTimer); utTimer = setTimeout(utRun, 60); }
 async function utRun() {
-  const l = LANG, C = utCache(l), want = [];
+  const l = LANG, C = utCache(l), F = UTF[l] = UTF[l] || {}, want = [], now = Date.now();
+  let next = Infinity;
   for (const el of $$(".ut")) {
     if (el.dataset.src === undefined) el.dataset.src = el.textContent;
     if (el.dataset.lang === l) continue;
     const src = el.dataset.src;
     if (!utNeeds(src) || utSame(src, l)) { if (el.textContent !== src) el.textContent = src; el.removeAttribute("title"); el.classList.remove("utr"); el.dataset.lang = l; continue; }
-    if (C[src] !== undefined) { el.textContent = C[src]; el.title = src; el.classList.add("utr"); el.dataset.lang = l; continue; }
+    if (C[src] !== undefined && C[src] !== src) { el.textContent = C[src]; el.title = src; el.classList.add("utr"); el.dataset.lang = l; continue; }
+    if (el.textContent !== src) { el.textContent = src; el.removeAttribute("title"); el.classList.remove("utr"); }  // not the old language's text meanwhile
+    const f = F[src];
+    if (f && f.n >= 5) continue;  // tried enough on this page; the next visit tries again
+    if (f && f.at > now) { next = Math.min(next, f.at); continue; }
     want.push(src);
   }
+  clearTimeout(utRetry);
+  if (next < Infinity) utRetry = setTimeout(utRun, next - now + 50);
   if (!want.length || utBusy || !navigator.onLine) return;
   utBusy = true;
+  let batch = [], size = 0;
+  for (const x of [...new Set(want)]) { if (batch.length >= 40 || (batch.length && size + x.length > 6000)) break; batch.push(x); size += x.length; }
+  const fail = x => { const f = F[x] || { n: 0 }; f.n++; f.at = Date.now() + 4000 * 2 ** f.n; F[x] = f; };
   try {
-    let batch = [], size = 0;
-    for (const x of [...new Set(want)]) { if (batch.length >= 60 || size + x.length > 10000) break; batch.push(x); size += x.length; }
-    const r = await api("/api/translate", { method: "POST", body: { texts: batch, to: l }, timeout: 20000 });
-    batch.forEach((x, i) => { C[x] = r.texts[i] || x; });
+    const r = await api("/api/translate", { method: "POST", body: { texts: batch, to: l }, timeout: 45000 });
+    batch.forEach((x, i) => { const y = String((r.texts || [])[i] || "").trim(); if (y && y !== x.trim()) { C[x] = y; delete F[x]; } else { delete C[x]; fail(x); } });
     const keys = Object.keys(C); if (keys.length > 1500) keys.slice(0, keys.length - 1500).forEach(k => delete C[k]);
     store.set("sp_ut_" + l, C);
-  } catch (e) { utBusy = false; return; }  // offline or busy: the typed text stays as it was written
+  } catch (e) { batch.forEach(fail); }  // offline or busy: shown as typed for now, tried again shortly
   utBusy = false;
-  if (l === LANG) utRun();
+  utRun();  // the rest of the page, or the language picked while this was running
 }
 // Phones show tables as stacked cards: every cell gets its column name as a small label (from the table head), and a cell
 // whose column has no name (the row title, a bar, a button) takes the full width instead of leaving an empty gap.
@@ -146,7 +157,7 @@ function stackLabels() {
 }
 let slQ = 0;
 new MutationObserver(ms => { if (ms.some(m => m.addedNodes.length)) { utScan(); if (!slQ) slQ = requestAnimationFrame(() => { slQ = 0; stackLabels(); }); } }).observe(document.body, { childList: true, subtree: true });
-addEventListener("online", () => { offlineBar(); syncOffline(); });
+addEventListener("online", () => { offlineBar(); syncOffline(); utScan(); });
 addEventListener("offline", offlineBar);
 async function api(path, o = {}) {
   const opt = { method: o.method || "GET", credentials: "same-origin", headers: { "X-SP-Request": "1" } };
@@ -1158,7 +1169,7 @@ async function grievanceDetail(v, ref, alive) {
       <div class="rows mt"><div class="r"><span>${t("progress")}</span>${bar(g.progress, "var(--ok)")}<b>${g.progress}%</b></div></div>
       <dl class="dl mt"><dt>${t("raised_on")}</dt><dd>${esc(fDT(g.created_at))}</dd>${g.owner ? `<dt>${t("citizen")}</dt><dd>${esc(g.owner)} · ${tel(g.owner_mobile)}</dd>` : ""}<dt>${t("assigned_to")}</dt><dd><b>${esc(asg(g.assigned_to) || t("not_assigned"))}</b></dd><dt>${t("expected_by")}</dt><dd><b>${g.expected_date ? esc(fDate(new Date(g.expected_date + "T17:00:00+05:30").getTime() / 1000)) : ""}</b></dd>
        <dt>${t("funding")}</dt><dd>${g.funding_amount != null ? `${rupees(g.funding_amount)} · ${esc(g.funding_source)}${g.funding_date ? " · " + esc(g.funding_date) : ""}` : `<span class="muted">${t("funding_pending")}</span>`}</dd></dl>
-      ${g.lat != null ? `<h4>${t("location")}</h4>${mapBox(g.lat, g.lng)}` : ""}<dl class="dl mt">${g.rating ? `<dt>${t("feedback")}</dt><dd><span class="stars">${"★".repeat(g.rating)}</span> ${esc(g.feedback)}</dd>` : ""}</dl>
+      ${g.lat != null ? `<h4>${t("location")}</h4>${mapBox(g.lat, g.lng)}` : ""}<dl class="dl mt">${g.rating ? `<dt>${t("feedback")}</dt><dd><span class="stars">${"★".repeat(g.rating)}</span> ${ut(g.feedback)}</dd>` : ""}</dl>
       <h4>${t("details")}</h4><p class="pre">${ut(g.details)}</p>${g.has_photo ? `<img class="gimg" id="gimg" alt="${esc(t("photo"))}">` : ""}</div>
      <div class="card"><h3>${t("updates")}</h3><ul class="timeline thread">${M.map(m => `<li class="${m.author_role}${m.internal ? " internal" : ""}"><b>${esc(m.author || "")}</b> <small class="muted">${t("role_" + (m.author_role === "official" ? "official" : "citizen"))} · ${esc(fDT(m.at))}</small>${kindTxt(m) ? `<div class="kind">${kindTxt(m)}${m.internal ? " · " + t("internal_only") : ""}</div>` : ""}${m.body && m.kind !== "status" ? `<div class="pre">${ut(m.body)}</div>` : ""}${m.meta.expected_date ? `<small>${t("expected_by")}: ${esc(m.meta.expected_date)}</small>` : ""}</li>`).join("")}</ul>
       <form id="rf" class="mt"><label for="r_b">${d.can_manage && !d.is_owner ? t("reply_citizen") : t("add_message")}</label><textarea id="r_b" maxlength="2000"></textarea><button class="btn p sm mt">${t("send")}</button><div class="msg" id="rm"></div></form>

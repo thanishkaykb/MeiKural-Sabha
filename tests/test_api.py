@@ -640,6 +640,24 @@ def test_translate_any_text_is_cached(monkeypatch):
     assert c.post("/api/translate", json={"texts": ["a" * 4000] * 4, "to": "ta"}, headers=H).status_code == 413
 
 
+def test_failed_translation_is_not_kept_and_is_retried(monkeypatch):
+    state = {"down": True}
+
+    def fake(text, lang):
+        if state["down"]:
+            raise RuntimeError("429")
+        return f"[{lang}] {text}"
+    monkeypatch.setattr(main, "_google_tr", fake)
+    monkeypatch.setattr(main.time, "sleep", lambda s: None)
+    monkeypatch.setattr(main, "_ai_tr", lambda texts, lang, until: {})
+    monkeypatch.setattr(main, "_mymemory_tr", lambda texts, lang, until: {})
+    c = C()
+    t = "Good Service. The water supply was restored."
+    assert c.post("/api/translate", json={"texts": [t], "to": "ta"}, headers=H).json()["texts"] == [t]  # shown as typed for now
+    state["down"] = False
+    assert c.post("/api/translate", json={"texts": [t], "to": "ta"}, headers=H).json()["texts"] == ["[ta] " + t]  # not stuck in English
+
+
 def test_bell_gathers_alerts_and_marks_them_read():
     gp = a_gp(C(), 7)
     o = official(gp, "9876500292")
