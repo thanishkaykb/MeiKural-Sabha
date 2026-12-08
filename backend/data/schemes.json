@@ -1,5 +1,5 @@
 {
- "checked_on": "2026-12-04",
+ "checked_on": "2026-12-08",
  "note": "Official websites of each scheme. Amounts and rules change; the official site is final.",
  "schemes": [
   {
@@ -695,7 +695,7 @@
    "source_url": "https://eshram.gov.in/",
    "tags": "worker labour card unorganised",
    "benefit": "ID card and ₹2 lakh accident cover for workers",
-   "audience": "worker",
+   "audience": "worker fisher",
    "rules": {
     "occupations": [
      "worker",
@@ -1556,6 +1556,111 @@
      "unemployed"
     ],
     "tn_only": true
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "tn-fish-ban-relief",
+   "name": "Fishing ban and lean period relief (Tamil Nadu)",
+   "category": "Agriculture & farmers",
+   "level": "Tamil Nadu",
+   "department": "Department of Fisheries and Fishermen Welfare, Tamil Nadu",
+   "summary": "Money for marine fishermen families during the yearly fishing ban and lean season, when they cannot go to sea.",
+   "benefits": "₹7,000 per fishermen family for the annual fishing ban and lean periods (raised from ₹6,000 in the Tamil Nadu Budget of August 2026). Paid into the bank account of registered members.",
+   "eligibility": "Marine fishermen families of Tamil Nadu registered with the Tamil Nadu Fishermen Welfare Board (and enrolled in the savings-cum-relief scheme), who depend on fishing for a living.",
+   "documents": "Fishermen Welfare Board membership card; Aadhaar; ration card; bank passbook.",
+   "how_to_apply": "Register with the Tamil Nadu Fishermen Welfare Board through the Fisheries Inspector or the Assistant Director of Fisheries office of your area; the relief is paid to registered members.",
+   "apply_url": "https://fisheries.tn.gov.in/WelfareBoard",
+   "source_url": "https://fisheries.tn.gov.in/WelfareBoard",
+   "tags": "fish fisher fishermen fishing ban lean season relief kadal meenavar",
+   "benefit": "₹7,000 per family in the fishing ban period",
+   "audience": "fisher poor",
+   "rules": {
+    "occupations": [
+     "fisher"
+    ],
+    "tn_only": true,
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": "2026-08"
+  },
+  {
+   "slug": "tn-fishermen-welfare-board",
+   "name": "Tamil Nadu Fishermen Welfare Board membership",
+   "category": "Pensions & social security",
+   "level": "Tamil Nadu",
+   "department": "Tamil Nadu Fishermen Welfare Board",
+   "summary": "Free membership for fishermen and fish workers that opens accident relief, education and marriage help, and pension.",
+   "benefits": "Members and their families can get accident and death relief, help for children's education and marriage, maternity help, old age pension and the fishing ban relief. Amounts are fixed by the Board.",
+   "eligibility": "Fishermen, fisherwomen and fish workers (marine and inland) of Tamil Nadu aged 18 to 60.",
+   "documents": "Aadhaar; ration card; proof of fishing work (from the fishermen co-operative or Fisheries Inspector); photo; bank passbook.",
+   "how_to_apply": "Apply at the Fisheries Inspector or Assistant Director of Fisheries office of your area.",
+   "apply_url": "https://fisheries.tn.gov.in/WelfareBoard",
+   "source_url": "https://fisheries.tn.gov.in/WelfareBoard",
+   "tags": "fish fisher fishermen fisherwomen welfare board membership pension accident",
+   "benefit": "Accident relief, education help and pension for members",
+   "audience": "fisher worker",
+   "rules": {
+    "occupations": [
+     "fisher"
+    ],
+    "tn_only": true,
+    "age_min": 18,
+    "age_max": 60
+   },
+   "status": "open",
+   "updated_on": ""
+  },
+  {
+   "slug": "pm-mkssy",
+   "name": "PM Matsya Kisan Samridhi Sah-Yojana (PM-MKSSY)",
+   "category": "Agriculture & farmers",
+   "level": "Central",
+   "department": "Ministry of Fisheries, Animal Husbandry & Dairying",
+   "summary": "Register on the National Fisheries Digital Platform to get a fisheries work ID, help with aquaculture insurance and grants for small fisheries businesses.",
+   "benefits": "A work-based digital identity for fishers, fish farmers and fish workers on the National Fisheries Digital Platform (NFDP); easier access to institutional loans; a one-time incentive towards aquaculture insurance premium; performance grants for fisheries micro and small enterprises and co-operatives.",
+   "eligibility": "Fishers, fish farmers, fish workers and vendors, fisheries co-operatives, FFPOs and micro and small enterprises in fisheries.",
+   "documents": "Aadhaar; mobile number; bank account; details of fishing or fish farming work.",
+   "how_to_apply": "Register yourself on the National Fisheries Digital Platform (NFDP) or with help from the District Fisheries Office or a Common Service Centre.",
+   "apply_url": "https://nfdp.dof.gov.in/",
+   "source_url": "https://pmmsy.dof.gov.in/",
+   "tags": "fish fisher fishermen nfdp insurance aquaculture registration",
+   "benefit": "Fisheries work ID, insurance help and grants",
+   "audience": "fisher business",
+   "rules": {
+    "occupations": [
+     "fisher",
+     "self_employed"
+    ],
+    "age_min": 18
+   },
+   "status": "open",
+   "updated_on": "2024-09"
+  },
+  {
+   "slug": "fishers-accident-insurance",
+   "name": "Group Accident Insurance for fishers (PMMSY)",
+   "category": "Banking & insurance",
+   "level": "Central + Tamil Nadu",
+   "department": "Ministry of Fisheries, Animal Husbandry & Dairying with the State Fisheries Department",
+   "summary": "Free accident insurance for fishers; the premium is paid by the Central and State governments.",
+   "benefits": "₹5 lakh on accidental death or permanent total disability, ₹2.5 lakh for permanent partial disability and up to ₹25,000 for hospital treatment after an accident. The fisher pays no premium.",
+   "eligibility": "Active fishers and fish workers aged 18 to 70 enrolled through the State Fisheries Department.",
+   "documents": "Aadhaar; fishermen identity or Welfare Board card; nominee details; bank account.",
+   "how_to_apply": "Enrol through the Fisheries Inspector or the District Fisheries Office; claims are filed there with the accident and medical papers.",
+   "apply_url": "https://pmmsy.dof.gov.in/",
+   "source_url": "https://pmmsy.dof.gov.in/",
+   "tags": "fish fisher fishermen accident insurance free gais",
+   "benefit": "₹5 lakh accident cover, no premium",
+   "audience": "fisher worker",
+   "rules": {
+    "occupations": [
+     "fisher"
+    ],
+    "age_min": 18,
+    "age_max": 70
    },
    "status": "open",
    "updated_on": ""

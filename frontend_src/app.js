@@ -44,11 +44,63 @@ function trErr(m, status) {
 let PAIV = { latest: { name: "PAI 2.0", year: "2023-24" }, previous: { name: "PAI 1.0", year: "2022-23" }, pai3: { published: false } };
 const paiL = () => `${PAIV.latest.name} (${PAIV.latest.year})`, paiP = () => PAIV.previous ? `${PAIV.previous.name} (${PAIV.previous.year})` : "";
 const pai3Note = () => PAIV.pai3 && !PAIV.pai3.published ? `<p class="msg show w">${t("pai3_pending", { l: paiL() })}</p>` : "";
+// ------------------------------------------------------------------ offline: changes made without internet wait in this
+// device's storage (IndexedDB, photos included) and are sent in order when the connection is back. Sign-in, attendance
+// check-in (its code changes every few minutes), the assistant and health records need the internet and are never queued.
+const OQ_SKIP = /^\/api\/(auth\/|checkin|chat|hrm\/|live-codes|schemes\/translate|admin\/mail|sms|ping)/;
+const OQ = {
+  db() { return this._db = this._db || new Promise((ok, no) => { const r = indexedDB.open("msabha-offline", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("q", { keyPath: "id", autoIncrement: true }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  async run(mode, fn) { const db = await this.db(); return new Promise((ok, no) => { const tx = db.transaction("q", mode); const st = tx.objectStore("q"); const out = fn(st);
+    tx.oncomplete = () => ok(out && out.result !== undefined ? out.result : out); tx.onerror = () => no(tx.error); }); },
+  add(item) { return this.run("readwrite", st => st.add(item)); },
+  all() { return this.run("readonly", st => st.getAll()); },
+  del(id) { return this.run("readwrite", st => st.delete(id)); },
+};
+async function queueOffline(path, o) {
+  const item = { path, method: o.method, at: Date.now(), user: ME ? ME.id : null };
+  if (o.form) item.form = [...o.form.entries()]; else if (o.body !== undefined) item.body = o.body;
+  await OQ.add(item); offlineBar();
+  setTimeout(() => toast(t("off_queued")), 60);  // after the caller's own "Saved" message
+  return { queued: true, ok: true, ref: "" };
+}
+let syncing = false;
+async function syncOffline() {
+  if (syncing || !navigator.onLine || !window.indexedDB) return; syncing = true; let sent = 0;
+  try {
+    for (const it of await OQ.all()) {
+      if (it.user && ME && it.user !== ME.id) continue;  // another account's change on a shared phone waits for that account
+      const opt = { method: it.method, credentials: "same-origin", headers: { "X-SP-Request": "1" } };
+      if (it.form) { const f = new FormData(); it.form.forEach(([k, v]) => f.append(k, v)); opt.body = f; }
+      else if (it.body !== undefined) { opt.body = JSON.stringify(it.body); opt.headers["Content-Type"] = "application/json"; }
+      let r; try { r = await fetch(it.path, opt); } catch (e) { break; }  // still offline: try again later
+      if (r.status >= 500 || r.status === 429) break;
+      await OQ.del(it.id);
+      if (r.ok) sent++; else { let m = ""; try { m = (await r.json()).detail; } catch (e) {} toast(t("off_failed", { e: typeof m === "string" && m ? trErr(m, r.status) : "HTTP " + r.status }), true); }
+    }
+  } catch (e) {} finally { syncing = false; }
+  offlineBar();
+  if (sent) { toast(t("off_synced", { n: sent })); if (ME) render(); }
+}
+async function offlineBar() {
+  let n = 0; try { if (window.indexedDB) n = (await OQ.all()).length; } catch (e) {}
+  let b = $("#offBar");
+  if (navigator.onLine && !n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "offBar"; b.className = "offbar"; b.setAttribute("role", "status"); document.body.prepend(b); }
+  b.innerHTML = `<div class="wrap">${navigator.onLine ? "" : "📴 " + esc(t("off_banner"))}${n ? ` <b>${esc(t("off_pending", { n }))}</b>` : ""}</div>`;
+}
+addEventListener("online", () => { offlineBar(); syncOffline(); });
+addEventListener("offline", offlineBar);
 async function api(path, o = {}) {
   const opt = { method: o.method || "GET", credentials: "same-origin", headers: { "X-SP-Request": "1" } };
+  const write = opt.method !== "GET" && opt.method !== "HEAD", canQueue = write && !OQ_SKIP.test(path) && !!window.indexedDB;
+  if (canQueue && !navigator.onLine) return queueOffline(path, { ...o, method: opt.method });
   if (o.form) opt.body = o.form; else if (o.body !== undefined) { opt.body = JSON.stringify(o.body); opt.headers["Content-Type"] = "application/json"; }
   let tm = null; if (o.timeout) { const ac = new AbortController(); opt.signal = ac.signal; tm = setTimeout(() => ac.abort(), o.timeout); }
-  let r; try { r = await fetch(path, opt); } catch (e) { const x = new Error(e.name === "AbortError" ? t("err_timeout") : navigator.onLine ? t("err_server") : t("err_offline")); x.status = e.name === "AbortError" ? 408 : 0; throw x; } finally { if (tm) clearTimeout(tm); }
+  let r; try { r = await fetch(path, opt); } catch (e) {
+    if (canQueue && e.name !== "AbortError" && !navigator.onLine) return queueOffline(path, { ...o, method: opt.method });
+    const x = new Error(e.name === "AbortError" ? t("err_timeout") : navigator.onLine ? t("err_server") : (write ? t("off_need_net") : t("err_offline"))); x.status = e.name === "AbortError" ? 408 : 0; throw x; } finally { if (tm) clearTimeout(tm); }
+  if (r.headers.get("x-sp-offline") === "none") { const x = new Error(t("err_offline")); x.status = 0; throw x; }  // offline, never opened before
   let d = null; try { d = await r.json(); } catch (e) {}
   if (d && d.meta && d.meta.latest) PAIV = d.meta;  // which PAI round the scores are (PAI 2.0 now; PAI 3.0 once published)
   if (!r.ok) {
@@ -61,6 +113,22 @@ async function api(path, o = {}) {
 }
 const say = (el, ok, html) => { if (!el) return; el.className = "msg show " + (ok ? "ok" : "b"); el.innerHTML = html; };
 let toastT; const toast = (m, bad) => { const e = $("#toast"); e.textContent = m; e.className = "toast" + (bad ? " b" : ""); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 3800); };
+// Phone numbers (helplines, officials, doctors): a tap opens the dialler only on phones. On laptops and desktops a tel: link
+// would try to open a calling app (or show an error), so there the click copies the number instead and nothing opens.
+const CAN_CALL = (() => { try { const ua = navigator.userAgent || "";
+  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean") return navigator.userAgentData.mobile;
+  return /Android|iPhone|iPod|Windows Phone|Mobile|KaiOS/i.test(ua) || (/iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1 && matchMedia("(pointer:coarse)").matches);
+} catch (e) { return false; } })();
+document.documentElement.classList.toggle("nocall", !CAN_CALL);
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("a[href^='tel:']"); if (!a || CAN_CALL) return;
+  ev.preventDefault();
+  const n = decodeURIComponent(a.getAttribute("href").slice(4));
+  const ok = () => toast(t("num_copied", { n }) + " · " + t("num_call_phone"));
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(n).then(ok, ok); else ok();
+}, true);
+document.addEventListener("mouseover", ev => { const a = !CAN_CALL && ev.target.closest && ev.target.closest("a[href^='tel:']"); if (a && !a.title) a.title = t("num_call_phone"); });
+document.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest("[data-print]")) window.print(); });  // no inline handlers (security policy)
 // Downloads (reports, CSV lists): fetched first, so a server error shows a message instead of saving an empty or broken file.
 document.addEventListener("click", async ev => {
   const a = ev.target.closest && ev.target.closest("a[download][href^='/api/']"); if (!a || ev.ctrlKey || ev.metaKey) return;
@@ -301,16 +369,25 @@ async function noticeWatch() {
   if (Date.now() - NB.at > 120000 || NB.uid !== ME.id + ":" + ME.gp.id) {
     try { NB.list = (await api("/api/notices/active")).notices; NB.at = Date.now(); NB.uid = ME.id + ":" + ME.gp.id; } catch (e) { return; }
   }
+  if (Date.now() - (NB.nat || 0) > 120000 || NB.nuid !== ME.id) {  // personal notices (e.g. "your grievance was removed")
+    try { NB.notes = (await api("/api/me/notes")).notes.filter(x => !x.read_at); NB.nat = Date.now(); NB.nuid = ME.id; } catch (e) { NB.notes = NB.notes || []; }
+  }
   const seen = store.get("sp_nseen", []), now = Date.now() / 1000;
-  const list = NB.list.filter(x => !seen.includes(x.id));
+  const mine = (NB.notes || []).map(x => x.kind === "grievance_deleted"
+    ? { id: "u" + x.id, note: x.id, title: t("note_grv_removed", { r: x.ref, s: x.title }), body: t("note_reason") + ": " + x.body, created_at: x.created_at }
+    : { id: "u" + x.id, note: x.id, title: x.title, body: x.body, created_at: x.created_at });
+  const list = mine.concat(NB.list.filter(x => !seen.includes(x.id)));
   let box = $("#ntBanner");
   if (!list.length) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement("section"); box.id = "ntBanner"; box.className = "ntb"; box.setAttribute("role", "status"); const nv = $("nav.main"); nv.after(box); }
   box.setAttribute("aria-label", t("notices"));
-  box.innerHTML = `<div class="wrap">${list.slice(0, 3).map(x => `<div class="ntb-i"><span class="ntb-k">${x.event_at && x.event_at > now ? "📅 " + t("nb_upcoming") : "🔔 " + t("nb_new")}</span>
+  box.innerHTML = `<div class="wrap">${list.slice(0, 3).map(x => `<div class="ntb-i"><span class="ntb-k">${x.note ? "📮 " + t("nb_for_you") : x.event_at && x.event_at > now ? "📅 " + t("nb_upcoming") : "🔔 " + t("nb_new")}</span>
     <div class="ntb-b"><b>${esc(x.title)}</b>${x.event_at ? ` · <span class="nw">${esc(fDT(x.event_at))}</span>` : ""}${x.body ? `<br><small>${esc(x.body.slice(0, 260))}${x.body.length > 260 ? "…" : ""}</small>` : ""}<br><small class="muted">${esc([x.by_name, x.by_designation ? tv(x.by_designation) : ""].filter(Boolean).join(", "))}${x.by_name ? " · " : ""}${esc(fDT(x.created_at))}</small></div>
     <button class="ntb-x" type="button" data-id="${x.id}" aria-label="${esc(t("nb_dismiss"))}" title="${esc(t("nb_dismiss"))}">×</button></div>`).join("")}${list.length > 3 ? `<a class="ntb-more" href="#home">${t("nb_more", { n: list.length - 3 })}</a>` : ""}</div>`;
-  box.onclick = e => { const b = e.target.closest(".ntb-x"); if (!b) return; store.set("sp_nseen", seen.concat(+b.dataset.id).slice(-300)); noticeWatch(); };
+  box.onclick = async e => { const b = e.target.closest(".ntb-x"); if (!b) return;
+    if (String(b.dataset.id).startsWith("u")) { const id = +b.dataset.id.slice(1); NB.notes = (NB.notes || []).filter(x => x.id !== id); try { await api(`/api/me/notes/${id}/read`, { method: "POST" }); } catch (err) {} }
+    else store.set("sp_nseen", seen.concat(+b.dataset.id).slice(-300));
+    noticeWatch(); };
 }
 
 // ------------------------------------------------------------------ big attendance code: opens by itself on officials' and
@@ -421,7 +498,8 @@ function pwDialog(forced) {
   $("#pwf", b).addEventListener("submit", e => { e.preventDefault(); busy(e.target, async () => { try { await api("/api/auth/password", { method: "POST", body: { current: $("#pw1").value, new: $("#pw2").value } }); ME.must_change_pw = false; dlg.close(); toast(t("pw_changed")); } catch (err) { say($("#pwm"), false, esc(err.message)); } }); });
 }
 $("#pwBtn").addEventListener("click", () => go("account"));
-$("#logoutBtn").addEventListener("click", async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch (e) {} ME = null; SELMEET = SELGRV = null; store.set("sp_selmeet", null); store.set("sp_selgrv", null); codeWatch(); go("login"); });
+$("#logoutBtn").addEventListener("click", async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch (e) {}
+  try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage("clear-api"); await caches.delete("msabha-api"); } catch (e) {} ME = null; SELMEET = SELGRV = null; store.set("sp_selmeet", null); store.set("sp_selgrv", null); codeWatch(); go("login"); });
 
 // ------------------------------------------------------------------ account: verification, password reset, settings
 let AUTHCFG = null;
@@ -611,7 +689,8 @@ const fillOff = (sel, fn, alive) => offData().then(d => { const el = $(sel); if 
 async function pgPanchayat(v, alive) {
   v.innerHTML = page(t("n_panchayat"), t("pai_sub"), `<div class="card"><div id="pk"></div></div><div id="gpd"></div>`);
   const init = VIEWGP || (ME && ME.gp) || store.get("sp_last_gp", null);
-  const show = async id => { VIEWGP = null; const d = await api("/api/pai/gp/" + id); if (!alive()) return; VIEWGP = d.gp; store.set("sp_last_gp", d.gp); drawGp($("#gpd"), d); };
+  const show = async id => { VIEWGP = null; let d; try { d = await api("/api/pai/gp/" + id); } catch (e) { if (alive()) $("#gpd").innerHTML = `<div class="card mt"><div class="msg show b">${esc(e.message)}</div></div>`; return; }
+    if (!alive()) return; VIEWGP = d.gp; store.set("sp_last_gp", d.gp); drawGp($("#gpd"), d); };
   picker($("#pk"), show, init && init.district_id ? init : null);
   if (init && init.id) show(init.id); else $("#gpd").innerHTML = `<div class="card mt">${empty(t("pick_village"))}</div>`;
 }
@@ -648,7 +727,7 @@ function drawGp(box, d) {
     <div class="card"><h3>${t("villages_in_block", { b: esc(g.block) })}</h3><div id="blk" class="scroll" style="max-height:420px;overflow-y:auto"></div></div></div>
    <div class="card mt"><h3>${t("district_summary", { d: esc(g.district) })}</h3><div id="dsum"></div></div><div id="offp"></div>
    <div class="card mt"><h3>${t("download_reports")}</h3><p class="hint">${t("download_reports_sub")}</p><div class="cta">
-     <a class="btn p sm" href="/api/reports/pai.csv?scope=gp&id=${g.id}" download>${ic("doc")}${t("report_gp_full", { g: esc(g.name) })}</a><button class="btn o sm noprint" type="button" onclick="window.print()">${ic("doc")}${t("print")} · PDF</button>
+     <a class="btn p sm" href="/api/reports/pai.csv?scope=gp&id=${g.id}" download>${ic("doc")}${t("report_gp_full", { g: esc(g.name) })}</a><button class="btn o sm noprint" type="button" data-print="1">${ic("doc")}${t("print")} · PDF</button>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=block&id=${g.block_id}" download>${ic("doc")}${t("report_block", { b: esc(g.block) })}</a>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=district&id=${g.district_id}" download>${ic("doc")}${t("report_district", { d: esc(g.district) })}</a>
      <a class="btn o sm" href="/api/reports/pai.csv?scope=state" download>${ic("doc")}${t("report_state", { s: esc(tv(g.state)) })}</a></div></div>
@@ -657,7 +736,7 @@ function drawGp(box, d) {
     $("#blk").innerHTML = `<table><thead><tr><th>#</th><th>${t("village")}</th><th class="n">PAI</th><th class="n">${t("theme7_short")}</th></tr></thead><tbody>${sorted.map((x, i) => `<tr class="${x.id === g.id ? "hl" : ""} click" data-id="${x.id}"><td>${i + 1}</td><td>${esc(x.name)}</td><td class="n">${num(x.pai2)}</td><td class="n">${num(x.governance)}</td></tr>`).join("")}</tbody></table>`;
     $("#blk").addEventListener("click", async e => { const tr = e.target.closest("tr[data-id]"); if (!tr) return; const dd = await api("/api/pai/gp/" + tr.dataset.id); VIEWGP = dd.gp; store.set("sp_last_gp", dd.gp); render(); }); });
   api("/api/pai/top?district_id=" + g.district_id).then(tp => { const gr = ["A+", "A", "B", "C", "D"];
-    $("#dsum").innerHTML = `<div class="kpis">${kpi(num(tp.count, 0), t("villages_scored"))}${gr.map(x => tp.grades[x] ? kpi(num(tp.grades[x], 0), x + " · " + t("grade_" + x)) : "").join("")}</div><div class="g2"><div><h4>${t("top_villages")}</h4><ol>${tp.top.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div><div><h4>${t("needs_support")}</h4><ol>${tp.bottom.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div></div>`; });
+    $("#dsum").innerHTML = `<div class="kpis">${kpi(num(tp.count, 0), t("villages_scored"))}${gr.map(x => tp.grades[x] ? kpi(num(tp.grades[x], 0), x + " · " + t("grade_" + x)) : "").join("")}</div><div class="g2"><div><h4>${t("top_villages")}</h4><ol>${tp.top.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div><div><h4>${t("needs_support")}</h4><ol>${tp.bottom.map(x => `<li>${esc(x.name)} <small class="muted">${esc(x.block)}</small> – <b>${num(x.score)}</b></li>`).join("")}</ol></div></div>`; }).catch(() => { const el = $("#dsum"); if (el) el.innerHTML = ""; });
   const sm = $("#setMine"); if (sm) sm.addEventListener("click", async () => { try { ME = (await api("/api/auth/me", { method: "PATCH", body: { gp_id: g.id } })).user; toast(t("saved")); buildNav(); sm.remove(); } catch (e) { toast(e.message, true); } });
   const ed = $("#editInfo"); if (ed) ed.addEventListener("click", () => editInfo(g, info || {}));
   fillOff("#offp", offState);
@@ -886,7 +965,7 @@ async function pgGrievance(v, alive) {
        <label class="check"><input type="checkbox" id="g_l"> ${t("attach_location")}</label><div class="hint" id="g_lh"></div>
        <label class="check"><input type="checkbox" id="g_pv"> 🔒 ${t("keep_private")}</label><p class="hint">${t("keep_private_hint")}</p>
        <button class="btn p wide mt">${t("submit")}</button><div class="msg" id="gm"></div></form>
-      <div class="card"><h3>${t("my_grievances")}</h3>${d.grievances.map(g => `<button class="li btnlike" data-ref="${esc(g.ref)}" type="button"><span><b>${esc(g.subject)}</b> ${g.private ? "🔒" : ""}<br><small class="muted">${esc(g.ref)} · ${esc(catTxt(g))} · ${esc(fDate(g.created_at))}</small>${tracker(g)}${g.progress ? bar(g.progress, "var(--ok)") : ""}</span>${pill(gstCls(g.status), t("gs_" + g.status))}</button>`).join("") || empty(t("no_grievances_mine"))}</div></div>`);
+      <div class="card"><h3>${t("my_grievances")}</h3>${d.grievances.map(g => `<button class="li btnlike" data-ref="${esc(g.ref)}" type="button"><span><b>${esc(g.subject)}</b> ${g.private ? "🔒" : ""}<br><small class="muted">${esc(g.ref)} · ${esc(catTxt(g))} · ${esc(fDate(g.created_at))}</small>${tracker(g)}${g.status === "Resolved" ? bar(100, "var(--ok)") : g.progress && g.status !== "Rejected" ? bar(g.progress, "var(--ok)") : ""}</span>${pill(gstCls(g.status), t("gs_" + g.status))}</button>`).join("") || empty(t("no_grievances_mine"))}</div></div>`);
     $("#g_c").addEventListener("change", e => { $("#g_ob").hidden = e.target.value !== "Other"; if (e.target.value === "Other") $("#g_o").focus(); if (e.target.value.startsWith("Women")) $("#g_pv").checked = true; });
     let pos = null;
     $("#g_l").addEventListener("change", async e => { const h = $("#g_lh"); if (!e.target.checked) { pos = null; h.textContent = ""; return; } h.textContent = t("getting_location"); pos = await getPos(); h.textContent = pos ? t("location_found") : t("location_failed"); if (!pos) e.target.checked = false; });
@@ -902,7 +981,7 @@ async function grievanceDetail(v, ref, alive) {
   const g = d.grievance, M = d.messages;
   const kindTxt = m => ({ status: t("gs_" + (m.body || "Submitted")), accept: t("act_accept"), reject: t("act_reject"), progress: t("act_progress") + (m.meta.progress != null ? ` – ${m.meta.progress}%` : ""), funding: t("act_funding") + (m.meta.amount != null ? ` – ${rupees(m.meta.amount)} (${esc(m.meta.source || "")})` : ""), assign: t("act_assign") + (m.meta.assigned_to ? " – " + esc(asg(m.meta.assigned_to)) : ""), resolve: t("act_resolve"), note: t("act_note"), message: "", feedback: t("feedback") + (m.meta.rating ? " " + "★".repeat(m.meta.rating) : ""), reopen: t("reopened") }[m.kind] || m.kind);
   const canDel = d.is_owner && g.delete_until && Date.now() / 1000 < g.delete_until;
-  v.innerHTML = page(g.subject, `${g.ref} · ${catTxt(g)}`, `<p class="mini"><button class="btn o sm" id="back" type="button">← ${t("back")}</button>${d.is_owner ? `<button class="btn p sm" id="another" type="button">+ ${t("raise_another")}</button>` : ""}${canDel ? `<button class="btn o sm danger" id="gdel" type="button">${t("delete_grievance")} <span id="gdelt"></span></button>` : ""}</p>
+  v.innerHTML = page(g.subject, `${g.ref} · ${catTxt(g)}`, `<p class="mini"><button class="btn o sm" id="back" type="button">← ${t("back")}</button>${d.is_owner ? `<button class="btn p sm" id="another" type="button">+ ${t("raise_another")}</button>` : ""}${canDel ? `<button class="btn o sm danger" id="gdel" type="button">${t("delete_grievance")} <span id="gdelt"></span></button>` : ""}${ME.role === "admin" && !d.is_owner ? `<button class="btn o sm danger" id="gadel" type="button">🗑 ${t("adm_delete_grv")}</button>` : ""}</p>
     ${d.can_manage ? `<div class="card mb"><h3>${t("take_action")}</h3><div class="tabs inline" id="acts">${["accept", "reject", "progress", "funding", "assign", "resolve", "note"].map((a, i) => `<button data-a="${a}" aria-selected="${i === 0}">${t("act_" + a)}</button>`).join("")}</div><form id="af" class="mt"></form></div>` : ""}
     <div class="card mb"><h3>${t("track_title")}</h3>${tracker(g, d.can_manage)}</div>
     <div class="g2"><div class="card"><div class="mini">${pill(gstCls(g.status), t("gs_" + g.status))} ${g.private ? pill("w", "🔒 " + t("private")) : ""}</div>
@@ -918,6 +997,9 @@ async function grievanceDetail(v, ref, alive) {
   store.set("sp_selgrv", ref);
   $("#back").addEventListener("click", () => { SELGRV = null; store.set("sp_selgrv", null); render(); });
   const an = $("#another"); if (an) an.addEventListener("click", () => { SELGRV = null; store.set("sp_selgrv", null); render(); });
+  const ga = $("#gadel"); if (ga) ga.addEventListener("click", async () => {  // administrator: delete any grievance, with a reason the citizen sees
+    if (!confirm(t("delete_grievance_q"))) return; const reason = prompt2(t("adm_delete_reason")); if (!reason) return;
+    try { await api("/api/grievances/" + encodeURIComponent(g.ref), { method: "DELETE", body: { reason } }); toast(t("grv_deleted") + " · " + t("adm_citizen_told")); SELGRV = null; store.set("sp_selgrv", null); render(); } catch (err) { toast(err.message, true); } });
   const gd = $("#gdel"); if (gd) { const tick = () => { const left = Math.round(g.delete_until - Date.now() / 1000); if (!document.body.contains(gd)) return; if (left <= 0) { gd.remove(); return; }
       $("#gdelt").textContent = `(${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")})`; setTimeout(tick, 1000); }; tick();
     gd.addEventListener("click", async () => { if (!confirm(t("delete_grievance_q"))) return; try { await api("/api/grievances/" + encodeURIComponent(g.ref), { method: "DELETE" }); toast(t("grv_deleted")); SELGRV = null; store.set("sp_selgrv", null); render(); } catch (err) { toast(err.message, true); } }); }
@@ -1343,7 +1425,7 @@ async function pgSchemes(v, alive) {
   const auds = SAUD.filter(a => d.schemes.some(s => (s.audience || "").split(" ").includes(a)));
   if (tab === "services") {
     v.innerHTML = page(t("n_schemes"), t("svc_sub"), tabs + `<div class="sgrid">${SERVICES.map(([k, ic, u]) => `<a class="scheme scard svc" href="${u}" target="_blank" rel="noopener"><b class="sn">${ic} ${esc(t("svc_" + k + "_n"))}</b><p class="ss">${esc(t("svc_" + k + "_d"))}</p><span class="sch-go"><small class="muted brk">${esc(u.replace(/^https:\/\//, "").replace(/\/$/, ""))}</small><b>${t("svc_open")} ↗</b></span></a>`).join("")}</div>
-      <h2 class="sch-h">☎️ ${t("helplines")}</h2><div class="hlgrid">${HELPLINES.map(([n, k]) => `<a class="hlc" href="tel:${n}"><b>${n.length > 8 ? n.replace(/^(\d{4})(\d{3})(\d+)$/, "$1-$2-$3") : n}</b><span>${esc(t(k))}</span></a>`).join("")}</div>
+      <h2 class="sch-h">☎️ ${t("helplines")}</h2><div class="hlgrid">${HELPLINES.map(([n, k]) => `<a class="hlc" href="tel:${n}"><b${n.length > 8 ? ' class="long"' : ""}>${n.length > 8 ? n.replace(/^(\d{4})(\d{3})(\d+)$/, "$1-$2-$3") : n}</b><span>${esc(t(k))}</span></a>`).join("")}</div>
       <p class="hint mt">${t("svc_note")}</p>`);
     return;
   }
@@ -1385,7 +1467,7 @@ async function pgSchemes(v, alive) {
      <select id="sc" aria-label="${esc(t("category"))}"><option value="">${t("sch_all")} (${d.schemes.length})</option>${cats.map(c => `<option value="${esc(c)}"${c === SCH.cat ? " selected" : ""}>${catIcon(c)} ${esc(catName(c))}</option>`).join("")}</select>
      <select id="sl" aria-label="${esc(t("sch_f_level"))}"><option value="">${t("sch_lvl_all")}</option><option value="c"${SCH.lvl === "c" ? " selected" : ""}>${t("sch_central")}</option><option value="t"${SCH.lvl === "t" ? " selected" : ""}>${t("sch_tn")}</option></select></div>
     <p class="hint mt">${t("sch_for_who")}</p><div class="chips schips" id="sau"><button type="button" class="chip${SCH.aud ? "" : " on"}" data-a="">${t("sch_everyone")}</button>${auds.map(a => `<button type="button" class="chip${a === SCH.aud ? " on" : ""}" data-a="${a}">${SAUD_ICON[a]} ${esc(t("aud_" + a))}</button>`).join("")}<button type="button" class="chip fresh${SCH.fresh ? " on" : ""}" id="sfr">✨ ${t("sch_new_only")}</button></div>
-    <p class="hint mt">${t("sch_verify", { d: esc(d.checked_on || "") })} <a href="#schemes?tab=check">${t("sch_check_link")} →</a></p></div>
+    <p class="hint mt">${t("sch_verify", { d: `<span class="nwd">${esc(d.checked_on ? fDate(Date.parse(d.checked_on + "T12:00:00+05:30") / 1000) : "")}</span>` })} <a href="#schemes?tab=check">${t("sch_check_link")} →</a></p></div>
    ${off ? `<div class="mini mb"><button class="btn p" id="sadd" type="button">+ ${t("sch_add")}</button><button class="btn o" id="sapps" type="button">${t("sch_requests")}</button>${(d.hidden || []).length ? `<button class="btn o" id="shid" type="button">${t("sch_hidden")} (${d.hidden.length})</button>` : ""}</div>`
      : ME ? `<div class="mini mb"><button class="btn o" id="sapps" type="button">${t("sch_my_requests")}</button></div>` : `<p class="hint mb">${t("sch_login_hint")}</p>`}
    <p class="hint" id="scount"></p><div id="slist"></div><div id="sempty" hidden>${empty(t("sch_none"))}</div>`);
@@ -1395,6 +1477,10 @@ async function pgSchemes(v, alive) {
       && (!SCH.lvl || (SCH.lvl === "c" ? /Central/.test(s.level) : /Tamil Nadu/.test(s.level))) && (!SCH.fresh || isNew(s))
       && (!q || [s.name, s.summary, s.benefit, s.department, s.tags, s.name_tr, s.summary_tr, s.benefit_tr, catName(s.category), s.category, (s.audience || "").split(" ").map(a => t("aud_" + a)).join(" ")].join(" ").toLowerCase().includes(q));
     const list = d.schemes.filter(hit);
+    // Counts in the category list follow the other filters (who it is for, level, search), so they match the cards shown.
+    const cc = SCH.cat; SCH.cat = ""; const base = d.schemes.filter(hit); SCH.cat = cc;
+    $$("#sc option").forEach(o => { const n = o.value ? base.filter(s => s.category === o.value).length : base.length;
+      o.textContent = (o.value ? catIcon(o.value) + " " + catName(o.value) : t("sch_all")) + " (" + n + ")"; });
     $("#scount").textContent = t("sch_count", { n: list.length });
     $("#slist").innerHTML = cats.filter(c => list.some(s => s.category === c)).map(c => `<h2 class="sch-h">${catIcon(c)} ${esc(catName(c))}</h2><div class="sgrid">${list.filter(s => s.category === c).map(s => schemeCard(s, mine)).join("")}</div>`).join("");
     $("#sempty").hidden = !!list.length;
@@ -1518,5 +1604,5 @@ darkMQ.addEventListener && darkMQ.addEventListener("change", showTheme); showThe
 bindInstall();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyLang();
-(async () => { try { ME = (await api("/api/auth/me")).user; } catch (e) { ME = null; } render(); if (ME && ME.must_change_pw) pwDialog(true); })();
+(async () => { try { ME = (await api("/api/auth/me")).user; } catch (e) { ME = null; } render(); if (ME && ME.must_change_pw) pwDialog(true); offlineBar(); syncOffline(); })();
 }

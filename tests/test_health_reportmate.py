@@ -394,7 +394,9 @@ def test_existing_pages_and_health_pages_are_served():
     c = C()
     assert c.get("/").status_code == 200
     h = c.get("/health")
-    assert h.status_code == 200 and "Health ReportMate" in h.text
+    import re as _re
+    app_js = _re.search(r'<script src="(/app\.js\?v=[0-9a-f]+)"', h.text).group(1)
+    assert h.status_code == 200 and "Health ReportMate" in c.get(app_js).text
     assert c.get("/health-share").status_code == 200
     assert "microphone=(self)" in h.headers["permissions-policy"]
     assert c.get("/api/health").json()["health_reportmate"] == "ready"

@@ -214,7 +214,7 @@ def test_voice_question_answered_in_spoken_language(c, monkeypatch):
 
 
 def test_speak_returns_wav(c, monkeypatch):
-    monkeypatch.setattr(chatbot, "speak", lambda text, lang: b"RIFF0000WAVEfmt ")
+    monkeypatch.setattr(chatbot, "speak", lambda text, lang: (b"RIFF0000WAVEfmt ", "audio/wav"))
     r = c.post("/api/chat/speak", json={"text": "Hello", "lang": "en"}, headers=H)
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
 
