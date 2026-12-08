@@ -240,29 +240,83 @@ async def unhandled_error(request: Request, exc: Exception):
 PUBLIC_LOCATION_PATHS = ("/api/pai/", "/api/reports/pai.csv")
 
 
+def _site_csp():
+    """The page's security policy, written into vercel.json by build_frontend.py (inline scripts allowed only by hash)."""
+    try:
+        conf = json.loads((Path(__file__).resolve().parent.parent / "vercel.json").read_text(encoding="utf-8"))
+        for rule in conf.get("headers", []):
+            if rule.get("source") == "/(.*)":
+                for h in rule.get("headers", []):
+                    if h.get("key") == "Content-Security-Policy":
+                        return h["value"]
+    except (OSError, ValueError, KeyError):
+        pass
+    return ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
+            "object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+
+
+SITE_CSP = _site_csp()
+SITE_CSP_HTTP = SITE_CSP.replace("; upgrade-insecure-requests", "")  # plain http (a laptop on localhost) cannot upgrade
+MAX_BODY = 6 * 1024 * 1024  # Vercel itself stops at 4.5 MB; this guards other hosts (Render, a laptop) from huge uploads
+UNSAFE = ("POST", "PUT", "PATCH", "DELETE")
+
+
+def _same_origin(request: Request) -> bool:
+    """Writes must come from this site's own pages. Browsers always send Origin on cross-site POSTs, so a different
+    Origin (or Referer) host means another website is trying to act for a signed-in visitor (CSRF)."""
+    src = request.headers.get("origin") or request.headers.get("referer")
+    if not src or src == "null":
+        return True  # same-origin requests from older browsers, apps and tests send neither; the X-SP-Request header still applies
+    from urllib.parse import urlsplit
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower()
+    return urlsplit(src).netloc.lower() == host
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
+    method = request.method
     err = config_error()
     # The village directory is public, read-only and shipped with the app, so it keeps working (from a temporary
     # copy) even before a database is connected; everything that stores data needs the real database.
-    if err and path.startswith("/api/") and path not in ("/api/health", "/api/chat", "/api/chat/voice", "/api/chat/speak") and not (
-            request.method == "GET" and path.startswith(PUBLIC_LOCATION_PATHS)):
+    if err and path.startswith("/api/") and path not in ("/api/health", "/api/ping", "/api/chat", "/api/chat/voice", "/api/chat/speak", "/api/chat/translate") and not (
+            method == "GET" and path.startswith(PUBLIC_LOCATION_PATHS)):
         return JSONResponse({"detail": err}, status_code=503)
-    if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-sp-request") != "1":
-        return JSONResponse({"detail": "Missing request header."}, status_code=403)
-    resp = await call_next(request)
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["X-Frame-Options"] = "DENY"
-    resp.headers["Referrer-Policy"] = "same-origin"
-    resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(self)"  # mic: voice questions in Health ReportMate
-    resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; "
-        "connect-src 'self' https://overpass-api.de; frame-ancestors 'none'; "
-        "base-uri 'self'; form-action 'self'")
     if path.startswith("/api/"):
-        resp.headers.setdefault("Cache-Control", "no-store")
+        ip = client_ip(request)
+        # Whole-site limits per address on top of the per-action ones (sign-in, sign-up, check-in, chat...): stops scripted floods.
+        if not limiter.allow("api:" + ip, 600, 60) or (method in UNSAFE and not limiter.allow("apiw:" + ip, 90, 60)):
+            return JSONResponse({"detail": "Too many requests. Please wait a minute and try again."}, status_code=429,
+                                headers={"Retry-After": "60", "Cache-Control": "no-store"})
+        if method in UNSAFE:
+            if request.headers.get("x-sp-request") != "1":
+                return JSONResponse({"detail": "Missing request header."}, status_code=403)
+            if not _same_origin(request):
+                return JSONResponse({"detail": "Requests from other websites are not accepted."}, status_code=403)
+            try:
+                size = int(request.headers.get("content-length") or 0)
+            except ValueError:
+                size = 0
+            if size > MAX_BODY:
+                return JSONResponse({"detail": "The upload is too large. Please send a smaller file (under 4 MB)."}, status_code=413)
+    resp = await call_next(request)
+    h = resp.headers
+    h["X-Content-Type-Options"] = "nosniff"
+    h["X-Frame-Options"] = "DENY"
+    h["Referrer-Policy"] = "same-origin"
+    h["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(self), payment=(), usb=()"  # mic: voice questions
+    h["Cross-Origin-Opener-Policy"] = "same-origin"
+    h["Cross-Origin-Resource-Policy"] = "same-origin"
+    h["X-Permitted-Cross-Domain-Policies"] = "none"
+    https = is_https(request)
+    h["Content-Security-Policy"] = SITE_CSP if https else SITE_CSP_HTTP
+    if https:
+        h["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+    if "server" in h:
+        del h["server"]
+    if path.startswith("/api/"):
+        h.setdefault("Cache-Control", "no-store")
     return resp
 
 
@@ -277,6 +331,12 @@ def get_db():
 
 
 def client_ip(request: Request) -> str:
+    """The visitor's address for rate limits and the audit log. On Vercel the platform sets x-real-ip /
+    x-vercel-forwarded-for itself (a visitor cannot fake them); a visitor-supplied X-Forwarded-For is only used elsewhere."""
+    for k in ("x-vercel-forwarded-for", "x-real-ip") if db.ON_VERCEL else ():
+        v = request.headers.get(k)
+        if v:
+            return v.split(",")[0].strip()
     fwd = request.headers.get("x-forwarded-for")
     return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "")) or ""
 
@@ -2716,16 +2776,51 @@ def _default_assignee(con, gp):
     return f"Panchayat Secretary, {g['name']} Village Panchayat" if g else "Panchayat Secretary"
 
 
+class GrievanceDeleteIn(BaseModel):
+    reason: str = Field("", max_length=300)
+
+
 @app.delete("/api/grievances/{ref}")
-def delete_grievance(ref: str, request: Request, user=Depends(current_user), con=Depends(get_db)):
-    g = con.execute("SELECT id, user_id, created_at FROM grievances WHERE ref=?", (ref.strip().upper(),)).fetchone()
-    if not g or g["user_id"] != user["id"]:
+def delete_grievance(ref: str, request: Request, body: Optional[GrievanceDeleteIn] = None, reason: str = "",
+                     user=Depends(current_user), con=Depends(get_db)):
+    """The citizen can take back a grievance within 5 minutes. The administrator can delete any grievance (spam, duplicate,
+    abusive...) with a reason; the citizen then gets a notice on the website/app and, if they have an email, an email."""
+    g = con.execute("SELECT id, user_id, created_at, subject, ref FROM grievances WHERE ref=?", (ref.strip().upper(),)).fetchone()
+    admin = user["role"] == "admin"
+    if not g or (g["user_id"] != user["id"] and not admin):
         raise HTTPException(404, "No grievance with that reference number.")
-    if time.time() - g["created_at"] > GRIEVANCE_UNDO_SECONDS:
+    why = ((body.reason if body else "") or reason or "").strip()[:300]
+    if g["user_id"] != user["id"]:
+        if len(why) < 3:
+            raise HTTPException(422, "Please give a reason. The citizen will see it.")
+    elif time.time() - g["created_at"] > GRIEVANCE_UNDO_SECONDS and not admin:
         raise HTTPException(409, "A grievance can only be deleted within 5 minutes of submitting it. Add a message instead.")
     con.execute("DELETE FROM grievance_messages WHERE grievance_id=?", (g["id"],))
     con.execute("DELETE FROM grievances WHERE id=?", (g["id"],))
-    audit(con, request, user, "grievance_deleted", ref)
+    audit(con, request, user, "grievance_deleted", f"{g['ref']}" + (f": {why}" if why else ""))
+    if g["user_id"] != user["id"]:
+        title = f"Your grievance {g['ref']} was removed"
+        text = f"\u201c{g['subject']}\u201d was removed by the administrator. Reason: {why}"
+        # Stored as subject + reason; the page words the notice in the visitor's language.
+        con.execute("INSERT INTO user_notes(user_id,kind,title,body,ref,created_at) VALUES(?,?,?,?,?,?)",
+                    (g["user_id"], "grievance_deleted", g["subject"], why, g["ref"], time.time()))
+        owner = con.execute("SELECT * FROM users WHERE id=?", (g["user_id"],)).fetchone()
+        if owner:
+            notify(owner, f"MeiKural Sabha: {title}", text + "\n\nYou can raise it again on the Grievances page if the problem is still there.")
+    return {"ok": True}
+
+
+@app.get("/api/me/notes")
+def my_notes(user=Depends(current_user), con=Depends(get_db)):
+    """Personal notices for this account (for example: the administrator removed your grievance). Newest first."""
+    rows = con.execute("SELECT id, kind, title, body, ref, created_at, read_at FROM user_notes WHERE user_id=? "
+                       "ORDER BY id DESC LIMIT 30", (user["id"],)).fetchall()
+    return {"notes": [dict(r) for r in rows]}
+
+
+@app.post("/api/me/notes/{note_id}/read")
+def read_note(note_id: int, user=Depends(current_user), con=Depends(get_db)):
+    con.execute("UPDATE user_notes SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL", (time.time(), note_id, user["id"]))
     return {"ok": True}
 
 
@@ -3881,6 +3976,24 @@ def audit_csv(q: str = "", user=Depends(admin), con=Depends(get_db)):
     return _csv(_audit_query(con, q, 100000), ["at", "name", "action", "detail", "gp", "ip"], "audit-log.csv")
 
 
+@app.get("/api/ping")
+def ping():
+    """Tiny request the page sends before a slow action (opening the chat): wakes this server and its database connection."""
+    if config_error():
+        return {"ok": False}
+    con = None
+    try:
+        ensure_ready()
+        con = db.connect()
+        con.execute("SELECT 1").fetchone()
+    except Exception:
+        return {"ok": False}
+    finally:
+        if con is not None:
+            con.close()
+    return {"ok": True}
+
+
 @app.get("/api/health")
 def health():
     problem, counts = config_error(), None
@@ -3969,7 +4082,7 @@ def ocr_file(name: str):
 @app.get("/{name}")
 def static_file(name: str):
     f = FRONTEND / name
-    if re.fullmatch(r"i18n-[a-z]{2}\.js", name) and f.exists():  # language file; its name changes with its content
+    if (re.fullmatch(r"i18n-([a-z]{2}|base)\.js", name) or name == "app.js") and f.exists():  # scripts; ?v=<hash> changes with content  # language file; its name changes with its content
         return FileResponse(f, media_type="application/javascript", headers={"Cache-Control": "public, max-age=31536000, immutable"})
     if name in STATIC and f.exists():
         headers = {"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"} if name == "sw.js" else {}

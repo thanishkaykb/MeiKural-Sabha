@@ -6,10 +6,9 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-js = (root / "public" / "index.html").read_text(encoding="utf-8")
-# English is inside index.html; every other language is its own public/i18n-<code>.<hash>.js file.
+# English is in public/i18n-base.js; every other language is its own public/i18n-<code>.js file.
 node = r"""
-const fs=require('fs'),path=require('path');const pub=process.argv[1];const h=fs.readFileSync(path.join(pub,'index.html'),'utf8');
+const fs=require('fs'),path=require('path');const pub=process.argv[1];const h=fs.readFileSync(path.join(pub,'i18n-base.js'),'utf8');
 const m=h.match(/const I18N = \{en:[\s\S]*?\nconst LANG_FILES = [^\n]*/);
 eval(m[0].replace('const I18N','var I18N').replace('const LANG_ORDER','var LANG_ORDER').replace('const LANG_FILES','var LANG_FILES'));
 for (const c in LANG_FILES) eval(fs.readFileSync(path.join(pub,LANG_FILES[c].slice(1).split('?')[0]),'utf8'));

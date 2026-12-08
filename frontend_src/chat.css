@@ -47,3 +47,5 @@
 .chatrec .dot{width:10px;height:10px;border-radius:50%;background:#c62828;animation:cdot 1s infinite}
 .cact{margin-top:6px}.cspk{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--m2);font:inherit;font-size:.78rem;font-weight:700;cursor:pointer}.cspk svg{width:16px;height:16px}
 .ccard .sben{color:#11692f;font-weight:700;font-size:.85rem;margin-top:4px}.capply{font-size:.83rem;font-weight:700;color:var(--m2);align-self:center}
+.cspk.on{background:var(--m);color:#fff;border-color:var(--m)}.cspk:focus-visible{outline:2px solid var(--m2);outline-offset:2px}
+.ctr{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}.ctr .sub{display:block;font-size:.72rem;font-weight:700;margin-bottom:2px}

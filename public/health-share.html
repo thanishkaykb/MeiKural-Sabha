@@ -45,6 +45,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;
 </main>
 <script>
 "use strict";
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-print]")) print(); });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const LV = ["Normal", "Worth noting", "See a doctor soon", "Urgent"];
 const ts = (s) => new Date(s * 1000).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
@@ -81,7 +82,7 @@ function render(d) {
     <div class="card"><h3>${esc(p.name)}</h3><div class="muted">${[p.age ? p.age + " years" : "", p.gender].filter(Boolean).map(esc).join(" · ")}</div>
       ${d.recipient ? `<div>Shared with: ${esc(d.recipient)}</div>` : ""}
       ${d.camp ? `<div>Health camp: ${esc(d.camp.title)}, ${esc(d.camp.venue)} (${ts(d.camp.starts_at)})</div>` : ""}
-      <p class="noprint"><button class="ghost" onclick="print()">Print</button></p></div>
+      <p class="noprint"><button class="ghost" data-print="1" type="button">Print</button></p></div>
     ${s ? `<h2>Doctor visit summary</h2>
       ${s.critical.length ? `<div class="card" style="border-color:var(--bad)"><b class="l3">Needs attention:</b><ul>${s.critical.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
       <div class="card"><p class="muted" style="margin-top:0">Latest value of each test from ${s.report_count} report(s), with the previous value.</p>${labTable(s.labs, true) || "<p>No lab values.</p>"}</div>

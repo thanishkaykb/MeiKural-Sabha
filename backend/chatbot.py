@@ -15,6 +15,7 @@ through this endpoint. Only aggregate counts, officials' names and designations,
 officials publish on the Panchayat page are used.
 """
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -668,8 +669,70 @@ def transcribe_audio(data: bytes, mime: str, hint: str):
     raise llm.LLMError("Voice needs an AI key on the server.")
 
 
+_say_cache: dict = {}
+_tr_cache: dict = {}
+
+
+def translate_reply(text: str, to: str) -> str:
+    """A reply in another of the site's languages, for "read aloud in my language". Google's free translator first (about
+    half a second, any source language), then the AI. Results are kept in memory, so a second tap is instant."""
+    text = (text or "").strip()[:1500]
+    if not text or to not in LANG_NAMES:
+        return text
+    k = (to, hashlib.sha1(text.encode("utf-8")).hexdigest())
+    if k in _tr_cache:
+        return _tr_cache[k]
+    out = ""
+    try:
+        from deep_translator import GoogleTranslator
+        out = GoogleTranslator(source="auto", target={"or": "or", "pa": "pa"}.get(to, to)).translate(text) or ""
+    except Exception as e:  # network or quota: try the AI below
+        print(f"[chat] translate (google) failed: {type(e).__name__}", flush=True)
+    if not out.strip() and ai_available():
+        try:
+            from health_reportmate.services import llm
+            if llm.provider() == "gemini":
+                out = llm.gemini_generate([{"role": "user", "parts": [{"text": f"Translate into {LANG_NAMES[to]}. Reply with the translation only, "
+                                                                               f"in {LANG_NAMES[to]} script, nothing else.\n\n{text}"}]}],
+                                          max_tokens=2048, temperature=0, thinking_level="low", fast=True, timeout=12)
+        except Exception as e:
+            print(f"[chat] translate (ai) failed: {type(e).__name__}", flush=True)
+    out = (out or "").strip() or text
+    if len(_tr_cache) > 500:
+        _tr_cache.clear()
+    _tr_cache[k] = out
+    return out
+
+
 def speak(text: str, lang: str):
-    """Spoken audio for an answer as WAV bytes, or None when no voice model is available."""
+    """Spoken audio for an answer as (bytes, mime type), or None when no voice is available.
+    Google's free voice (gTTS, MP3, about a second) first; Gemini's voice (WAV, slower) for Odia or when gTTS fails."""
+    k = (lang, hashlib.sha1(text.encode("utf-8")).hexdigest())
+    if k in _say_cache:
+        return _say_cache[k]
+    out = None
+    if lang != "or":
+        try:
+            import io
+            from gtts import gTTS
+            buf = io.BytesIO()
+            gTTS(text=text[:1500], lang=lang if lang in LANG_NAMES else "en", tld="co.in" if lang == "en" else "com").write_to_fp(buf)
+            if buf.tell() > 200:
+                out = (buf.getvalue(), "audio/mpeg")
+        except Exception as e:
+            print(f"[chat] tts (gtts) failed: {type(e).__name__}", flush=True)
+    if out is None:
+        wav = _gemini_speak(text, lang)
+        out = (wav, "audio/wav") if wav else None
+    if out:
+        if len(_say_cache) > 40:
+            _say_cache.clear()
+        _say_cache[k] = out
+    return out
+
+
+def _gemini_speak(text: str, lang: str):
+    """Spoken audio from Gemini as WAV bytes, or None when no voice model is available."""
     import base64
     import os
     import struct
@@ -1083,6 +1146,20 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
         text: str = Field(min_length=1, max_length=1500)
         lang: str = Field("en", max_length=5)
 
+    class TranslateIn(BaseModel):
+        text: str = Field(min_length=1, max_length=1500)
+        to: str = Field(max_length=5)
+
+    @router.post("/api/chat/translate")
+    def chat_translate(body: TranslateIn, request: Request):
+        """A reply put into the visitor's chosen language, so it can be read aloud in that language."""
+        ip = client_ip(request)
+        if not limiter.allow(f"chtr:{ip}", 30, 60) or not limiter.allow(f"chtr:day:{ip}", 400, 86400):
+            raise HTTPException(429, "Too many requests. Please wait a minute.")
+        if body.to not in LANG_NAMES:
+            raise HTTPException(422, "Unknown language.")
+        return {"text": translate_reply(body.text, body.to), "lang": body.to}
+
     @router.post("/api/chat/speak")
     def chat_speak(body: SpeakIn, request: Request):
         """The answer read aloud, for phones and computers that have no voice for the language."""
@@ -1090,9 +1167,9 @@ def build_router(get_db, optional_user, client_ip, grade_of, themes, prepare=Non
         ip = client_ip(request)
         if not limiter.allow(f"speak:{ip}", 15, 60) or not limiter.allow(f"speak:day:{ip}", 200, 86400):
             raise HTTPException(429, "Too many requests. Please wait a minute.")
-        wav = speak(body.text, body.lang)
-        if not wav:
+        out = speak(body.text, body.lang if body.lang in LANG_NAMES else "en")
+        if not out:
             raise HTTPException(503, "Spoken answers are not available on this server.")
-        return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+        return Response(out[0], media_type=out[1], headers={"Cache-Control": "no-store"})
 
     return router

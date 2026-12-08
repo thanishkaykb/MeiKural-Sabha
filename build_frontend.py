@@ -72,9 +72,17 @@ js = fix(js[:-1] + "\n" + (src / "health" / "extra_i18n.js").read_text(encoding=
          + (src / "health_inapp.js").read_text(encoding="utf-8") + "\n"
          + (src / "chat.js").read_text(encoding="utf-8") + "\n}\n")  # site assistant: round chat button on every page
 html = html.replace("</style>", (src / "health_inapp.css").read_text(encoding="utf-8") + (src / "chat.css").read_text(encoding="utf-8") + "</style>", 1)
-html = html.replace("/*QRLIB*/", qr, 1).replace("/*I18N*/", i18n, 1).replace("/*APPJS*/", js, 1)
+# Speed and security: the scripts are separate files (public/i18n-base.js = English + language loader, public/app.js = QR
+# library + app) instead of being inside index.html. The page itself is then small, the scripts are cached by the browser
+# until they change (the ?v= content hash changes the address), and the security policy can forbid inline scripts.
+pub = src.parent / "public"
+_tags = []
+for _name, _body in (("i18n-base.js", i18n + "\n"), ("app.js", qr + "\n" + js + "\n")):
+    (pub / _name).write_text(_body, encoding="utf-8")
+    _tags.append(f'<script src="/{_name}?v={_hl.sha256(_body.encode()).hexdigest()[:10]}"></script>')
+html = html.replace("<!--SCRIPTS-->", "\n".join(_tags), 1)
 html = html.replace("<title>MeiKural Sabha Portal</title>", "<title>MeiKural Sabha</title>", 1)
-out = src.parent / "public" / "index.html"
+out = pub / "index.html"
 out.write_text(html, encoding="utf-8")
 print("wrote", out, len(html), "bytes")
 
@@ -82,3 +90,34 @@ print("wrote", out, len(html), "bytes")
 # The read-only consent-share page for doctors stays at /health-share.
 (src.parent / "public" / "health-share.html").write_text((src / "health" / "share.html").read_text(encoding="utf-8"), encoding="utf-8")
 print("wrote public/health-share.html")
+
+# Content-Security-Policy: scripts only from this site, plus the few small inline scripts by their exact hash (theme before
+# first paint, font loader, the doctor-share page). Written into vercel.json (static pages) and read by the API (backend/main.py).
+import base64 as _b64
+import re as _re
+_hashes = []
+for _page in ("index.html", "health-share.html"):
+    for _m in _re.finditer(r"<script>(.*?)</script>", (pub / _page).read_text(encoding="utf-8"), _re.S):
+        _h = "'sha256-" + _b64.b64encode(_hl.sha256(_m.group(1).encode("utf-8")).digest()).decode() + "'"
+        if _h not in _hashes:
+            _hashes.append(_h)
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' " + " ".join(_hashes) + "; "
+       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
+       "img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; "
+       "connect-src 'self' https://overpass-api.de https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; "
+       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests")
+_vp = src.parent / "vercel.json"
+_vc = _json.loads(_vp.read_text(encoding="utf-8"))
+for _rule in _vc["headers"]:
+    if _rule["source"] == "/(.*)":
+        for _hd in _rule["headers"]:
+            if _hd["key"] == "Content-Security-Policy":
+                _hd["value"] = CSP
+_vp.write_text(_json.dumps(_vc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+# Service worker: a new version name and the exact files to keep for offline use, so every deploy refreshes the cache.
+_pre = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"] + [_m for _m in _re.findall(r'<script src="([^"]+)"', html)]
+_sw = (src / "sw.js").read_text(encoding="utf-8")
+_ver = _hl.sha256((html + _sw).encode()).hexdigest()[:10]
+(pub / "sw.js").write_text(_sw.replace("__VERSION__", _ver).replace("__PRECACHE__", _json.dumps(_pre)), encoding="utf-8")
+print("wrote public/sw.js", _ver)
+print("updated vercel.json security policy:", len(_hashes), "inline script hashes")

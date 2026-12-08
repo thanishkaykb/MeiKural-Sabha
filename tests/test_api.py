@@ -363,9 +363,23 @@ def test_women_works_suggestions_admin():
 
 def test_frontend_and_headers():
     r = C().get("/")
-    assert r.status_code == 200 and "MeiKural Sabha" in r.text and "LANG_FILES" in r.text
+    assert r.status_code == 200 and "MeiKural Sabha" in r.text
     import re as _re
-    ta = _re.search(r'"ta":"(/i18n-ta\.js\?v=[0-9a-f]{10})"', r.text).group(1)  # other languages load on demand
+    # Scripts are separate, cached files (the page itself is small); the page may run inline scripts only by hash.
+    base = _re.search(r'<script src="(/i18n-base\.js\?v=[0-9a-f]{10})"', r.text).group(1)
+    app_js = _re.search(r'<script src="(/app\.js\?v=[0-9a-f]{10})"', r.text).group(1)
+    b = C().get(base)
+    assert b.status_code == 200 and "LANG_FILES" in b.text and "immutable" in b.headers["cache-control"]
+    a = C().get(app_js)
+    assert a.status_code == 200 and "immutable" in a.headers["cache-control"] and len(r.text) < 150_000
+    csp = r.headers["content-security-policy"]
+    script_src = csp.split("script-src", 1)[1].split(";", 1)[0]
+    assert "'unsafe-inline'" not in script_src and "object-src 'none'" in csp and "upgrade-insecure-requests" not in csp  # http here
+    for m in _re.finditer(r"<script>(.*?)</script>", r.text, _re.S):
+        import base64 as _b64, hashlib as _hl
+        assert "'sha256-" + _b64.b64encode(_hl.sha256(m.group(1).encode()).digest()).decode() + "'" in script_src
+    assert " on" + "click=" not in r.text and " on" + "load=" not in r.text
+    ta = _re.search(r'"ta":"(/i18n-ta\.js\?v=[0-9a-f]{10})"', b.text).group(1)  # other languages load on demand
     f = C().get(ta)
     assert f.status_code == 200 and "I18N.ta" in f.text and "immutable" in f.headers["cache-control"]
     assert r.headers["x-frame-options"] == "DENY"
@@ -580,3 +594,29 @@ def test_reports_have_full_content():
     rows = c.get("/api/reports/pai.csv", params={"scope": "block", "id": b["id"]}).content.decode("utf-8-sig").splitlines()
     head = rows[0].split(",")
     assert len(rows) > 5 and "rank_in_state" in head and "meetings_held" in head and "grievances_resolved" in head
+
+
+def test_admin_deletes_any_grievance_and_citizen_is_told():
+    gp = a_gp(C(), 6)
+    o = official(gp, "9876500290")
+    cit = C(); register(cit, "9876500291", gp)
+    ref = cit.post("/api/grievances", data={"category": "Street lights", "subject": "Light off near school",
+                                             "details": "The street light near the school is off."}, headers=H).json()["ref"]
+    assert o.request("DELETE", f"/api/grievances/{ref}", json={"reason": "duplicate"}, headers=H).status_code == 404  # officials cannot
+    a = admin()
+    assert a.request("DELETE", f"/api/grievances/{ref}", json={"reason": ""}, headers=H).status_code == 422  # a reason is required
+    assert a.request("DELETE", f"/api/grievances/{ref}", json={"reason": "Duplicate of an earlier grievance"}, headers=H).status_code == 200
+    assert cit.get(f"/api/grievances/{ref}").status_code == 404
+    notes = cit.get("/api/me/notes").json()["notes"]
+    assert notes[0]["kind"] == "grievance_deleted" and notes[0]["ref"] == ref and "Duplicate" in notes[0]["body"] and not notes[0]["read_at"]
+    assert cit.post(f"/api/me/notes/{notes[0]['id']}/read", headers=H).status_code == 200
+    assert cit.get("/api/me/notes").json()["notes"][0]["read_at"]
+
+
+def test_cross_site_writes_and_huge_bodies_are_refused():
+    c = C()
+    r = c.post("/api/auth/login", json={"mobile": "9000000001", "password": "x"}, headers={**H, "Origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = c.post("/api/auth/login", json={"mobile": "9000000001", "password": "x"}, headers={**H, "Content-Length": str(50 * 1024 * 1024)})
+    assert r.status_code == 413
+    assert c.get("/api/ping").json()["ok"] is True

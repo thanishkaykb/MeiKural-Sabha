@@ -105,6 +105,14 @@
     }
     return "";
   }
+  // What the read-aloud button reads: the answer, or the help text / place names a card reply shows.
+  function sayText(m) {
+    if (!m || m.err || m.role === "user") return "";
+    if (m.answer) return m.answer.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
+    if (m.pages && m.pages.length && I18N.en["faq_" + m.pages[0].page] && !(m.cards || []).length) return t("faq_" + m.pages[0].page);
+    const names = (m.cards || []).map(c => c.type === "choices" ? (c.items || []).map(x => x.name).join(", ") : c.name).filter(Boolean);
+    return names.length ? (t("chat_found") + " " + names.join(", ")) : "";
+  }
   function botHtml(m) {
     if (m.err) return esc(m.err);
     let h = "";
@@ -117,7 +125,9 @@
     if (!m.answer || m.cards.some(c => c.type === "choices")) h += (m.cards || []).map(card).join("");
     else h += (m.cards || []).filter(c => c.type === "gp").map(c => `<button type="button" class="btn o go" data-gp="${+c.id}">${esc(c.name)}: ${esc(t("see_pai"))}</button>`).join(" ")
       + ((m.cards || []).some(c => c.type === "scheme") ? `<div class="cchips">${m.cards.filter(c => c.type === "scheme").map(c => `<button type="button" data-scheme="${+c.id}">📋 ${esc(c.name.split(" (")[0])}</button>`).join("")}</div>` : "");
-    if (m.answer) h += `<div class="cact"><button type="button" class="cspk" data-say="${hist.indexOf(m)}" aria-label="${esc(t("chat_listen"))}" title="${esc(t("chat_listen"))}">${IC_SPK}<span>${esc(t("chat_listen"))}</span></button></div>`;
+    const i = hist.indexOf(m), lname = (I18N[LANG] && I18N[LANG]._name) || "English", on = speakingIdx === i;
+    if (m.tr && m.tr[LANG] && m.tr[LANG] !== sayText(m)) h += `<div class="ctr" lang="${esc(LANG)}"><span class="sub">${esc(lname)}</span><div style="white-space:pre-line">${esc(m.tr[LANG])}</div></div>`;
+    if (sayText(m)) h += `<div class="cact"><button type="button" class="cspk${on ? " on" : ""}" data-say="${i}" aria-pressed="${on}" aria-label="${esc(t("chat_listen") + " – " + lname)}" title="${esc(t("chat_listen") + " – " + lname)}">${on ? IC_STOP : IC_SPK}<span>${esc(t("chat_listen"))} · ${esc(lname)}</span></button></div>`;
     if (m.pages && m.pages.length) h += `<div class="cchips">${m.pages.map(p => `<button type="button" data-page="${esc(p.page)}">${esc(t(p.label))}</button>`).join("")}</div>`;
     if (!m.answer && (m.cards || []).some(c => c.type !== "choices" && c.type !== "official")) h += `<div class="sub" style="margin-top:6px;font-size:.72rem">${esc(t("chat_src"))}</div>`;
     return h;
@@ -152,25 +162,50 @@
     [/[઀-૿]/, "gu"], [/[਀-੿]/, "pa"], [/[଀-୿]/, "or"], [/[؀-ۿ]/, "ur"], [/[ऀ-ॿ]/, "hi"]];
   const langOf = (text, hint) => { for (const [re, c] of SCRIPTS) if (re.test(text)) return c === "hi" && (hint === "mr" || LANG === "mr") ? "mr" : c; return /[a-z]/i.test(text) ? "en" : (hint || LANG); };
   let audioEl = null, speakingIdx = -1;
-  function stopSpeaking() { try { speechSynthesis.cancel(); } catch (e) {} if (audioEl) { audioEl.pause(); audioEl = null; } speakingIdx = -1; }
+  function stopSpeaking() { try { speechSynthesis.cancel(); } catch (e) {} if (audioEl) { audioEl.pause(); audioEl = null; } const was = speakingIdx; speakingIdx = -1; if (was >= 0 && !box.hidden) draw(); }
   function deviceVoice(code) {
     try { const vs = speechSynthesis.getVoices(); const want = BCP[code] || code;
       return vs.find(v => v.lang === want) || vs.find(v => v.lang.replace("_", "-").toLowerCase().startsWith(code + "-")) || vs.find(v => v.lang.toLowerCase() === code) || null; } catch (e) { return null; }
   }
-  async function sayAloud(text, hint, idx) {
-    stopSpeaking(); if (!text) return; speakingIdx = idx;
-    const code = langOf(text, hint), clean = text.replace(/https?:\/\/\S+/g, "").replace(/[*#_`>|]/g, " ").slice(0, 1500);
-    const v = deviceVoice(code);
-    if (v && "speechSynthesis" in window) {  // the phone or computer has a voice for this language
-      const u = new SpeechSynthesisUtterance(clean); u.voice = v; u.lang = v.lang; u.rate = 0.95; speechSynthesis.speak(u); return;
+  // Read a reply aloud in the language chosen on the site (any of the 12). A reply written in another language is first put
+  // into the chosen language (shown under the reply). The device's own voice is used when it has one for the language (instant,
+  // works offline); otherwise the server's voice. Long text is read sentence by sentence, because some browsers stop after ~15 s.
+  function speakDevice(v, text, done) {
+    const parts = text.match(/[^.!?।॥\n]+[.!?।॥]*\s*/g) || [text], chunks = [];
+    for (const p of parts) { const last = chunks[chunks.length - 1]; if (last && (last + p).length < 180) chunks[chunks.length - 1] = last + p; else chunks.push(p); }
+    chunks.forEach((c, n) => { const u = new SpeechSynthesisUtterance(c.trim()); u.voice = v; u.lang = v.lang; u.rate = 0.95;
+      if (n === chunks.length - 1) { u.onend = done; u.onerror = done; } speechSynthesis.speak(u); });
+  }
+  async function sayAloud(text, hint, idx, opt = {}) {
+    stopSpeaking(); if (!text) return; speakingIdx = idx; draw();
+    const done = () => { if (speakingIdx === idx) { speakingIdx = -1; draw(); } };
+    const m = hist[idx];
+    let code = opt.lang || LANG;
+    if (!opt.lang && langOf(text, hint) !== code) {  // reply is in another language: translate it into the chosen one
+      m.tr = m.tr || {};
+      if (!m.tr[code]) {
+        if (!navigator.onLine) { code = langOf(text, hint); }
+        else {
+          try { m.tr[code] = (await api("/api/chat/translate", { method: "POST", body: { text: text.slice(0, 1500), to: code }, timeout: 15000 })).text; SS.set("sp_chat", hist); }
+          catch (e) { code = langOf(text, hint); }
+        }
+      }
+      if (m.tr[code]) text = m.tr[code];
+      if (speakingIdx !== idx) return; draw();
     }
+    const clean = text.replace(/https?:\/\/\S+/g, "").replace(/[*#_`>|]/g, " ").slice(0, 1500);
+    const v = deviceVoice(code);
+    if (v && "speechSynthesis" in window) { speakDevice(v, clean, done); return; }
     try {  // no voice on this device for the language: ask the server to read it
       const r = await fetch("/api/chat/speak", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-SP-Request": "1" }, body: JSON.stringify({ text: clean, lang: code }) });
       if (!r.ok) throw new Error(String(r.status));
-      const url = URL.createObjectURL(await r.blob()); audioEl = new Audio(url); audioEl.onended = () => URL.revokeObjectURL(url); await audioEl.play();
+      if (speakingIdx !== idx) return;
+      const url = URL.createObjectURL(await r.blob()); audioEl = new Audio(url);
+      audioEl.onended = audioEl.onerror = () => { URL.revokeObjectURL(url); done(); }; await audioEl.play();
     } catch (e) {
-      if ("speechSynthesis" in window && code === "en") { const u = new SpeechSynthesisUtterance(clean); u.lang = "en-IN"; speechSynthesis.speak(u); }
-      else toast(t("chat_no_voice"), true);
+      const en = deviceVoice("en");
+      if (en && code === "en") speakDevice(en, clean, done);
+      else { done(); toast(navigator.onLine ? t("chat_no_voice") : t("err_offline"), true); }
     }
   }
   try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
@@ -221,7 +256,7 @@
       else hist.push({ role: "bot", err: e.message || t("chat_err") });
     }
     busyNow = false; sendBtn.disabled = micBtn.disabled = false; hist = hist.slice(-30); SS.set("sp_chat", hist); draw();
-    if (d && d.answer) sayAloud(d.answer, d.lang, hist.length - 1);
+    if (d && d.answer) sayAloud(d.answer, d.lang, hist.length - 1, { lang: langOf(d.answer, d.lang) });  // spoken question: answer in the language spoken
   }
   micBtn.addEventListener("click", () => { if (recording) stopRec(); else startRec(); });
 
@@ -231,6 +266,9 @@
     if (on) { labels(); draw(); setTimeout(() => ta.focus(), 30); }
   }
   fab.addEventListener("click", () => openBox(box.hidden));
+  // Wake the server (and its database connection) as soon as the visitor reaches for the chat, so the first answer is quicker.
+  let warmed = 0; const warm = () => { if (Date.now() - warmed < 120000 || !navigator.onLine) return; warmed = Date.now(); fetch("/api/ping", { credentials: "same-origin" }).catch(() => {}); };
+  fab.addEventListener("pointerenter", warm); fab.addEventListener("focus", warm); fab.addEventListener("touchstart", warm, { passive: true });
   box.querySelector(".cx").addEventListener("click", () => { openBox(false); fab.focus(); });
   box.querySelector(".cnew").addEventListener("click", () => { hist = []; SS.set("sp_chat", hist); draw(); ta.focus(); });
   box.addEventListener("keydown", e => { if (e.key === "Escape") { openBox(false); fab.focus(); } });
@@ -240,7 +278,7 @@
   log.addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.ask) return ask(b.dataset.ask);
-    if (b.dataset.say) { const i = +b.dataset.say, m = hist[i]; if (speakingIdx === i) { stopSpeaking(); return; } if (m) sayAloud(m.answer, m.lang, i); return; }
+    if (b.dataset.say) { const i = +b.dataset.say, m = hist[i]; if (speakingIdx === i) { stopSpeaking(); return; } if (m) sayAloud(sayText(m), m.lang, i); return; }
     if (b.dataset.scheme) { location.hash = "schemes?id=" + b.dataset.scheme; if (matchMedia("(max-width:640px)").matches) openBox(false); return; }
     if (b.dataset.page) { go(b.dataset.page); if (matchMedia("(max-width:640px)").matches) openBox(false); return; }
     if (b.dataset.gp) {

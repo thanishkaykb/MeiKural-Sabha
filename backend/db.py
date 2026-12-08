@@ -84,7 +84,7 @@ class Result:
 
 ID_TABLES = {"users", "meetings", "checkins", "photos", "resolutions", "resolution_versions", "grievances",
              "grievance_messages", "camps", "camp_regs", "budget_lines", "scheme_funds", "documents", "works", "shgs",
-             "audit", "suggestions", "user_gp_history"}
+             "audit", "suggestions", "user_gp_history", "user_notes"}
 
 _cache = {}
 
@@ -114,11 +114,49 @@ def _pg_row_factory(cursor):
     return lambda values: Row(zip(names, values))
 
 
+# Speed: opening a PostgreSQL connection to Neon (network + TLS + sign-in) costs 100-400 ms, more than most queries.
+# A warm server keeps a few idle connections and hands them to the next request. Only connections that are idle (no open
+# transaction) and were used in the last minute are reused; the pooler holds no session state of ours (no session locks or
+# SET without LOCAL), so a reused connection behaves exactly like a new one.
+import threading as _threading
+_POOL: list = []
+_POOL_LOCK = _threading.Lock()
+POOL_MAX, POOL_IDLE_SECONDS = 4, 60
+
+
+def _pg_open():
+    with _POOL_LOCK:
+        while _POOL:
+            raw, at = _POOL.pop()
+            if time.time() - at < POOL_IDLE_SECONDS and not raw.closed and not raw.broken \
+                    and raw.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+                return raw
+            try:
+                raw.close()
+            except Exception:
+                pass
+    return psycopg.connect(DATABASE_URL, autocommit=True, row_factory=_pg_row_factory, prepare_threshold=None, connect_timeout=10)
+
+
+def _pg_release(raw):
+    try:
+        if not raw.closed and not raw.broken and raw.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+            with _POOL_LOCK:
+                if len(_POOL) < POOL_MAX:
+                    _POOL.append((raw, time.time()))
+                    return
+        raw.close()
+    except Exception:
+        try:
+            raw.close()
+        except Exception:
+            pass
+
+
 class Conn:
     def __init__(self):
         if IS_PG:
-            self.raw = psycopg.connect(DATABASE_URL, autocommit=True, row_factory=_pg_row_factory,
-                                       prepare_threshold=None, connect_timeout=10)
+            self.raw = _pg_open()
         else:
             DATA_DIR.mkdir(parents=True, exist_ok=True)
             # autocommit; explicit BEGIN where needed. One connection per request.
@@ -146,7 +184,12 @@ class Conn:
             self.raw.executescript(script)
 
     def close(self):
-        self.raw.close()
+        if IS_PG:
+            raw, self.raw = self.raw, None
+            if raw is not None:
+                _pg_release(raw)
+        else:
+            self.raw.close()
 
 
 def connect() -> Conn:
@@ -293,6 +336,10 @@ CREATE TABLE IF NOT EXISTS announcements(
   id INTEGER PRIMARY KEY AUTOINCREMENT, gp_id INTEGER NOT NULL REFERENCES gps(id), title TEXT NOT NULL,
   body TEXT NOT NULL DEFAULT '', meeting_id INTEGER, emailed INTEGER NOT NULL DEFAULT 0,
   created_by INTEGER REFERENCES users(id), created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS user_notes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+  title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, read_at REAL);
+CREATE INDEX IF NOT EXISTS user_notes_user ON user_notes(user_id, read_at);
 CREATE TABLE IF NOT EXISTS suggestions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id), text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Open', created_at REAL NOT NULL);
@@ -377,9 +424,28 @@ def _cols(con, table):
     return {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
 
 
+def _init_fingerprint():
+    """Changes whenever the schema code or a bundled data file changes: then the full set-up runs once, otherwise a
+    cold start needs one query instead of dozens (each a network round trip to the database)."""
+    import hashlib
+    h = hashlib.sha256(Path(__file__).read_bytes())
+    for f in sorted(PAI_DIR.glob("pai_*.json.gz")):
+        h.update(f"{f.name}:{f.stat().st_size}".encode())
+    return h.hexdigest()[:20]
+
+
 def init_db():
     con = connect()
+    fp = _init_fingerprint()
     try:
+        try:
+            row = con.execute("SELECT value FROM settings WHERE key='init_fp'").fetchone()
+            if row and row["value"] == fp:
+                return
+        except Exception:  # first start: no settings table yet
+            if IS_PG:
+                con.close()
+                con = connect()
         if IS_PG:
             # Transaction-scoped lock, never a session lock: Neon/Vercel hand out pooled connections (PgBouncer in
             # transaction mode), where a session lock stays held on a pooled backend after the request ends and every
@@ -389,6 +455,8 @@ def init_db():
             con.execute("SET LOCAL lock_timeout = '25s'")
             con.execute(f"SELECT pg_advisory_xact_lock({PG_INIT_LOCK})")
         _init_schema(con)
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('init_fp',?)", (fp,))
+        con.execute("UPDATE settings SET value=? WHERE key='init_fp'", (fp,))
         if IS_PG:
             con.execute("COMMIT")
     except BaseException:
