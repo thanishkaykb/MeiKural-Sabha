@@ -153,6 +153,10 @@ def _pg_release(raw):
             pass
 
 
+import contextvars as _cv
+QCOUNT = _cv.ContextVar("qcount", default=None)  # per request: [queries] (for the Server-Timing header)
+
+
 class Conn:
     def __init__(self):
         if IS_PG:
@@ -166,6 +170,9 @@ class Conn:
             self.raw.execute("PRAGMA journal_mode = WAL")
 
     def execute(self, sql, params=()):
+        c = QCOUNT.get()
+        if c is not None:
+            c[0] += 1
         if not IS_PG:
             cur = self.raw.execute(sql, params)
             return Result(cur, cur.lastrowid)
