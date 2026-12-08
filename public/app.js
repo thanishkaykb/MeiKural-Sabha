@@ -2857,12 +2857,26 @@ async function pgVerify(v) {
 
 async function pgForgot(v) {
   const cfg = await authCfg();
-  v.innerHTML = page(t("forgot_title"), t("forgot_sub"), `<div class="card narrow"><form id="ff" novalidate><label for="fe">${t("email")}</label><input id="fe" type="email" autocomplete="email" maxlength="254">
+  const smsBox = cfg.sms ? `<div class="card narrow mt"><h3>${t("forgot_by_sms")}</h3><form id="fsf" novalidate><label for="fpm">${t("mobile")}</label><input id="fpm" inputmode="numeric" maxlength="10" autocomplete="tel-national">
+    <button class="btn p wide mt">${t("send_code")}</button><div class="msg" id="fsmm" role="alert"></div></form></div>` : "";
+  const codeBox = `<div class="card narrow mt" id="fcbox" hidden><form id="fcf" novalidate><label for="fcc">${t("reset_code")}</label><input id="fcc" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+    <label for="fc1">${t("new_password")}</label>${pwInput("fc1", "new-password")}<div class="hint">${t("pw_rule")}</div><label for="fc2">${t("confirm_password")}</label><input id="fc2" type="password" autocomplete="new-password">
+    <button class="btn p wide mt">${t("save_password")}</button><div class="msg" id="fcm" role="alert"></div></form></div>`;
+  v.innerHTML = page(t("forgot_title"), t("forgot_sub"), `<div class="card narrow">${cfg.sms ? `<h3>${t("forgot_by_email")}</h3>` : ""}<form id="ff" novalidate><label for="fe">${t("email")}</label><input id="fe" type="email" autocomplete="email" maxlength="254">
     <button class="btn p wide mt">${t("send_reset")}</button><div class="msg" id="fm" role="alert"></div></form>
-    ${cfg.email ? "" : `<p class="msg show w">${t("email_off")}</p>`}<p class="hint mt">${t("forgot_mobile_only")}</p><a href="#login">← ${t("sign_in")}</a></div>`);
+    ${cfg.email ? "" : `<p class="msg show w">${t("email_off")}</p>`}${cfg.sms ? "" : `<p class="hint mt">${t("forgot_mobile_only")}</p>`}<a href="#login">← ${t("sign_in")}</a></div>${smsBox}${codeBox}`);
   $("#ff").addEventListener("submit", e => { e.preventDefault(); const m = $("#fm"), em = $("#fe").value.trim();
     if (!EMAIL.test(em)) return say(m, false, t("v_email"));
-    busy(e.target, async () => { try { const r = await api("/api/auth/password/forgot", { method: "POST", body: { email: em } }); say(m, true, esc(t("reset_sent"))); } catch (err) { say(m, false, esc(err.message)); } }); });
+    busy(e.target, async () => { try { await api("/api/auth/password/forgot", { method: "POST", body: { email: em } }); say(m, true, esc(t("reset_code_sent"))); who = { email: em }; $("#fcbox").hidden = false; $("#fcc").focus(); } catch (err) { say(m, false, esc(err.message)); } }); });
+  bindEyes(v);
+  let who = {};
+  if (cfg.sms) $("#fsf").addEventListener("submit", e => { e.preventDefault(); const m = $("#fsmm"); const mob = $("#fpm").value.trim();
+    if (!MOB.test(mob)) return say(m, false, t("v_mobile"));
+    busy(e.target, async () => { try { await api("/api/auth/password/forgot-sms", { method: "POST", body: { mobile: mob } }); say(m, true, esc(t("code_sent"))); who = { mobile: mob }; $("#fcbox").hidden = false; $("#fcc").focus(); } catch (err) { say(m, false, esc(err.message)); } }); });
+  $("#fcf").addEventListener("submit", e => { e.preventDefault(); const m = $("#fcm"), code = $("#fcc").value.trim(), p1 = $("#fc1").value;
+    if (!/^\d{6}$/.test(code)) return say(m, false, t("v_code"));
+    if (!pwOk(p1)) return say(m, false, t("pw_rule")); if (p1 !== $("#fc2").value) return say(m, false, t("v_pw_match"));
+    busy(e.target, async () => { try { await api("/api/auth/password/reset-otp", { method: "POST", body: { ...who, code, password: p1 } }); ME = null; e.target.innerHTML = `<p class="msg show ok">${t("reset_done")}</p><a class="btn p" href="#login">${t("sign_in")}</a>`; } catch (err) { say(m, false, esc(err.message)); } }); });
 }
 
 async function pgReset(v) {
@@ -3476,7 +3490,8 @@ async function pgDesk(v, alive) {
       <label for="nt_m">${t("nt_meeting")}</label><select id="nt_m"><option value="">${t("nt_no_meeting")}</option>${ms.filter(m => m.ends_at > Date.now() / 1000 && (!m.gp_id || !ME.gp || m.gp_id === ME.gp.id)).map(m => `<option value="${m.id}">${esc(fDT(m.starts_at))} · ${esc(mT(m))}</option>`).join("")}</select><div class="hint">${t("nt_meeting_hint")}</div>
       <fieldset class="mt"><legend><b>${t("nt_send_by")}</b></legend><label class="check"><input type="checkbox" checked disabled> ${t("nt_banner_always")}</label>
       <label class="check"><input type="checkbox" id="nt_e" checked> ${t("nt_email")}</label><div class="hint" id="nt_info"></div>
-      <label class="check"><input type="checkbox" id="nt_s"> ${t("nt_sms")}</label><div class="hint" id="nt_sinfo"></div></fieldset>
+      <label class="check"><input type="checkbox" id="nt_s"> ${t("nt_sms")}</label><div class="hint" id="nt_sinfo"></div>
+      <label class="check"><input type="checkbox" id="nt_w"> ${t("nt_wa_send")}</label><div class="hint" id="nt_winfo"></div></fieldset>
       <button class="btn p mt">${t("nt_send")}</button><div class="msg" id="ntm"></div></form>
       <div><h4>${t("nt_list")}</h4><div id="ntl">${t("loading")}</div></div></div></div>
     <div class="card mt" id="vroll" hidden><h3>${t("voter_roll")}</h3><p class="hint">${t("voter_roll_sub")}</p><div id="vrl">${t("loading")}</div>
@@ -3491,7 +3506,8 @@ async function pgDesk(v, alive) {
       $("#nt_place").textContent = t("nt_goes_to", { p: r.scope_label || "" });
       $("#nt_info").innerHTML = r.email_available ? t("nt_email_info", { n: num(r.email_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_email_off")}</span>`;
       $("#nt_sinfo").innerHTML = r.sms_available ? t("nt_sms_info", { n: num(r.sms_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_sms_off")}</span>`;
-      $("#ntl").innerHTML = r.announcements.length ? r.announcements.map(x => `<div class="li"><span><b>${ut(x.title)}</b>${x.body ? `<br><small>${ut(x.body).replace(/\n/g, "<br>")}</small>` : ""}<br><small class="muted">${x.event_at ? "📅 " + esc(fDT(x.event_at)) + " · " : ""}${esc(fDT(x.created_at))}${x.by_name ? " · " + esc(x.by_name) : ""}${x.scope && x.scope !== "village" ? " · " + t("nt_scope_" + x.scope) : ""}${x.emailed ? " · " + t("nt_emailed", { n: x.emailed }) : ""}${x.smsed ? " · " + t("nt_smsed", { n: x.smsed }) : ""}</small></span><span class="nw"><a class="btn o sm" href="${waText(x)}" target="_blank" rel="noopener">${t("nt_whatsapp")}</a> <button class="rowbtn ntd" data-id="${x.id}" type="button">${t("remove")}</button></span></div>`).join("") : empty(t("nt_none")); } catch (e) { $("#ntl").innerHTML = ""; } };
+      $("#nt_winfo").innerHTML = r.whatsapp_available ? t("nt_wa_info", { n: num(r.sms_recipients, 0) }) : `<span style="color:var(--warn)">${t("nt_wa_off")}</span>`;
+      $("#ntl").innerHTML = r.announcements.length ? r.announcements.map(x => `<div class="li"><span><b>${ut(x.title)}</b>${x.body ? `<br><small>${ut(x.body).replace(/\n/g, "<br>")}</small>` : ""}<br><small class="muted">${x.event_at ? "📅 " + esc(fDT(x.event_at)) + " · " : ""}${esc(fDT(x.created_at))}${x.by_name ? " · " + esc(x.by_name) : ""}${x.scope && x.scope !== "village" ? " · " + t("nt_scope_" + x.scope) : ""}${x.emailed ? " · " + t("nt_emailed", { n: x.emailed }) : ""}${x.smsed ? " · " + t("nt_smsed", { n: x.smsed }) : ""}${x.whatsapped ? " · " + t("nt_wa_sent", { n: x.whatsapped }) : ""}</small></span><span class="nw"><a class="btn o sm" href="${waText(x)}" target="_blank" rel="noopener">${t("nt_whatsapp")}</a> <button class="rowbtn ntd" data-id="${x.id}" type="button">${t("remove")}</button></span></div>`).join("") : empty(t("nt_none")); } catch (e) { $("#ntl").innerHTML = ""; } };
   loadNotices();
   $("#nt_sc").addEventListener("change", () => loadNotices());
   $("#nt_m").addEventListener("change", e => { const m = ms.find(x => String(x.id) === e.target.value); if (!m) return;
@@ -3499,12 +3515,14 @@ async function pgDesk(v, alive) {
     $("#nt_b").value = [mT(m), fDT(m.starts_at), m.venue, (m.agenda_items || []).map(x => tv(x)).join(", ")].filter(Boolean).join("\n"); });
   $("#ntf").addEventListener("submit", e => { e.preventDefault(); const m = $("#nt_m").value;
     const ev = fromLocal($("#nt_ev").value);
-    busy(e.target, async () => { try { const r = await api("/api/announcements", { method: "POST", body: { title: $("#nt_t").value.trim(), body: $("#nt_b").value.trim(), meeting_id: m ? +m : null, email: $("#nt_e").checked, sms: $("#nt_s").checked, scope: $("#nt_sc").value, event_at: isNaN(ev) ? null : ev } });
+    busy(e.target, async () => { try { const r = await api("/api/announcements", { method: "POST", body: { title: $("#nt_t").value.trim(), body: $("#nt_b").value.trim(), meeting_id: m ? +m : null, email: $("#nt_e").checked, sms: $("#nt_s").checked, whatsapp: $("#nt_w").checked, scope: $("#nt_sc").value, event_at: isNaN(ev) ? null : ev } });
       say($("#ntm"), true, t("nt_sent") + " " + t("nt_banner_note") + (r.emailed ? " " + t("nt_emailed", { n: r.emailed }) : "") + (r.failed ? " " + t("nt_failed", { n: r.failed }) + (r.email_error ? `<br><small>${esc(r.email_error)}</small>` : "") : "")
         + ($("#nt_e").checked && !r.email_available ? `<br><span style="color:var(--warn)">${t("nt_email_off")}</span>` : $("#nt_e").checked && !r.recipients ? "<br>" + t("nt_no_recipients") : "")
         + (r.smsed ? "<br>" + t("nt_smsed", { n: r.smsed }) : "") + (r.sms_failed ? "<br>" + t("nt_sms_failed", { n: r.sms_failed }) + (r.sms_error ? ` <small>${esc(r.sms_error)}</small>` : "") : "")
         + (r.sms_skipped ? `<br><span style="color:var(--warn)">${t("nt_sms_skipped", { n: r.sms_skipped, m: r.sms_daily_limit })}</span>` : "")
-        + ($("#nt_s").checked && !r.sms_available ? `<br><span style="color:var(--warn)">${t("nt_sms_off")}</span>` : ""));
+        + ($("#nt_s").checked && !r.sms_available ? `<br><span style="color:var(--warn)">${t("nt_sms_off")}</span>` : "")
+        + (r.whatsapped ? "<br>" + t("nt_wa_sent", { n: r.whatsapped }) : "") + (r.wa_failed ? "<br>" + t("nt_wa_failed", { n: r.wa_failed }) + (r.wa_error ? ` <small>${esc(r.wa_error)}</small>` : "") : "")
+        + ($("#nt_w").checked && !r.whatsapp_available ? `<br><span style="color:var(--warn)">${t("nt_wa_off")}</span>` : ""));
       $("#nt_t").value = ""; $("#nt_b").value = ""; $("#nt_m").value = ""; $("#nt_ev").value = ""; NB.at = 0; loadNotices(); noticeWatch(); } catch (err) { say($("#ntm"), false, esc(err.message)); } }); });
   $("#ntc").addEventListener("click", async e => { const b = e.target.closest(".ntd"); if (!b || !confirm(t("confirm_remove"))) return; try { await api("/api/announcements/" + b.dataset.id, { method: "DELETE" }); loadNotices(); } catch (err) { toast(err.message, true); } });
   $("#vrf").addEventListener("submit", e => { e.preventDefault(); const f = $("#vr_f").files[0]; if (!f) return; const fd = new FormData(); fd.append("file", f);
@@ -3630,7 +3648,9 @@ async function pgAdmin(v, alive) {
        ${hl.locations ? `<p class="hint">${t("adm_st_loc", { d: num(hl.locations.districts, 0), b: num(hl.locations.blocks, 0), g: num(hl.locations.gram_panchayats, 0) })}</p>` : ""}
        ${cfg.email ? `<p class="hint">${t("mail_from_is", { f: esc(cfg.email_from || "") })}</p>${cfg.email_warning === "test_sender" ? `<p class="msg show w">${t("mail_test_sender")}</p>` : ""}
          <form id="mtf" class="row mt" novalidate><input id="mt_to" type="email" maxlength="254" placeholder="${esc(t("email"))}" value="${esc(ME.email || "")}" aria-label="${esc(t("email"))}"><button class="btn o sm">${t("mail_test_btn")}</button></form><div class="msg" id="mtm" role="alert"></div>`
-         : `<p class="hint">${t("mail_setup_steps")}</p>`}</div></div>
+         : `<p class="hint">${t("mail_setup_steps")}</p>`}
+       ${cfg.email ? `<p class="hint">${t("sent_via", { p: esc([cfg.email_provider].concat(cfg.email_fallbacks || []).join(" → ")) })}</p>` : ""}
+       ${cfg.sms ? `<p class="hint">${t("sms_via", { p: esc([cfg.sms_provider].concat(cfg.sms_fallbacks || []).join(" → ")) })}</p><form id="stf" class="row mt" novalidate><input id="st_to" inputmode="numeric" maxlength="10" placeholder="${esc(t("mobile"))}" value="${esc(ME.mobile || "")}" aria-label="${esc(t("mobile"))}"><button class="btn o sm">${t("sms_test_btn")}</button></form><div class="msg" id="stm" role="alert"></div>` : ""}</div></div>
     ${allBoxes()}
     <form class="card mt" id="of"><h3>${t("create_official")}</h3><p class="hint">${t("create_official_hint")}</p><div class="g2"><div><label for="o_n">${t("full_name")}</label><input id="o_n" maxlength="80"></div><div><label for="o_m">${t("mobile")}</label><input id="o_m" inputmode="numeric" maxlength="10"></div></div>
       <div class="g3"><div><label for="o_e">${t("email_optional")}</label><input id="o_e" type="email" maxlength="254"></div><div><label for="o_d">${t("designation")}</label><select id="o_d">${desOpts("")}</select></div><div><label for="o_r">${t("role")}</label><select id="o_r"><option value="official">${t("role_official")}</option><option value="admin">${t("role_admin")}</option></select></div></div>
@@ -3650,6 +3670,8 @@ async function pgAdmin(v, alive) {
   $("#o_g").addEventListener("click", () => { $("#o_p").value = genPw(); });
   const mtf = $("#mtf"); if (mtf) mtf.addEventListener("submit", e => { e.preventDefault(); const to = $("#mt_to").value.trim(); if (!EMAIL.test(to)) return say($("#mtm"), false, t("v_email"));
     busy(e.target, async () => { try { const r = await api("/api/admin/mail-test", { method: "POST", body: { to } }); say($("#mtm"), true, esc(t("mail_test_ok", { e: to }))); } catch (err) { say($("#mtm"), false, esc(err.message)); } }); });
+  const stf = $("#stf"); if (stf) stf.addEventListener("submit", e => { e.preventDefault(); const to = $("#st_to").value.trim(); if (!MOB.test(to)) return say($("#stm"), false, t("v_mobile"));
+    busy(e.target, async () => { try { const r = await api("/api/admin/sms-test", { method: "POST", body: { to } }); say($("#stm"), true, esc(t("sms_test_ok", { m: to, p: r.provider || "" })) + (r.fallback_reason ? "<br>" + esc(r.fallback_reason) : "")); } catch (err) { say($("#stm"), false, esc(err.message)); } }); });
   $("#of").addEventListener("submit", e => { e.preventDefault(); const b = { name: $("#o_n").value.trim(), mobile: $("#o_m").value.trim(), email: $("#o_e").value.trim(), designation: $("#o_d").value, role: $("#o_r").value, gp_id: opk.get(), password: $("#o_p").value };
     if (b.name.length < 2) return say($("#om"), false, t("v_name")); if (!MOB.test(b.mobile)) return say($("#om"), false, t("v_mobile")); if (b.role === "official" && !b.gp_id) return say($("#om"), false, t("v_village")); if (!b.password) return say($("#om"), false, t("adm_need_pw"));
     busy(e.target, async () => { try { await api("/api/admin/officials", { method: "POST", body: b });

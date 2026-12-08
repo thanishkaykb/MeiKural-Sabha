@@ -370,15 +370,16 @@ def public_user(con, u) -> dict:
             "gp": dict(g) if g else None}
 
 
-# YKB's rule (6 Dec 2026): an email address is used for notices and password resets, but citizens are never blocked
-# until they confirm it. The confirmation link is still sent and shown as "Not confirmed" until opened.
-REQUIRE_EMAIL_CONFIRMATION = os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION", "") == "1"
+# YKB's rule (8 Dec 2026, replacing the 6 Dec one): a citizen who gives an email must confirm it before using services.
+# SP_REQUIRE_EMAIL_CONFIRMATION=0 turns this off again. It only applies while email really reaches people: never with
+# Resend's shared test sender (which only reaches the Resend account owner), so nobody is locked out by a set-up gap.
+REQUIRE_EMAIL_CONFIRMATION = os.environ.get("SP_REQUIRE_EMAIL_CONFIRMATION", "1").strip() not in ("0", "false", "no", "off")
 
 
 def needs_verification(u) -> bool:
-    """True only when SP_REQUIRE_EMAIL_CONFIRMATION=1: then a citizen must open the emailed link before using services."""
-    return bool(REQUIRE_EMAIL_CONFIRMATION and mailer.configured() and u["role"] == "citizen" and u.get("email")
-                and not u.get("email_verified_at"))
+    """True when a citizen's email is not yet confirmed and email sending works: they must open the emailed link first."""
+    return bool(REQUIRE_EMAIL_CONFIRMATION and mailer.configured() and mailer.status()["warning"] != "test_sender"
+                and u["role"] == "citizen" and u.get("email") and not u.get("email_verified_at"))
 
 
 def current_user(request: Request, con=Depends(get_db)):
@@ -812,6 +813,7 @@ class AnnouncementIn(BaseModel):
     meeting_id: Optional[int] = None
     email: bool = True
     sms: bool = False
+    whatsapp: bool = False
     # Who gets it: this village panchayat, or (administrator only) every village panchayat of its block or district
     scope: Literal["village", "block", "district"] = "village"
     event_at: Optional[float] = Field(default=None, ge=1.5e9, le=4e9)  # when the event happens (optional)
@@ -997,7 +999,9 @@ def change_password(body: PasswordIn, request: Request, response: Response, user
     audit(con, request, user, "password_changed")
     notify(user, "Your MeiKural Sabha password was changed",
            "The password for your MeiKural Sabha account was just changed and other devices were signed out.\n\n"
-           "If you did not do this, reset your password at once using 'Forgot password' on the sign-in page.")
+           "If you did not do this, reset your password at once using 'Forgot password' on the sign-in page.",
+           # No SMS when an official swaps the admin's temporary password at first sign-in: nothing to warn about.
+           sms_text="" if user["must_change_pw"] else "Your MeiKural Sabha password was just changed. Not you? Use 'Forgot password' at once.")
     return {"ok": True}
 
 
@@ -1035,15 +1039,20 @@ def take_token(con, tok: str, purpose: str):
     return row
 
 
-def notify(user, subject: str, text: str, to: Optional[str] = None):
-    """Best-effort security notice; never blocks the action that triggered it."""
+def notify(user, subject: str, text: str, to: Optional[str] = None, sms_text: str = ""):
+    """Best-effort security notice by email, and by SMS when sms_text is given; never blocks the action that triggered it."""
     addr = to or (user.get("email") if hasattr(user, "get") else None)
-    if not addr or not mailer.configured():
-        return
-    try:
-        mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– MeiKural Sabha")
-    except Exception as e:
-        print(f"notify failed: {type(e).__name__}", flush=True)
+    if addr and mailer.configured():
+        try:
+            mailer.send(addr, subject, f"Hello {user['name']},\n\n{text}\n\n– MeiKural Sabha")
+        except Exception as e:
+            print(f"notify failed: {type(e).__name__}", flush=True)
+    mobile = user["mobile"] if sms_text and "mobile" in user.keys() else ""
+    if mobile and sms.configured():
+        try:
+            sms.send_one(mobile, sms_text + " – MeiKural Sabha")
+        except Exception as e:
+            print(f"notify sms failed: {type(e).__name__}", flush=True)
 
 
 def send_verification(con, request: Request, user, email: str) -> str:
@@ -1096,7 +1105,28 @@ def check_password(user, password: Optional[str]):
 def auth_config():
     ms = mailer.status()
     return {"email": mailer.configured(), "email_provider": ms["provider"], "email_from": ms["from"], "email_warning": ms["warning"],
-            "sms": sms.configured(), "sms_provider": sms.status()["provider"]}
+            "sms": sms.configured(), "sms_provider": sms.status()["provider"],
+            "email_fallbacks": ms.get("fallbacks", []), "sms_fallbacks": sms.status()["fallbacks"]}
+
+
+class SmsTestIn(BaseModel):
+    to: str = Field(max_length=20)
+
+
+@app.post("/api/admin/sms-test")
+def admin_sms_test(body: SmsTestIn, request: Request, user=Depends(admin), con=Depends(get_db)):
+    """Send one test SMS so the administrator sees at once whether Twilio (or the phone gateway) accepts it."""
+    if not limiter.allow("smstest:" + str(user["id"]), 5, 3600):
+        raise HTTPException(429, "Too many test messages. Try again later.")
+    if not sms.configured():
+        raise HTTPException(400, "SMS sending is not set up on this server yet.")
+    nums = sms.clean_numbers([body.to])
+    if not nums:
+        raise HTTPException(422, "Enter a 10-digit mobile number.")
+    if not sms.send_one(nums[0], "Test SMS from MeiKural Sabha. If you can read this, SMS notices and password codes work."):
+        raise HTTPException(502, sms.LAST_ERROR or "The SMS could not be sent.")
+    audit(con, request, user, "sms_test", nums[0], None)
+    return {"ok": True, "provider": sms.LAST_VIA, "fallback_reason": sms.FALLBACK_REASON}
 
 
 class MailTestIn(BaseModel):
@@ -1121,7 +1151,7 @@ def admin_mail_test(body: MailTestIn, request: Request, user=Depends(admin), con
     except mailer.MailFailed as e:
         raise HTTPException(502, str(e))
     audit(con, request, user, "mail_test", body.to, None)
-    return {"ok": True, "from": mailer.status()["from"]}
+    return {"ok": True, "from": mailer.status()["from"], "provider": mailer.LAST_VIA, "fallback_reason": mailer.FALLBACK_REASON}
 
 
 @app.post("/api/auth/email/verify")
@@ -1187,18 +1217,21 @@ def forgot_password(body: ForgotIn, request: Request, con=Depends(get_db)):
         raise HTTPException(429, "Too many requests. Try again in a few minutes.")
     if not mailer.configured():
         raise HTTPException(503, "Password reset by email is not available on this server yet. Contact the Panchayat office.")
-    generic = {"ok": True, "message": "If an account uses this email, a reset link has been sent. It is valid for 30 minutes."}
+    generic = {"ok": True, "message": "If an account uses this email, a reset code and link have been sent."}
     email = (body.email or "").strip().lower()
     if not EMAIL_RE.match(email) or not limiter.allow("forgot-addr:" + email, 3, 3600):
         return generic
     u = con.execute("SELECT * FROM users WHERE email=? AND active=1 AND deleted_at IS NULL", (email,)).fetchone()
     if u:
         tok = new_token(con, u["id"], "reset_password", RESET_MINUTES)
+        code = new_reset_code(con, u["id"])
         try:
-            mailer.send(email, "Reset your MeiKural Sabha password",
+            mailer.send(email, f"{code} is your MeiKural Sabha password reset code",
                         f"Hello {u['name']},\n\nSomeone asked to reset the password for the MeiKural Sabha account using {email}.\n\n"
-                        f"Open this link within {RESET_MINUTES} minutes to choose a new password (it works once):\n"
-                        f"{public_url(request)}/#reset?token={tok}\n\nIf this was not you, ignore this email; your password is unchanged.\n\n– MeiKural Sabha")
+                        f"Your reset code is {code} (valid {OTP_MINUTES} minutes). Type it on the 'Forgot password' page.\n\n"
+                        f"Or open this link within {RESET_MINUTES} minutes to choose a new password (it works once):\n"
+                        f"{public_url(request)}/#reset?token={tok}\n\nIf this was not you, ignore this email; your password is unchanged. "
+                        "Never share the code with anyone.\n\n– MeiKural Sabha")
             audit(con, request, u, "password_reset_requested")
         except Exception as e:
             print(f"reset mail failed: {e}", flush=True)
@@ -1222,7 +1255,104 @@ def reset_password(body: ResetIn, request: Request, con=Depends(get_db)):
     con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
     audit(con, request, u, "password_reset")
     notify(u, "Your MeiKural Sabha password was reset", "Your password was reset and all devices were signed out. "
-           "If you did not do this, contact the Panchayat office.")
+           "If you did not do this, contact the Panchayat office.",
+           sms_text="Your MeiKural Sabha password was reset. Not you? Contact the Panchayat office.")
+    return {"ok": True}
+
+
+# Password reset by a code sent in an SMS (Twilio, or the free phone gateway), for accounts with only a mobile number.
+OTP_MINUTES, OTP_TRIES = 10, 5
+
+
+class ForgotSmsIn(BaseModel):
+    mobile: str = Field(max_length=20)
+
+
+class ResetOtpIn(BaseModel):
+    mobile: str = Field(default="", max_length=20)
+    email: str = Field(default="", max_length=254)
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(max_length=128)
+
+
+def _otp_digest(uid: int, salt: str, code: str) -> str:
+    return token_digest(f"otp:{uid}:{salt}:{code}")
+
+
+def new_reset_code(con, uid: int) -> str:
+    """A fresh 6-digit password reset code (sent by SMS or email). Earlier unused codes stop working; an emailed link stays."""
+    code, salt, now = f"{secrets.randbelow(10**6):06d}", secrets.token_hex(8), time.time()
+    con.execute("DELETE FROM auth_tokens WHERE expires_at < ?", (now - 86400,))
+    con.execute("UPDATE auth_tokens SET used_at=? WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL "
+                "AND data LIKE 'sms_otp|%'", (now, uid))
+    con.execute("INSERT INTO auth_tokens(token_hash,user_id,purpose,data,created_at,expires_at) VALUES(?,?,?,?,?,?)",
+                (_otp_digest(uid, salt, code), uid, "reset_password", f"sms_otp|{salt}|0", now, now + OTP_MINUTES * 60))
+    return code
+
+
+@app.post("/api/auth/password/forgot-sms")
+def forgot_password_sms(body: ForgotSmsIn, request: Request, con=Depends(get_db)):
+    """Texts a 6-digit code. Always answers the same way, so it cannot be used to find out which numbers have accounts."""
+    if not limiter.allow("forgot-sms:" + client_ip(request), 5, 900):
+        raise HTTPException(429, "Too many requests. Try again in a few minutes.")
+    if not sms.configured():
+        raise HTTPException(503, "Password reset by SMS is not available on this server yet. Contact the Panchayat office.")
+    generic = {"ok": True, "minutes": OTP_MINUTES,
+               "message": f"If an account uses this mobile number, a 6-digit code has been sent by SMS. It is valid for {OTP_MINUTES} minutes."}
+    mobile = re.sub(r"\D", "", body.mobile or "")[-10:]
+    if not MOBILE_RE.match(mobile) or not limiter.allow("forgot-sms-num:" + mobile, 3, 3600):
+        return generic
+    u = con.execute("SELECT * FROM users WHERE mobile=? AND active=1 AND deleted_at IS NULL", (mobile,)).fetchone()
+    if u:
+        code = new_reset_code(con, u["id"])
+        try:
+            if sms.send_one(mobile, f"{code} is your MeiKural Sabha password reset code. Valid {OTP_MINUTES} min. "
+                                    "Do not share it with anyone."):
+                audit(con, request, u, "password_reset_sms_requested")
+            else:
+                print(f"reset sms failed: {sms.LAST_ERROR}", flush=True)
+        except Exception as e:
+            print(f"reset sms failed: {type(e).__name__}", flush=True)
+    return generic
+
+
+@app.post("/api/auth/password/reset-otp")
+def reset_password_otp(body: ResetOtpIn, request: Request, con=Depends(get_db)):
+    if not limiter.allow("reset-otp:" + client_ip(request), 20, 3600):
+        raise HTTPException(429, "Too many attempts. Try again later.")
+    problem = password_problem(body.password)
+    if problem:
+        raise HTTPException(422, problem)
+    bad = HTTPException(400, "The code is wrong or has expired. Please request a new one.")
+    mobile, email = re.sub(r"\D", "", body.mobile or "")[-10:], (body.email or "").strip().lower()
+    if email and EMAIL_RE.match(email):
+        u = con.execute("SELECT * FROM users WHERE email=? AND active=1 AND deleted_at IS NULL", (email,)).fetchone()
+    else:
+        u = con.execute("SELECT * FROM users WHERE mobile=? AND active=1 AND deleted_at IS NULL", (mobile,)).fetchone() \
+            if MOBILE_RE.match(mobile) else None
+    now = time.time()
+    row = u and con.execute("SELECT * FROM auth_tokens WHERE user_id=? AND purpose='reset_password' AND used_at IS NULL "
+                            "AND expires_at>=? AND data LIKE 'sms_otp|%' ORDER BY created_at DESC", (u["id"], now)).fetchone()
+    if not row:
+        raise bad
+    _, salt, tries = row["data"].split("|")
+    if int(tries) >= OTP_TRIES:  # a wrong code five times ends this code, so it cannot be guessed
+        con.execute("UPDATE auth_tokens SET used_at=? WHERE token_hash=?", (now, row["token_hash"]))
+        raise bad
+    if not hmac.compare_digest(row["token_hash"], _otp_digest(u["id"], salt, (body.code or "").strip())):
+        con.execute("UPDATE auth_tokens SET data=? WHERE token_hash=?", (f"sms_otp|{salt}|{int(tries) + 1}", row["token_hash"]))
+        raise bad
+    cur = con.execute("UPDATE auth_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL", (now, row["token_hash"]))
+    if cur.rowcount != 1:
+        raise bad
+    # A code that arrived by email also proves the email address, so it counts as confirmed.
+    con.execute("UPDATE users SET pw_hash=?, pw_login=1, must_change_pw=0, failed_logins=0, locked_until=0"
+                + (", email_verified_at=COALESCE(email_verified_at, ?)" if email else "") + " WHERE id=?",
+                (hash_password(body.password), now, u["id"]) if email else (hash_password(body.password), u["id"]))
+    con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+    audit(con, request, u, "password_reset", "by emailed code" if email else "by SMS code")
+    notify(u, "Your MeiKural Sabha password was reset", "Your password was reset with a one-time code, and all "
+           "devices were signed out. If you did not do this, contact the Panchayat office.")
     return {"ok": True}
 
 
@@ -3206,7 +3336,7 @@ def _notice_recipients(con, gp, count=False, scope="village", kind="email"):
     return con.execute(f"SELECT name, {col} " + q + " ORDER BY id LIMIT ?", args + (ANNOUNCE_EMAIL_CAP,)).fetchall()
 
 
-_NOTICE_COLS = ("a.id, a.gp_id, a.title, a.body, a.meeting_id, a.emailed, a.smsed, a.scope, a.event_at, a.created_at, "
+_NOTICE_COLS = ("a.id, a.gp_id, a.title, a.body, a.meeting_id, a.emailed, a.smsed, a.whatsapped, a.scope, a.event_at, a.created_at, "
                 "u.name by_name, u.designation by_designation")
 _NOTICE_AREA = ("(a.gp_id=? OR (a.scope='block' AND a.scope_id=(SELECT block_id FROM gps WHERE id=?)) "
                 "OR (a.scope='district' AND a.scope_id=(SELECT district_id FROM gps WHERE id=?)))")
@@ -3219,6 +3349,7 @@ def list_announcements(scope: str = "village", user=Depends(current_user), con=D
     rows = con.execute(f"SELECT {_NOTICE_COLS} FROM announcements a LEFT JOIN users u ON u.id=a.created_by "
                        f"WHERE {_NOTICE_AREA} ORDER BY a.created_at DESC LIMIT 50", (gp, gp, gp)).fetchall()
     return {"announcements": [dict(r) for r in rows], "email_available": mailer.configured(), "sms_available": sms.configured(),
+            "whatsapp_available": sms.whatsapp_configured(),
             "email_recipients": _notice_recipients(con, gp, count=True, scope=scope),
             "sms_recipients": _notice_recipients(con, gp, count=True, scope=scope, kind="sms"),
             "scope_label": _scope_where(con, gp, scope)[2], "can_widen": user["role"] == "admin"}
@@ -3262,13 +3393,27 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
             raise HTTPException(404, "Meeting not found.")
         event_at = event_at or m["starts_at"]
     title, text = _clean(body.title), body.body.strip()
+    sign = (user["name"] + (f", {user['designation']}" if user["designation"] else "")) if user["role"] != "admin" else "Administrator, MeiKural Sabha"
+    r = send_notice(con, gp, scope, title, text, event_at, public_url(request), sign, body.meeting_id, user["id"],
+                    email=body.email, sms_on=body.sms, wa_on=body.whatsapp)
+    audit(con, request, user, "announcement_sent", f"{body.title} ({r['place']}; emailed {r['emailed']}, failed {r['failed']}; "
+          f"sms {r['smsed']}, failed {r['sms_failed']}; whatsapp {r['whatsapped']}, failed {r['wa_failed']})", gp)
+    return r
+
+
+def _wa_sent_today(con) -> int:
+    start = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return int(con.execute("SELECT COALESCE(SUM(whatsapped),0) FROM announcements WHERE created_at>=?", (start,)).fetchone()[0] or 0)
+
+
+def send_notice(con, gp, scope, title, text, event_at, link, sign, meeting_id, by, email=True, sms_on=False, wa_on=False):
+    """Save a notice and send it by email, SMS and WhatsApp to everyone registered in the area. Used by officials'
+    'Notify villagers' and by the automatic Gram Sabha reminders."""
     _, _, place, scope_id = _scope_where(con, gp, scope)
     when_s = _fmt_ist(event_at) if event_at else ""
-    link = public_url(request)
-    sign = (user["name"] + (f", {user['designation']}" if user["designation"] else "")) if user["role"] != "admin" else "Administrator, MeiKural Sabha"
-    emailed = failed = smsed = sms_failed = 0
-    email_error = sms_error = ""
-    rcpts = _notice_recipients(con, gp, scope=scope) if body.email else []
+    emailed = failed = smsed = sms_failed = whatsapped = wa_failed = 0
+    email_error = sms_error = wa_error = ""
+    rcpts = _notice_recipients(con, gp, scope=scope) if email else []
     if rcpts and mailer.configured():
         when = f"When: {when_s}\n\n" if event_at else ""
         msgs = [{"to": r["email"], "subject": f"{place}: {title}",
@@ -3280,27 +3425,82 @@ def add_announcement(body: AnnouncementIn, request: Request, user=Depends(offici
             print(f"announce mail failed: {type(e).__name__}", flush=True)
             failed = len(msgs)
         email_error = mailer.LAST_ERROR if failed else ""
-    phones = _notice_recipients(con, gp, scope=scope, kind="sms") if body.sms else []
+    short = _sms_text(place, title, text, when_s, link)
+    phones = _notice_recipients(con, gp, scope=scope, kind="sms") if sms_on else []
     sms_skipped = 0
     if phones and sms.configured():
-        # The phone's SIM plan allows only so many SMS a day: stay under SMS_DAILY_LIMIT (all notices, today in India)
+        # The SIM plan / Twilio budget allows only so many SMS a day: stay under SMS_DAILY_LIMIT (all notices, today in India)
         left = max(0, sms.daily_limit() - _sms_sent_today(con))
         if len(phones) > left:
             sms_skipped, phones = len(phones) - left, phones[:left]
         try:
-            smsed, sms_failed = sms.send_many([r["mobile"] for r in phones], _sms_text(place, title, text, when_s, link))
+            smsed, sms_failed = sms.send_many([r["mobile"] for r in phones], short)
         except Exception as e:  # noqa: BLE001
             print(f"announce sms failed: {type(e).__name__}", flush=True)
             sms_failed = len(phones)
         sms_error = sms.LAST_ERROR if sms_failed else ""
-    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,smsed,scope,scope_id,created_by,created_at,event_at) "
-                      "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                      (gp, title, text, body.meeting_id, emailed, smsed, scope, scope_id, user["id"], time.time(), event_at)).lastrowid
-    audit(con, request, user, "announcement_sent", f"{body.title} ({place}; emailed {emailed}, failed {failed}; sms {smsed}, failed {sms_failed})", gp)
+    wa = _notice_recipients(con, gp, scope=scope, kind="sms") if wa_on else []
+    wa_skipped = 0
+    if wa and sms.whatsapp_configured():
+        left = max(0, sms.whatsapp_daily_limit() - _wa_sent_today(con))
+        if len(wa) > left:
+            wa_skipped, wa = len(wa) - left, wa[:left]
+        when = f"\nWhen: {when_s}" if when_s else ""
+        try:
+            whatsapped, wa_failed = sms.whatsapp_send_many([r["mobile"] for r in wa], f"*{place}*\n{title}{when}\n\n{text}\n\n{link}\n– {sign}".strip())
+        except Exception as e:  # noqa: BLE001
+            print(f"announce whatsapp failed: {type(e).__name__}", flush=True)
+            wa_failed = len(wa)
+        wa_error = sms.WA_LAST_ERROR if wa_failed else ""
+    aid = con.execute("INSERT INTO announcements(gp_id,title,body,meeting_id,emailed,smsed,whatsapped,scope,scope_id,created_by,created_at,event_at) "
+                      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (gp, title, text, meeting_id, emailed, smsed, whatsapped, scope, scope_id, by, time.time(), event_at)).lastrowid
     return {"id": aid, "emailed": emailed, "failed": failed, "recipients": len(rcpts), "email_available": mailer.configured(),
             "email_error": email_error, "smsed": smsed, "sms_failed": sms_failed, "sms_recipients": len(phones),
             "sms_available": sms.configured(), "sms_error": sms_error, "sms_skipped": sms_skipped,
-            "sms_daily_limit": sms.daily_limit(), "place": place}
+            "sms_daily_limit": sms.daily_limit(), "place": place,
+            "whatsapped": whatsapped, "wa_failed": wa_failed, "wa_recipients": len(wa), "wa_error": wa_error, "wa_skipped": wa_skipped,
+            "whatsapp_available": sms.whatsapp_configured()}
+
+
+# ---------------------------------------------------------------- automatic Gram Sabha reminders (Vercel Cron, daily)
+def remind_meetings(con, link: str, now: Optional[float] = None) -> int:
+    """Remind every registered villager of each meeting that starts in the next 36 hours, once per meeting, by email,
+    SMS and WhatsApp (whichever are set up). Returns how many meetings were reminded."""
+    now = now or time.time()
+    rows = con.execute("SELECT * FROM meetings WHERE starts_at>? AND starts_at<=? AND reminded_at IS NULL ORDER BY starts_at",
+                       (now, now + 36 * 3600)).fetchall()
+    n = 0
+    for m in rows:
+        # claim it first, so two cron calls at once never remind twice
+        if con.execute("UPDATE meetings SET reminded_at=? WHERE id=? AND reminded_at IS NULL", (now, m["id"])).rowcount != 1:
+            continue
+        kind = {"gram": "Gram Sabha", "mahila": "Mahila Sabha", "special": "Special Gram Sabha"}.get(m["kind"], "Gram Sabha")
+        title = f"Reminder: {kind} meeting" + (f" ({m['occasion']})" if m["occasion"] else "")
+        text = f"Venue: {m['venue']}" + (f", ward {m['ward']}" if m["ward"] else "") + ". Please attend and check in on MeiKural Sabha."
+        try:
+            send_notice(con, m["gp_id"], "village", title, text, m["starts_at"], link, "MeiKural Sabha", m["id"], None,
+                        email=True, sms_on=True, wa_on=True)
+            n += 1
+        except Exception as e:  # noqa: BLE001
+            print(f"meeting reminder {m['id']} failed: {type(e).__name__}", flush=True)
+    return n
+
+
+@app.get("/api/cron/daily")
+def cron_daily(request: Request, con=Depends(get_db)):
+    """Vercel Cron calls this once a day (vercel.json) with 'Authorization: Bearer <CRON_SECRET>': Gram Sabha reminders,
+    then any due Health ReportMate medicine/appointment reminders (WhatsApp/SMS)."""
+    secret = os.environ.get("CRON_SECRET", "").strip()
+    if not secret or not hmac.compare_digest(request.headers.get("authorization", ""), "Bearer " + secret):
+        raise HTTPException(401, "Not allowed.")
+    meetings = remind_meetings(con, public_url(request))
+    try:
+        health = hrm_reminders.process_due()
+    except Exception as e:  # noqa: BLE001
+        print(f"health reminders failed: {type(e).__name__}", flush=True)
+        health = 0
+    return {"meetings_reminded": meetings, "health_reminders_sent": health}
 
 
 @app.delete("/api/announcements/{aid}")
