@@ -300,8 +300,12 @@ async def guard(request: Request, call_next):
                 size = 0
             if size > MAX_BODY:
                 return JSONResponse({"detail": "The upload is too large. Please send a smaller file (under 4 MB)."}, status_code=413)
+    t0, qc = time.perf_counter(), [0]
+    db.QCOUNT.set(qc)
     resp = await call_next(request)
     h = resp.headers
+    if path.startswith("/api/"):  # speed check in the browser's Network tab: total time and database trips for this request
+        h["Server-Timing"] = f'app;dur={(time.perf_counter() - t0) * 1000:.1f}, db;desc="{qc[0]} queries"'
     h["X-Content-Type-Options"] = "nosniff"
     h["X-Frame-Options"] = "DENY"
     h["Referrer-Policy"] = "same-origin"
@@ -1413,8 +1417,21 @@ def delete_account(body: DeleteIn, request: Request, response: Response, user=De
 
 
 # ---------------------------------------------------------------- PAI directory (public)
+_META_CACHE = {"at": 0.0, "v": None}
+
+
 def pai_meta(con):
-    """Source, retrieval date, which PAI rounds the scores are (latest / previous) and whether PAI 3.0 scores are out."""
+    """Source, retrieval date, which PAI rounds the scores are (latest / previous) and whether PAI 3.0 scores are out.
+    Kept in memory for 10 minutes (it changes only when a new PAI data file is deployed)."""
+    if _META_CACHE["v"] is not None and time.time() - _META_CACHE["at"] < 600:
+        return json.loads(_META_CACHE["v"])
+    v = _pai_meta_db(con)
+    if v is not None:
+        _META_CACHE.update(at=time.time(), v=json.dumps(v))
+    return v
+
+
+def _pai_meta_db(con):
     row = con.execute("SELECT value FROM settings WHERE key='pai_meta'").fetchone()
     if not row:
         return None
@@ -1542,25 +1559,58 @@ def _avg_themes(con, where, args):
     return [round(sums[i] / n[i], 2) if n[i] else None for i in range(9)]
 
 
+_GROUP_CACHE: dict = {}
+
+
+def _group_stats(con, kind, gid):
+    """PAI scores of one block / district / the state, kept in memory (the directory never changes while the server runs):
+    sorted scores for ranks, the average, and the theme averages. One query per group per server start instead of 11 per page."""
+    import bisect  # noqa: F401  (used by callers through the sorted list)
+    k = (kind, gid)
+    st = _GROUP_CACHE.get(k)
+    if st is not None:
+        return st
+    col = {"block": "block_id", "district": "district_id", "state": "state"}[kind]
+    rows = con.execute(f"SELECT pai2{', pai2_themes' if kind != 'state' else ''} FROM gps WHERE {col}=?", (gid,)).fetchall()
+    scores = sorted(float(r["pai2"]) for r in rows if r["pai2"] is not None)
+    tav = None
+    if kind != "state":
+        sums, n = [0.0] * 9, [0] * 9
+        for r in rows:
+            if r["pai2_themes"]:
+                for i, (sc, _) in enumerate(json.loads(r["pai2_themes"])):
+                    if sc is not None:
+                        sums[i] += sc
+                        n[i] += 1
+        tav = [round(sums[i] / n[i], 2) if n[i] else None for i in range(9)] if any(n) else None
+    st = {"scores": scores, "avg": round(sum(scores) / len(scores), 2) if scores else None, "themes": tav}
+    if len(_GROUP_CACHE) > 2000:
+        _GROUP_CACHE.clear()
+    _GROUP_CACHE[k] = st
+    return st
+
+
+def _rank_in(st, score):
+    import bisect
+    return {"rank": len(st["scores"]) - bisect.bisect_right(st["scores"], score) + 1, "of": len(st["scores"]), "avg": st["avg"]}
+
+
 @app.get("/api/pai/gp/{gp_id}")
 def pai_gp(gp_id: int, con=Depends(get_db)):
     g = con.execute("SELECT * FROM gps WHERE id=?", (gp_id,)).fetchone()
     if not g:
         raise HTTPException(404, "Village panchayat not found.")
+    blk, dst = _group_stats(con, "block", g["block_id"]), _group_stats(con, "district", g["district_id"])
     rank = {}
     if g["pai2"] is not None:
-        for key, where, args in [("block", "block_id=?", (g["block_id"],)), ("district", "district_id=?", (g["district_id"],)), ("state", "state=?", (g["state"],))]:
-            above = con.execute(f"SELECT COUNT(*) FROM gps WHERE {where} AND pai2 > ?", args + (g["pai2"],)).fetchone()[0]
-            total = con.execute(f"SELECT COUNT(*) FROM gps WHERE {where} AND pai2 IS NOT NULL", args).fetchone()[0]
-            avg = con.execute(f"SELECT AVG(pai2) FROM gps WHERE {where}", args).fetchone()[0]
-            rank[key] = {"rank": above + 1, "of": total, "avg": round(float(avg), 2) if avg is not None else None}
+        rank = {"block": _rank_in(blk, g["pai2"]), "district": _rank_in(dst, g["pai2"]), "state": _rank_in(_group_stats(con, "state", g["state"]), g["pai2"])}
     info = con.execute("SELECT * FROM gp_info WHERE gp_id=?", (gp_id,)).fetchone()
     info = {k: info[k] for k in info.keys() if k not in ("gp_id", "updated_by")} if info else None
+    labels = pai_labels(con)
     return {"gp": {k: g[k] for k in ("id", "name", "block", "district", "state", "block_id", "district_id")},
-            "pai2": {"year": pai_labels(con)[2], "label": pai_labels(con)[0], "overall": g["pai2"], "grade": grade_of(g["pai2"]), "themes": themes_of(g["pai2_themes"])},
-            "pai1": {"year": pai_labels(con)[3], "label": pai_labels(con)[1], "overall": g["pai1"], "grade": grade_of(g["pai1"]), "themes": themes_of(g["pai1_themes"])},
-            "rank": rank, "block_theme_avg": _avg_themes(con, "block_id=?", (g["block_id"],)),
-            "district_theme_avg": _avg_themes(con, "district_id=?", (g["district_id"],)),
+            "pai2": {"year": labels[2], "label": labels[0], "overall": g["pai2"], "grade": grade_of(g["pai2"]), "themes": themes_of(g["pai2_themes"])},
+            "pai1": {"year": labels[3], "label": labels[1], "overall": g["pai1"], "grade": grade_of(g["pai1"]), "themes": themes_of(g["pai1_themes"])},
+            "rank": rank, "block_theme_avg": blk["themes"], "district_theme_avg": dst["themes"],
             "info": info, "quorum": db.quorum_for(info["population"]) if info and info.get("population") else None,
             "officials": [dict(r) for r in con.execute("SELECT name, designation FROM users WHERE gp_id=? AND role='official' AND active=1 ORDER BY name", (gp_id,))],
             "meta": pai_meta(con)}
@@ -3225,13 +3275,17 @@ def mark_attended(rid: int, request: Request, user=Depends(official), con=Depend
 def women(user=Depends(current_user), con=Depends(get_db)):
     gp = my_gp(user)
     now = time.time()
-    agg = con.execute("SELECT COUNT(*) n, SUM(CASE WHEN c.gender='female' THEN 1 ELSE 0 END) w FROM checkins c JOIN meetings m ON m.id=c.meeting_id "
-                      "WHERE m.gp_id=? AND m.kind IN ('gram','special')", (gp,)).fetchone()
-    n, w = int(agg["n"] or 0), int(agg["w"] or 0)
+    g = con.execute(  # the panchayat and all its counts in one round trip
+        "SELECT g.pai2_themes, g.block_id, g.district_id, "
+        "(SELECT COUNT(*) FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.gp_id=g.id AND m.kind IN ('gram','special')) n, "
+        "(SELECT COUNT(*) FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE m.gp_id=g.id AND m.kind IN ('gram','special') AND c.gender='female') w, "
+        "(SELECT COUNT(*) FROM grievances x WHERE x.gp_id=g.id AND x.private=1) wn, "
+        "(SELECT COUNT(*) FROM grievances x WHERE x.gp_id=g.id AND x.private=1 AND x.status='Resolved') wr "
+        "FROM gps g WHERE g.id=?", (gp,)).fetchone()
+    n, w = (int(g["n"] or 0), int(g["w"] or 0)) if g else (0, 0)
+    wg = {"n": g["wn"], "r": g["wr"]} if g else {"n": 0, "r": 0}
     mahila = [dict(r) for r in con.execute("SELECT id, title, venue, starts_at, ends_at FROM meetings WHERE gp_id=? AND kind='mahila' ORDER BY starts_at DESC", (gp,))]
-    wg = con.execute("SELECT COUNT(*) n, SUM(CASE WHEN status='Resolved' THEN 1 ELSE 0 END) r FROM grievances WHERE gp_id=? AND private=1", (gp,)).fetchone()
     shgs = [dict(r) for r in con.execute("SELECT * FROM shgs WHERE gp_id=? ORDER BY name", (gp,))]
-    g = con.execute("SELECT pai2_themes, block_id, district_id FROM gps WHERE id=?", (gp,)).fetchone()
     t9 = json.loads(g["pai2_themes"])[8] if g and g["pai2_themes"] else None
     trainings = [dict(r) for r in con.execute("SELECT id, title, camp_type, venue, starts_at, ends_at FROM camps WHERE gp_id=? AND camp_type IN ('Skill training','Women''s health') AND cancelled=0 AND ends_at>=? ORDER BY starts_at", (gp, now))]
     return {"attendance": n, "women": w, "women_share": round(100 * w / n) if n else None,
@@ -3239,8 +3293,8 @@ def women(user=Depends(current_user), con=Depends(get_db)):
             "women_grievances": int(wg["n"] or 0), "women_grievances_resolved": int(wg["r"] or 0),
             "shgs": shgs, "shg_members": sum(s["members"] for s in shgs),
             "pai_women": {"score": t9[0], "grade": t9[1]} if t9 else None,
-            "block_avg": (_avg_themes(con, "block_id=?", (g["block_id"],)) or [None] * 9)[8] if g else None,
-            "district_avg": (_avg_themes(con, "district_id=?", (g["district_id"],)) or [None] * 9)[8] if g else None,
+            "block_avg": (_group_stats(con, "block", g["block_id"])["themes"] or [None] * 9)[8] if g else None,
+            "district_avg": (_group_stats(con, "district", g["district_id"])["themes"] or [None] * 9)[8] if g else None,
             "trainings": trainings, "schemes": WOMEN_SCHEMES, "helplines": HELPLINES,
             "trend": _women_trend(con, gp),
             "activities": [dict(r) for r in con.execute("SELECT id, title, kind, held_on, description, participants FROM women_activities WHERE gp_id=? ORDER BY held_on DESC, id DESC LIMIT 100", (gp,))],
@@ -3711,7 +3765,12 @@ def list_schemes(lang: str = "en", user=Depends(optional_user), con=Depends(get_
            "can_edit": bool(user and user["role"] in ("official", "admin"))}
     if lang != "en" and lang.isalpha() and len(lang) == 2:  # already translated names / summaries only (fast); the page asks for the rest
         key = lambda t: hashlib.sha1(t.encode("utf-8")).hexdigest()  # noqa: E731
-        have = {r["src_hash"]: r["text"] for r in con.execute("SELECT src_hash, text FROM text_tr WHERE lang=?", (lang,))}
+        want = list({key(t) for r in rows for t in (r["name"], r["summary"], r["benefit"]) if t})
+        have = {}
+        for i in range(0, len(want), 400):  # only the texts on this page, not every translation ever stored
+            part = want[i:i + 400]
+            have.update((r["src_hash"], r["text"]) for r in con.execute(
+                f"SELECT src_hash, text FROM text_tr WHERE lang=? AND src_hash IN ({','.join('?' * len(part))})", (lang, *part)))
         for r in rows:
             r["name_tr"] = have.get(key(r["name"])); r["summary_tr"] = have.get(key(r["summary"]))
             r["benefit_tr"] = have.get(key(r["benefit"])) if r["benefit"] else None
@@ -4001,10 +4060,11 @@ def official_figures(gp_id: Optional[int] = None, district: str = "", con=Depend
     year = datetime.now(IST).year
     sched = statutory_sabhas(year)
     if gp:  # mark statutory dates for which this panchayat recorded a Grama Sabha in the app (within 3 days)
-        for s_ in sched:
-            day = datetime.strptime(s_["date"], "%Y-%m-%d").replace(tzinfo=IST).timestamp()
-            s_["recorded"] = bool(con.execute("SELECT 1 FROM meetings WHERE gp_id=? AND kind IN ('gram','special') AND starts_at BETWEEN ? AND ?",
-                                              (gp["id"], day - 3 * 86400, day + 4 * 86400)).fetchone())
+        days = [datetime.strptime(s_["date"], "%Y-%m-%d").replace(tzinfo=IST).timestamp() for s_ in sched]
+        held = [r[0] for r in con.execute("SELECT starts_at FROM meetings WHERE gp_id=? AND kind IN ('gram','special') AND starts_at BETWEEN ? AND ?",
+                                          (gp["id"], min(days) - 3 * 86400, max(days) + 4 * 86400))] if days else []
+        for s_, day in zip(sched, days):  # one query for the whole year's dates
+            s_["recorded"] = any(day - 3 * 86400 <= t_ <= day + 4 * 86400 for t_ in held)
     nxt = next((x for x in sched if not x["passed"]), None) or next(iter(statutory_sabhas(year + 1)), None)
     dist = gs.get("sabhasaar_districts", {}).get(district) if district else None
     themes = json.loads(gp["pai2_themes"]) if gp and gp["pai2_themes"] else None
@@ -4032,16 +4092,20 @@ def home(user=Depends(current_user), con=Depends(get_db)):
     t = json.loads(g["pai2_themes"]) if g["pai2_themes"] else None
     out = {"gp": {"id": g["id"], "name": g["name"], "block": g["block"], "district": g["district"], "pai2": g["pai2"], "pai1": g["pai1"],
                   "grade": grade_of(g["pai2"]), "governance": t[7] if t else None},
-           "next_meeting": None, "camps_upcoming": con.execute("SELECT COUNT(*) FROM camps WHERE gp_id=? AND ends_at>=? AND cancelled=0", (gp, now)).fetchone()[0],
-           "works": con.execute("SELECT COUNT(*) FROM works WHERE gp_id=?", (gp,)).fetchone()[0],
-           "my_open_grievances": con.execute("SELECT COUNT(*) FROM grievances WHERE user_id=? AND status NOT IN ('Resolved','Rejected')", (user["id"],)).fetchone()[0]}
+           "next_meeting": None}
+    c = con.execute("SELECT (SELECT COUNT(*) FROM camps WHERE gp_id=? AND ends_at>=? AND cancelled=0) camps, "
+                    "(SELECT COUNT(*) FROM works WHERE gp_id=?) works, "
+                    "(SELECT COUNT(*) FROM grievances WHERE user_id=? AND status NOT IN ('Resolved','Rejected')) mine, "
+                    "(SELECT COUNT(*) FROM grievances WHERE gp_id=? AND status NOT IN ('Resolved','Rejected')) open_all",
+                    (gp, now, gp, user["id"], gp)).fetchone()  # one database trip for all the counts
+    out.update(camps_upcoming=int(c["camps"] or 0), works=int(c["works"] or 0), my_open_grievances=int(c["mine"] or 0))
     if nxt:
         s = meeting_stats(con, nxt); s.pop("_photos"); out["next_meeting"] = s
     out["notices"] = [dict(r) for r in con.execute(
         f"SELECT a.id, a.title, a.body, a.meeting_id, a.event_at, a.created_at FROM announcements a WHERE {_NOTICE_AREA} "
         "AND (a.created_at>=? OR a.event_at>=?) ORDER BY a.created_at DESC LIMIT 5", (gp, gp, gp, now - 60 * 86400, now))]
     if user["role"] != "citizen":
-        out["open_grievances"] = con.execute("SELECT COUNT(*) FROM grievances WHERE gp_id=? AND status NOT IN ('Resolved','Rejected')", (gp,)).fetchone()[0]
+        out["open_grievances"] = int(c["open_all"] or 0)
     out["meta"] = pai_meta(con)
     return out
 
@@ -4175,20 +4239,23 @@ def admin_overview(gp_id: Optional[int] = None, user=Depends(admin), con=Depends
     w, a = ("", ()) if not gp_id else (" AND m.gp_id=?", (gp_id,))
     wg, ag = ("", ()) if not gp_id else (" AND x.gp_id=?", (gp_id,))
     now = time.time()
-    one = lambda q, args=(): (con.execute(q, args).fetchone() or [0])[0] or 0
-    ck = con.execute("SELECT COUNT(*) n, SUM(CASE WHEN c.gender='female' THEN 1 ELSE 0 END) w FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE 1=1" + w, a).fetchone()
-    totals = {
-        "panchayats_active": one("SELECT COUNT(DISTINCT gp_id) FROM users WHERE gp_id IS NOT NULL AND role='official'" + (" AND gp_id=?" if gp_id else ""), a),
-        "citizens": one("SELECT COUNT(*) FROM users WHERE role='citizen' AND deleted_at IS NULL" + (" AND gp_id=?" if gp_id else ""), a),
-        "meetings_held": one("SELECT COUNT(*) FROM meetings m WHERE m.starts_at<=?" + w, (now,) + a),
-        "meetings_upcoming": one("SELECT COUNT(*) FROM meetings m WHERE m.starts_at>?" + w, (now,) + a),
-        "checkins": int(ck["n"] or 0), "women": int(ck["w"] or 0),
-        "grievances_open": one("SELECT COUNT(*) FROM grievances x WHERE x.status NOT IN ('Resolved','Rejected')" + wg, ag),
-        "grievances_resolved": one("SELECT COUNT(*) FROM grievances x WHERE x.status='Resolved'" + wg, ag),
-        "resolutions": one("SELECT COUNT(*) FROM resolutions r JOIN meetings m ON m.id=r.meeting_id WHERE 1=1" + w, a),
-        "documents": one("SELECT COUNT(*) FROM documents x WHERE 1=1" + wg, ag),
-        "works": one("SELECT COUNT(*) FROM works x WHERE 1=1" + wg, ag),
-    }
+    # all the counts in one round trip to the database (each query costs a network hop to Neon)
+    gw = " AND gp_id=?" if gp_id else ""
+    parts = [
+        ("panchayats_active", "SELECT COUNT(DISTINCT gp_id) FROM users WHERE gp_id IS NOT NULL AND role='official'" + gw, a),
+        ("citizens", "SELECT COUNT(*) FROM users WHERE role='citizen' AND deleted_at IS NULL" + gw, a),
+        ("meetings_held", "SELECT COUNT(*) FROM meetings m WHERE m.starts_at<=?" + w, (now,) + a),
+        ("meetings_upcoming", "SELECT COUNT(*) FROM meetings m WHERE m.starts_at>?" + w, (now,) + a),
+        ("checkins", "SELECT COUNT(*) FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE 1=1" + w, a),
+        ("women", "SELECT COUNT(*) FROM checkins c JOIN meetings m ON m.id=c.meeting_id WHERE c.gender='female'" + w, a),
+        ("grievances_open", "SELECT COUNT(*) FROM grievances x WHERE x.status NOT IN ('Resolved','Rejected')" + wg, ag),
+        ("grievances_resolved", "SELECT COUNT(*) FROM grievances x WHERE x.status='Resolved'" + wg, ag),
+        ("resolutions", "SELECT COUNT(*) FROM resolutions r JOIN meetings m ON m.id=r.meeting_id WHERE 1=1" + w, a),
+        ("documents", "SELECT COUNT(*) FROM documents x WHERE 1=1" + wg, ag),
+        ("works", "SELECT COUNT(*) FROM works x WHERE 1=1" + wg, ag),
+    ]
+    row = con.execute("SELECT " + ", ".join(f"({q}) {k}" for k, q, _ in parts), tuple(v for _, _, args in parts for v in args)).fetchone()
+    totals = {k: int(row[k] or 0) for k, _, _ in parts}
     meetings = [dict(r) for r in con.execute(
         "SELECT m.id, m.kind, m.title, m.ward, m.starts_at, m.ends_at, m.quorum, g.name gp, g.block, g.district, "
         "(SELECT COUNT(*) FROM checkins c WHERE c.meeting_id=m.id) checkins, "
@@ -4273,13 +4340,16 @@ def ping():
 
 @app.get("/api/health")
 def health():
-    problem, counts = config_error(), None
+    problem, counts, db_ms = config_error(), None, None
     if not problem:
         try:
             ensure_ready()
             con = db.connect()
             try:
                 counts = location_counts(con)
+                t0 = time.perf_counter()
+                con.execute("SELECT 1").fetchone()
+                db_ms = round((time.perf_counter() - t0) * 1000, 1)
             finally:
                 con.close()
             if not counts["gram_panchayats"]:
@@ -4288,6 +4358,8 @@ def health():
             problem = f"Database error: {type(e).__name__}"
     return {"ok": problem is None, "database": "postgres" if db.IS_PG else "sqlite", "problem": problem,
             "database_variable": db.DATABASE_URL_SOURCE, "vercel_env": os.environ.get("VERCEL_ENV"),
+            # one round trip to the database, in ms: above ~30 ms the server and the database are probably in different regions
+            "db_roundtrip_ms": db_ms, "server_region": os.environ.get("VERCEL_REGION"),
             # names only (never values), to see which storage variables this deployment received
             "storage_variables": sorted(k for k in os.environ if any(w in k for w in ("DATABASE", "POSTGRES", "NEON", "PGHOST"))),
             "locations": counts, "pai_files": sorted(f.name for f in db.PAI_DIR.glob("pai_*.json.gz")),

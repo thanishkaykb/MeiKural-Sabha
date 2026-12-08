@@ -660,7 +660,15 @@ async function pgHome(v) {
 
 
 // ------------------------------------------------------------------ official figures (government publications bundled with the app; each names its source)
-async function offData() { const id = ME && ME.gp ? ME.gp.id : ""; return api("/api/official" + (id ? "?gp_id=" + id : "")); }
+const OFF_MEMO = {};  // official figures barely change: reuse them for 2 minutes instead of asking on every page
+async function offData() {
+  const id = ME && ME.gp ? ME.gp.id : "", k = "g" + id, m = OFF_MEMO[k];
+  if (m && Date.now() - m.t < 120000) return m.p;
+  const p = api("/api/official" + (id ? "?gp_id=" + id : ""));
+  OFF_MEMO[k] = { t: Date.now(), p };
+  p.catch(() => { delete OFF_MEMO[k]; });
+  return p;
+}
 const srcTag = (d, k) => { const x = d.sources[k]; return x ? `<p class="src">${t("source")}: ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(tv(x.title))}</a>` : esc(tv(x.title))} · ${esc(x.as_on)}</p>` : ""; };
 const pbars = (rows, col, mx) => `<div class="rows">${rows.map(([n, v]) => `<div class="r"><span>${esc(tv(n))}</span>${bar(mx ? 100 * v / mx : v, col)}<b>${num(v, 1)}%</b></div>`).join("")}</div>`;
 // National study on low Gram Sabha participation (NIRDPR for MoPR, 2026): Tamil Nadu next to India, then the national findings.
