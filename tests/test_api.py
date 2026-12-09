@@ -295,6 +295,9 @@ def test_grievance_full_lifecycle():
     assert cit.post(f"/api/grievances/{ref}/feedback", json={"rating": 2, "comment": "Water stopped again", "reopen": True}, headers=H).json()["status"] == "Reopened"
     q = o.get("/api/grievances", params={"scope": "all"}).json()
     assert q["counts"].get("Reopened") == 1
+    assert act(action="resolve", message="Valve replaced as well.").json()["status"] == "Resolved"
+    r = cit.post(f"/api/grievances/{ref}/feedback", json={"rating": 5, "comment": "Good now"}, headers=H)
+    assert r.status_code == 409 and "only once" in r.json()["detail"]  # feedback only once per grievance
     assert cit.get("/api/grievances", params={"scope": "all"}).status_code == 403
     # "Other" needs a description, which officials see
     assert cit.post("/api/grievances", data={"category": "Other", "subject": "Stray dogs", "details": "Many stray dogs near the school gate."}, headers=H).status_code == 422
