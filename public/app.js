@@ -3963,6 +3963,7 @@ async function pgSchemes(v, alive) {
    <div class="card mb"><div class="schbar"><input type="search" id="sq" placeholder="${esc(t("sch_search"))}" aria-label="${esc(t("sch_search"))}" value="${esc(SCH.q)}">
      <select id="sc" aria-label="${esc(t("category"))}"><option value="">${t("sch_all")} (${d.schemes.length})</option>${cats.map(c => `<option value="${esc(c)}"${c === SCH.cat ? " selected" : ""}>${catIcon(c)} ${esc(catName(c))}</option>`).join("")}</select>
      <select id="sl" aria-label="${esc(t("sch_f_level"))}"><option value="">${t("sch_lvl_all")}</option><option value="c"${SCH.lvl === "c" ? " selected" : ""}>${t("sch_central")}</option><option value="t"${SCH.lvl === "t" ? " selected" : ""}>${t("sch_tn")}</option></select></div>
+    <p class="hint mt">${t("category")}</p><div class="chips schips" id="scc" role="group" aria-label="${esc(t("category"))}"><button type="button" class="chip${SCH.cat ? "" : " on"}" data-c="">📋 ${t("sch_all")} <small></small></button>${cats.map(c => `<button type="button" class="chip${c === SCH.cat ? " on" : ""}" data-c="${esc(c)}" aria-pressed="${c === SCH.cat}">${catIcon(c)} ${esc(catName(c))} <small></small></button>`).join("")}</div>
     <p class="hint mt">${t("sch_for_who")}</p><div class="chips schips" id="sau"><button type="button" class="chip${SCH.aud ? "" : " on"}" data-a="">${t("sch_everyone")}</button>${auds.map(a => `<button type="button" class="chip${a === SCH.aud ? " on" : ""}" data-a="${a}">${SAUD_ICON[a]} ${esc(t("aud_" + a))}</button>`).join("")}<button type="button" class="chip fresh${SCH.fresh ? " on" : ""}" id="sfr">✨ ${t("sch_new_only")}</button></div>
     <p class="hint mt">${t("sch_verify", { d: `<span class="nwd">${esc(d.checked_on ? fDate(Date.parse(d.checked_on + "T12:00:00+05:30") / 1000) : "")}</span>` })} <a href="#schemes?tab=check">${t("sch_check_link")} →</a></p></div>
    ${off ? `<div class="mini mb"><button class="btn p" id="sadd" type="button">+ ${t("sch_add")}</button><button class="btn o" id="sapps" type="button">${t("sch_requests")}</button>${(d.hidden || []).length ? `<button class="btn o" id="shid" type="button">${t("sch_hidden")} (${d.hidden.length})</button>` : ""}</div>`
@@ -3978,14 +3979,22 @@ async function pgSchemes(v, alive) {
     const cc = SCH.cat; SCH.cat = ""; const base = d.schemes.filter(hit); SCH.cat = cc;
     $$("#sc option").forEach(o => { const n = o.value ? base.filter(s => s.category === o.value).length : base.length;
       o.textContent = (o.value ? catIcon(o.value) + " " + catName(o.value) : t("sch_all")) + " (" + n + ")"; });
+    // Category chips: one category at a time; the chosen one is highlighted and only its schemes are listed.
+    $$("#scc .chip").forEach(b => { const c = b.dataset.c, on = c === (SCH.cat || ""); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+      b.querySelector("small").textContent = "(" + (c ? base.filter(s => s.category === c).length : base.length) + ")"; });
+    $("#sc").value = SCH.cat || "";
     $("#scount").textContent = t("sch_count", { n: list.length });
-    $("#slist").innerHTML = cats.filter(c => list.some(s => s.category === c)).map(c => `<h2 class="sch-h">${catIcon(c)} ${esc(catName(c))}</h2><div class="sgrid" data-clamp="${SCH.cat || SCH.q ? 0 : 3}">${list.filter(s => s.category === c).map(s => schemeCard(s, mine)).join("")}</div>`).join("");
+    $("#slist").innerHTML = (SCH.cat ? `<button type="button" class="btn o sm mb" id="scall">← ${t("sch_all")}</button>` : "") + cats.filter(c => list.some(s => s.category === c)).map(c => `<h2 class="sch-h">${SCH.cat ? `${catIcon(c)} ${esc(catName(c))}` : `<a href="#schemes" class="sch-hl" data-c="${esc(c)}">${catIcon(c)} ${esc(catName(c))} <small>→</small></a>`}</h2><div class="sgrid" data-clamp="${SCH.cat || SCH.q ? 0 : 3}">${list.filter(s => s.category === c).map(s => schemeCard(s, mine)).join("")}</div>`).join("");
     $("#sempty").hidden = !!list.length;
     phoneClamp($("#slist"));
   };
   draw(); bindCards($("#slist"));
   let tm; $("#sq").addEventListener("input", e => { clearTimeout(tm); tm = setTimeout(() => { SCH.q = e.target.value; draw(); }, 150); });
   $("#sc").addEventListener("change", e => { SCH.cat = e.target.value; draw(); });
+  const pickCat = c => { SCH.cat = c; draw(); $("#scount").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  $("#scc").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) pickCat(b.dataset.c); });
+  $("#slist").addEventListener("click", e => { const h = e.target.closest(".sch-hl"); if (h) { e.preventDefault(); pickCat(h.dataset.c); return; }
+    if (e.target.closest("#scall")) pickCat(""); });
   $("#sl").addEventListener("change", e => { SCH.lvl = e.target.value; draw(); });
   $("#sau").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
     if (b.id === "sfr") { SCH.fresh = !SCH.fresh; b.classList.toggle("on", SCH.fresh); } else { SCH.aud = b.dataset.a; $$("#sau .chip[data-a]").forEach(x => x.classList.toggle("on", x === b)); } draw(); });
