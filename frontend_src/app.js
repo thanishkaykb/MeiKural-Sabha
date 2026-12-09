@@ -127,10 +127,10 @@ async function utRun() {
   if (!want.length || utBusy || !navigator.onLine) return;
   utBusy = true;
   let batch = [], size = 0;
-  for (const x of [...new Set(want)]) { if (batch.length >= 40 || (batch.length && size + x.length > 6000)) break; batch.push(x); size += x.length; }
+  for (const x of [...new Set(want)]) { if (batch.length >= 30 || (batch.length && size + x.length > 9000)) break; batch.push(x); size += x.length; }
   const fail = x => { const f = F[x] || { n: 0 }; f.n++; f.at = Date.now() + 4000 * 2 ** f.n; F[x] = f; };
   try {
-    const r = await api("/api/translate", { method: "POST", body: { texts: batch, to: l }, timeout: 45000 });
+    const r = await api("/api/translate", { method: "POST", body: { texts: batch, to: l }, timeout: 55000 });
     batch.forEach((x, i) => { const y = String((r.texts || [])[i] || "").trim(); if (y && y !== x.trim()) { C[x] = y; delete F[x]; } else { delete C[x]; fail(x); } });
     const keys = Object.keys(C); if (keys.length > 1500) keys.slice(0, keys.length - 1500).forEach(k => delete C[k]);
     store.set("sp_ut_" + l, C);
@@ -1160,7 +1160,7 @@ async function pgGrievance(v, alive) {
 async function grievanceDetail(v, ref, alive) {
   let d; try { d = await api("/api/grievances/" + encodeURIComponent(ref)); } catch (e) { SELGRV = null; store.set("sp_selgrv", null); throw e; } if (!alive()) return;
   const g = d.grievance, M = d.messages;
-  const kindTxt = m => ({ status: t("gs_" + (m.body || "Submitted")), accept: t("act_accept"), reject: t("act_reject"), progress: t("act_progress") + (m.meta.progress != null ? ` – ${m.meta.progress}%` : ""), funding: t("act_funding") + (m.meta.amount != null ? ` – ${rupees(m.meta.amount)} (${esc(m.meta.source || "")})` : ""), assign: t("act_assign") + (m.meta.assigned_to ? " – " + esc(asg(m.meta.assigned_to)) : ""), resolve: t("act_resolve"), note: t("act_note"), message: "", feedback: t("feedback") + (m.meta.rating ? " " + "★".repeat(m.meta.rating) : ""), reopen: t("reopened") }[m.kind] || m.kind);
+  const kindTxt = m => ({ status: t("gs_" + (m.body || "Submitted")), accept: t("act_accept"), reject: t("act_reject"), progress: t("act_progress") + (m.meta.progress != null ? ` – ${m.meta.progress}%` : ""), funding: t("act_funding") + (m.meta.amount != null ? ` – ${rupees(m.meta.amount)} (${ut(m.meta.source || "")})` : ""), assign: t("act_assign") + (m.meta.assigned_to ? " – " + esc(asg(m.meta.assigned_to)) : ""), resolve: t("act_resolve"), note: t("act_note"), message: "", feedback: t("feedback") + (m.meta.rating ? " " + "★".repeat(m.meta.rating) : ""), reopen: t("reopened") }[m.kind] || m.kind);
   const canDel = d.is_owner && g.delete_until && Date.now() / 1000 < g.delete_until;
   v.innerHTML = page({ ut: g.subject }, `${g.ref} · ${catTxt(g)}`, `<p class="mini"><button class="btn o sm" id="back" type="button">← ${t("back")}</button>${d.is_owner ? `<button class="btn p sm" id="another" type="button">+ ${t("raise_another")}</button>` : ""}${canDel ? `<button class="btn o sm danger" id="gdel" type="button">${t("delete_grievance")} <span id="gdelt"></span></button>` : ""}${ME.role === "admin" && !d.is_owner ? `<button class="btn o sm danger" id="gadel" type="button">🗑 ${t("adm_delete_grv")}</button>` : ""}</p>
     ${d.can_manage ? `<div class="card mb"><h3>${t("take_action")}</h3><div class="tabs inline" id="acts">${["accept", "reject", "progress", "funding", "assign", "resolve", "note"].map((a, i) => `<button data-a="${a}" aria-selected="${i === 0}">${t("act_" + a)}</button>`).join("")}</div><form id="af" class="mt"></form></div>` : ""}
@@ -1168,7 +1168,7 @@ async function grievanceDetail(v, ref, alive) {
     <div class="g2"><div class="card"><div class="mini">${pill(gstCls(g.status), t("gs_" + g.status))} ${g.private ? pill("w", "🔒 " + t("private")) : ""}</div>
       <div class="rows mt"><div class="r"><span>${t("progress")}</span>${bar(g.progress, "var(--ok)")}<b>${g.progress}%</b></div></div>
       <dl class="dl mt"><dt>${t("raised_on")}</dt><dd>${esc(fDT(g.created_at))}</dd>${g.owner ? `<dt>${t("citizen")}</dt><dd>${esc(g.owner)} · ${tel(g.owner_mobile)}</dd>` : ""}<dt>${t("assigned_to")}</dt><dd><b>${esc(asg(g.assigned_to) || t("not_assigned"))}</b></dd><dt>${t("expected_by")}</dt><dd><b>${g.expected_date ? esc(fDate(new Date(g.expected_date + "T17:00:00+05:30").getTime() / 1000)) : ""}</b></dd>
-       <dt>${t("funding")}</dt><dd>${g.funding_amount != null ? `${rupees(g.funding_amount)} · ${esc(g.funding_source)}${g.funding_date ? " · " + esc(g.funding_date) : ""}` : `<span class="muted">${t("funding_pending")}</span>`}</dd></dl>
+       <dt>${t("funding")}</dt><dd>${g.funding_amount != null ? `${rupees(g.funding_amount)} · ${ut(g.funding_source)}${g.funding_date ? " · " + esc(g.funding_date) : ""}` : `<span class="muted">${t("funding_pending")}</span>`}</dd></dl>
       ${g.lat != null ? `<h4>${t("location")}</h4>${mapBox(g.lat, g.lng)}` : ""}<dl class="dl mt">${g.rating ? `<dt>${t("feedback")}</dt><dd><span class="stars">${"★".repeat(g.rating)}</span> ${ut(g.feedback)}</dd>` : ""}</dl>
       <h4>${t("details")}</h4><p class="pre">${ut(g.details)}</p>${g.has_photo ? `<img class="gimg" id="gimg" alt="${esc(t("photo"))}">` : ""}</div>
      <div class="card"><h3>${t("updates")}</h3><ul class="timeline thread">${M.map(m => `<li class="${m.author_role}${m.internal ? " internal" : ""}"><b>${esc(m.author || "")}</b> <small class="muted">${t("role_" + (m.author_role === "official" ? "official" : "citizen"))} · ${esc(fDT(m.at))}</small>${kindTxt(m) ? `<div class="kind">${kindTxt(m)}${m.internal ? " · " + t("internal_only") : ""}</div>` : ""}${m.body && m.kind !== "status" ? `<div class="pre">${ut(m.body)}</div>` : ""}${m.meta.expected_date ? `<small>${t("expected_by")}: ${esc(m.meta.expected_date)}</small>` : ""}</li>`).join("")}</ul>

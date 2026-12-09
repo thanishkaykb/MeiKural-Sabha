@@ -622,20 +622,24 @@ def test_cross_site_writes_and_huge_bodies_are_refused():
     assert c.get("/api/ping").json()["ok"] is True
 
 
+DEVA = {"hi": "अनुवाद", "ta": "மொழிபெயர்ப்பு"}
+
+
 def test_translate_any_text_is_cached(monkeypatch):
     calls = []
 
     def fake(text, lang):
         calls.append(text)
-        return f"[{lang}] {text}"
-    monkeypatch.setattr(main, "_google_tr", fake)
+        return " ".join(DEVA[lang] for _ in text.split())
+    monkeypatch.setattr(main, "UT_ENGINES", [("google", fake)])
+    monkeypatch.setattr(main, "_UT_DOWN", {})
     c = C()
     texts = ["Your grievance has been accepted.", "குடிநீர் வரவில்லை", "Your grievance has been accepted."]
     r = c.post("/api/translate", json={"texts": texts, "to": "hi"}, headers=H)
-    assert r.status_code == 200 and r.json()["texts"][0] == "[hi] Your grievance has been accepted." and r.json()["texts"][2] == r.json()["texts"][0]
+    assert r.status_code == 200 and r.json()["texts"][0] == "अनुवाद अनुवाद अनुवाद अनुवाद अनुवाद" and r.json()["texts"][2] == r.json()["texts"][0]
     assert len(calls) == 2  # each distinct text once
     r = c.post("/api/translate", json={"texts": texts[:1], "to": "hi"}, headers=H)
-    assert r.json()["texts"][0].startswith("[hi]") and len(calls) == 2  # second time from the database
+    assert r.json()["texts"][0].startswith("अनुवाद") and len(calls) == 2  # second time from the database
     assert c.post("/api/translate", json={"texts": ["x"], "to": "xx"}, headers=H).status_code == 422
     assert c.post("/api/translate", json={"texts": ["a" * 4000] * 4, "to": "ta"}, headers=H).status_code == 413
 
@@ -643,19 +647,46 @@ def test_translate_any_text_is_cached(monkeypatch):
 def test_failed_translation_is_not_kept_and_is_retried(monkeypatch):
     state = {"down": True}
 
-    def fake(text, lang):
+    def first(text, lang):
         if state["down"]:
             raise RuntimeError("429")
-        return f"[{lang}] {text}"
-    monkeypatch.setattr(main, "_google_tr", fake)
-    monkeypatch.setattr(main.time, "sleep", lambda s: None)
-    monkeypatch.setattr(main, "_ai_tr", lambda texts, lang, until: {})
-    monkeypatch.setattr(main, "_mymemory_tr", lambda texts, lang, until: {})
+        return " ".join(DEVA[lang] for _ in text.split())
+    monkeypatch.setattr(main, "UT_ENGINES", [("google", first), ("echo", lambda text, lang: text), ("english", lambda text, lang: "Translated: " + text)])
+    monkeypatch.setattr(main, "_UT_DOWN", {})
     c = C()
     t = "Good Service. The water supply was restored."
     assert c.post("/api/translate", json={"texts": [t], "to": "ta"}, headers=H).json()["texts"] == [t]  # shown as typed for now
     state["down"] = False
-    assert c.post("/api/translate", json={"texts": [t], "to": "ta"}, headers=H).json()["texts"] == ["[ta] " + t]  # not stuck in English
+    main._UT_DOWN.clear()
+    assert c.post("/api/translate", json={"texts": [t], "to": "ta"}, headers=H).json()["texts"] == [" ".join(["மொழிபெயர்ப்பு"] * 7)]  # not stuck in English
+
+
+def test_old_english_for_english_translation_is_dropped(monkeypatch):
+    import hashlib as _h
+    t = "Amount has been received."
+    monkeypatch.setattr(main, "UT_ENGINES", [("google", lambda text, lang: "தொகை பெறப்பட்டது.")])
+    monkeypatch.setattr(main, "_UT_DOWN", {})
+    c = C()
+    con = main.db.connect()
+    con.execute("INSERT OR IGNORE INTO text_tr(lang,src_hash,text) VALUES(?,?,?)", ("ta", _h.sha1(("auto:" + t).encode()).hexdigest(), t))
+    con.close()
+    assert c.post("/api/translate", json={"texts": [t], "to": "ta"}, headers=H).json()["texts"] == ["தொகை பெறப்பட்டது."]
+
+
+def test_one_slow_long_text_does_not_hold_back_the_others(monkeypatch):
+    import time as _t
+
+    def slow(text, lang):
+        if len(text) > 100:
+            _t.sleep(1.5)
+        return " ".join(DEVA[lang] for _ in text.split())
+    monkeypatch.setattr(main, "UT_ENGINES", [("google", slow)])
+    monkeypatch.setattr(main, "_UT_DOWN", {})
+    c = C()
+    texts = ["Residents of our street have been facing an irregular drinking water supply. " * 3] + [f"Update number {i} done." for i in range(8)]
+    t0 = _t.time()
+    out = c.post("/api/translate", json={"texts": texts, "to": "ta"}, headers=H).json()["texts"]
+    assert all(x.startswith("மொழிபெயர்ப்பு") for x in out) and _t.time() - t0 < 3  # all at the same time, not one after another
 
 
 def test_bell_gathers_alerts_and_marks_them_read():

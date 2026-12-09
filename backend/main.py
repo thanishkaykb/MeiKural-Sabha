@@ -3917,116 +3917,156 @@ UT_NAMES = {"en": "English", "ta": "Tamil", "hi": "Hindi", "te": "Telugu", "kn":
             "mr": "Marathi", "gu": "Gujarati", "pa": "Punjabi", "or": "Odia", "ur": "Urdu"}
 
 
+UT_SCRIPTS = {"ta": re.compile(r"[\u0B80-\u0BFF]"), "hi": re.compile(r"[\u0900-\u097F]"), "te": re.compile(r"[\u0C00-\u0C7F]"),
+              "kn": re.compile(r"[\u0C80-\u0CFF]"), "ml": re.compile(r"[\u0D00-\u0D7F]"), "bn": re.compile(r"[\u0980-\u09FF]"),
+              "gu": re.compile(r"[\u0A80-\u0AFF]"), "pa": re.compile(r"[\u0A00-\u0A7F]"), "or": re.compile(r"[\u0B00-\u0B7F]"),
+              "ur": re.compile(r"[\u0600-\u06FF]")}
+_UT_DOWN = {}  # engine -> time until which it is skipped (it refused or timed out a moment ago)
+_UT_ERR = {}   # engine -> last error, for the administrator's translation check
+
+
+def _ut_src(t):
+    """The script a text is written in ('en' for Latin)."""
+    return next((k for k, rx in UT_SCRIPTS.items() if rx.search(t)), "en")
+
+
+def _ut_trip(name, e, secs=120):
+    _UT_DOWN[name] = time.time() + secs
+    _UT_ERR[name] = f"{type(e).__name__}: {str(e)[:160]}"
+    print(f"[translate] {name}: {_UT_ERR[name]}", flush=True)
+
+
+def _gtx_tr(text, lang):
+    """Google's public translate endpoint (translate.googleapis.com, client=gtx): fast, any source language, long texts
+    by POST. Different from the page deep-translator reads, so one being refused does not stop the other."""
+    import requests
+    r = requests.post("https://translate.googleapis.com/translate_a/single", params={"client": "gtx", "sl": "auto", "tl": lang, "dt": "t"},
+                      data={"q": text}, timeout=12, headers={"User-Agent": "Mozilla/5.0"})
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    j = r.json()
+    return "".join(seg[0] for seg in (j[0] or []) if seg and seg[0])
+
+
 def _google_tr(text, lang):
     from deep_translator import GoogleTranslator
     return GoogleTranslator(source="auto", target=lang).translate(text) or ""
 
 
-def _google_tr_retry(text, lang):
-    """Google's free translator, with one more try after a short pause (it refuses bursts now and then)."""
-    try:
-        return _google_tr(text, lang)
-    except Exception as e:
-        print(f"[translate] google: {type(e).__name__}, trying again", flush=True)
-        time.sleep(0.8)
-        return _google_tr(text, lang)
+def _sarvam_tr(text, lang):
+    """Sarvam (made for Indian languages), only when SARVAM_API_KEY is set."""
+    from health_reportmate.services import translate as _tr
+    if not os.environ.get("SARVAM_API_KEY", "").strip() or lang not in _tr.LANGUAGES:
+        return ""
+    src = _ut_src(text)
+    return _tr._sarvam([text[:1000]], lang, src if src in _tr.LANGUAGES else "auto")[0] or ""
 
 
-def _ai_tr(texts, lang, until):
-    """The AI (Gemini) for texts Google could not do, a few at a time so a long reply is never cut off half way
-    (Indian scripts take several times more space than English). Returns {text: translation}."""
+def _ai_one(text, lang, until):
+    """The AI (Gemini), one text at a time, plain text back (no JSON to get cut off)."""
     from health_reportmate.services import llm
     if llm.provider() != "gemini":
-        return {}
-    done, batch, size = {}, [], 0
-    batches = []
-    for t in texts:
-        if batch and (len(batch) >= 8 or size + len(t) > 1500):
-            batches.append(batch); batch, size = [], 0
-        batch.append(t); size += len(t)
-    if batch:
-        batches.append(batch)
-    for b in batches:
-        if time.time() > until:  # the page is waiting: the rest is tried on its next request
-            break
-        try:
-            raw = llm.gemini_generate([{"role": "user", "parts": [{"text":
-                f"Translate each item of this JSON list into {UT_NAMES[lang]} ({UT_NAMES[lang]} script). Keep names, numbers, "
-                "dates and reference codes as they are. Reply with only a JSON list of the same length.\n" + json.dumps(b, ensure_ascii=False)}]}],
-                max_tokens=8192, temperature=0, json_mode=True, thinking_level="low", fast=True, timeout=15)
-            arr = json.loads(raw[raw.find("["): raw.rfind("]") + 1])
-            if isinstance(arr, list) and len(arr) == len(b):
-                done.update({s: str(d) for s, d in zip(b, arr) if str(d).strip()})
-        except Exception as e:
-            print(f"[translate] ai: {type(e).__name__}", flush=True)
-    return done
+        return ""
+    return llm.gemini_generate([{"role": "user", "parts": [{"text":
+        f"Translate the text below into {UT_NAMES[lang]}, in {UT_NAMES[lang]} script, in simple everyday words. Keep person names, "
+        "place names, numbers, dates, amounts and reference codes as they are. Reply with the translation only.\n\n" + text}]}],
+        max_tokens=8192, temperature=0, thinking_level="low", fast=True, timeout=25, deadline=until).strip()
 
 
-def _mymemory_tr(texts, lang, until):
-    """Last resort, free: MyMemory (English or the text's own script to `lang`). Returns {text: translation}."""
+def _mymemory_tr(text, lang):
+    """Free MyMemory, last of all (small daily allowance)."""
     from health_reportmate.services import translate as _tr
-    done = {}
-    for t in texts[:10]:
-        if time.time() > until:
+    src = _ut_src(text)
+    if src == lang or (src == "hi" and lang == "mr"):
+        return ""
+    return _tr._mymemory([text], lang, src)[0] or ""
+
+
+UT_ENGINES = [("google", _gtx_tr), ("google-web", _google_tr), ("sarvam", _sarvam_tr), ("ai", None), ("mymemory", _mymemory_tr)]
+
+
+def _ut_good(src, dst, lang):
+    """A real translation: not empty, not the same text back, and (for a non-English target) mostly in that script."""
+    d = (dst or "").strip()
+    if not d or d == src.strip():
+        return False
+    rx = UT_SCRIPTS["hi" if lang == "mr" else lang] if lang != "en" else None
+    if rx is not None:  # names, amounts and codes may stay in English letters, but most of it must be in the chosen script
+        own, latin = len(rx.findall(d)), len(re.findall(r"[A-Za-z]", d))
+        return own > 0 and own * 3 >= latin
+    return True
+
+
+def _ut_translate_one(t, lang, until):
+    """One text through the engines in order, skipping any that failed a moment ago. Returns (translation or "", engine)."""
+    for name, fn in UT_ENGINES:
+        if time.time() > until - 2:
             break
-        src = next((k for k, rx in UT_SCRIPTS.items() if rx.search(t)), "en")
-        if src == lang or (src == "hi" and lang == "mr"):
+        if _UT_DOWN.get(name, 0) > time.time():
             continue
         try:
-            d = (_tr._mymemory([t], lang, src)[0] or "").strip()
-            if d and d != t.strip():
-                done[t] = d
+            d = _ai_one(t[:4500], lang, until) if name == "ai" else fn(t[:4500], lang)
         except Exception as e:
-            print(f"[translate] mymemory: {type(e).__name__}", flush=True)
-            break
-    return done
+            _ut_trip(name, e, 300 if name == "mymemory" else 90)
+            continue
+        if _ut_good(t, d, lang):
+            return d.strip(), name
+        _UT_ERR[name] = "gave back text that was not in the chosen language"
+    return "", ""
 
 
-UT_SCRIPTS = {"ta": re.compile(r"[\u0B80-\u0BFF]"), "hi": re.compile(r"[\u0900-\u097F]"), "te": re.compile(r"[\u0C00-\u0C7F]"),
-              "kn": re.compile(r"[\u0C80-\u0CFF]"), "ml": re.compile(r"[\u0D00-\u0D7F]"), "bn": re.compile(r"[\u0980-\u09FF]"),
-              "gu": re.compile(r"[\u0A80-\u0AFF]"), "pa": re.compile(r"[\u0A00-\u0A7F]"), "or": re.compile(r"[\u0B00-\u0B7F]"),
-              "ur": re.compile(r"[\u0600-\u06FF]")}
-
-
-def translate_any(con, texts, lang):
+def translate_any(con, texts, lang, budget=40):
     """[(text) ...] -> translations in `lang` (the text itself when it cannot be translated right now; the page tries
-    again later). Google's free translator, several at once; then the AI (Gemini), then MyMemory, for whatever is left.
-    Only real translations are kept, so a text that failed once is tried again next time."""
+    again later). Every text is tried at the same time through Google's public endpoint, then Google's web page, Sarvam,
+    the AI (Gemini) and MyMemory, within `budget` seconds. Only real translations (in the chosen script) are kept, and
+    an old saved "translation" that is the text itself is ignored and removed, so nothing stays stuck in English."""
     key = lambda t: hashlib.sha1(("auto:" + t).encode("utf-8")).hexdigest()  # noqa: E731
     uniq = [t for t in dict.fromkeys(texts) if t and t.strip()]
-    got = {}
+    got, bad = {}, []
     for i in range(0, len(uniq), 50):
         part = uniq[i:i + 50]
         for r in con.execute(f"SELECT src_hash, text FROM text_tr WHERE lang=? AND src_hash IN ({','.join('?' * len(part))})",
                              (lang, *[key(t) for t in part])).fetchall():
             got[r["src_hash"]] = r["text"]
-    out = {t: got[key(t)] for t in uniq if key(t) in got}
+    out = {}
+    for t in uniq:
+        if key(t) in got:
+            if _ut_good(t, got[key(t)], lang):
+                out[t] = got[key(t)]
+            else:
+                bad.append(key(t))
+    for k in bad:
+        con.execute("DELETE FROM text_tr WHERE lang=? AND src_hash=?", (lang, k))
     todo = [t for t in uniq if t not in out]
     if todo:
         from concurrent.futures import ThreadPoolExecutor
-        start = time.time()
-
-        def one(t):
-            try:
-                return t, _google_tr_retry(t[:4500], lang)
-            except Exception as e:
-                print(f"[translate] google: {type(e).__name__}", flush=True)
-                return t, ""
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            done = dict(ex.map(one, todo))
-        ok = lambda t: (done.get(t) or "").strip() and done[t].strip() != t.strip()  # noqa: E731
-        left = [t for t in todo if not ok(t)]
-        if left:
-            done.update(_ai_tr(left, lang, start + 14))
-            left = [t for t in left if not ok(t)]
-        if left:
-            done.update(_mymemory_tr(left, lang, start + 20))
-        for t in todo:
-            if ok(t):
-                d = done[t].strip()
+        until = time.time() + budget
+        with ThreadPoolExecutor(max_workers=min(10, len(todo))) as ex:
+            res = list(ex.map(lambda t: _ut_translate_one(t, lang, until), todo))
+        for t, (d, _) in zip(todo, res):
+            if d:
                 out[t] = d
                 con.execute("INSERT OR IGNORE INTO text_tr(lang,src_hash,text) VALUES(?,?,?)", (lang, key(t), d))
     return [out.get(t, t) for t in texts]
+
+
+@app.get("/api/admin/translate-check")
+def admin_translate_check(lang: str = "ta", user=Depends(admin)):
+    """For the administrator: which translators answer from the server right now, and the last error of each."""
+    if lang not in UT_LANGS or lang == "en":
+        raise HTTPException(422, "Unknown language.")
+    sample = "The repair work on the drinking water pipeline is nearing completion. Thank you for your patience."
+    rows = []
+    for name, fn in UT_ENGINES:
+        t0 = time.time()
+        try:
+            d = _ai_one(sample, lang, time.time() + 25) if name == "ai" else fn(sample, lang)
+            ok = _ut_good(sample, d, lang)
+            rows.append({"engine": name, "ok": ok, "ms": int((time.time() - t0) * 1000), "text": (d or "")[:200],
+                         "error": "" if ok else "not translated"})
+        except Exception as e:
+            rows.append({"engine": name, "ok": False, "ms": int((time.time() - t0) * 1000), "text": "", "error": f"{type(e).__name__}: {str(e)[:160]}"})
+    return {"lang": lang, "engines": rows, "last_errors": _UT_ERR}
 
 
 class TranslateIn(BaseModel):
