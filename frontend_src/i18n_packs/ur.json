@@ -595,5 +595,8 @@
 "adm_st_sms_bad": "SMS بھیجنا سیٹ نہیں ہے (Vercel میں SMSGATE_USERNAME, SMSGATE_PASSWORD شامل کریں، پھر Redeploy کریں)",
 "nt_sms_skipped": "{n} SMS نہیں بھیجے گئے: آج کی {m} SMS کی حد پوری ہو گئی۔ کل دوبارہ بھیجیں۔",
 "light_mode": "لائٹ موڈ",
-"dark_mode": "ڈارک موڈ"
+"dark_mode": "ڈارک موڈ",
+"scat_fish": "ماہی پروری اور مویشی پروری",
+"scat_social": "درج فہرست ذاتیں/قبائل، پسماندہ طبقات اور اقلیتیں",
+"scat_village": "دیہی ترقی"
 }

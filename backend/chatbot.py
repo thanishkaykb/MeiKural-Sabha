@@ -620,9 +620,12 @@ def scheme_hits(rows, text, n=4, loose=False):
         got = [w for w in words if re.search(r"\b" + re.escape(w), hay)]
         sc = sum(3 if re.search(r"\b" + re.escape(w), norm(r["name"])) else 1 for w in got)
         if sc and (loose or sc >= 3 or len(got) >= 2):
-            scored.append((sc, r))
-    scored.sort(key=lambda x: -x[0])
-    return [r for _, r in scored[:n]]
+            aud = sum(1 for w in got if w in (r["audience"] or "").split())
+            scored.append((sc, aud, r))
+    # Equal scores: schemes meant for the asker first ("farmer" in the audience), then the older, better-known schemes
+    # (the bundled list starts with the flagship ones), so a long list doesn't push PM-KISAN out for "farmer".
+    scored.sort(key=lambda x: (-x[0], -x[1], x[2]["id"]))
+    return [x[2] for x in scored[:n]]
 
 
 def scheme_card(r):
