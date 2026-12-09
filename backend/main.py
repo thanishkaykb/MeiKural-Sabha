@@ -3738,7 +3738,11 @@ def seed_schemes(con):
     except OSError:
         _schemes_seeded["done"] = True
         return
-    stamp = hashlib.sha256(raw).hexdigest()[:16]
+    try:  # the bundled translations are part of the version: a new translation file is loaded even if the list is unchanged
+        tr_raw = (db.PAI_DIR / "schemes_tr.json").read_bytes()
+    except OSError:
+        tr_raw = b""
+    stamp = hashlib.sha256(raw + tr_raw).hexdigest()[:16]
     row = con.execute("SELECT value FROM settings WHERE key='schemes_seed'").fetchone()
     if row and row["value"] == stamp:
         _schemes_seeded["done"] = True
@@ -3757,13 +3761,16 @@ def seed_schemes(con):
                         (x["slug"], *vals, now, now))
         elif old["updated_by"] is None:  # a newer version of a bundled scheme nobody here has edited: bring it up to date
             con.execute(f"UPDATE schemes SET {', '.join(k + '=?' for k in cols)}, updated_at=? WHERE id=?", (*vals, now, old["id"]))
-    try:  # translations made in advance, so scheme names, summaries and benefits show in every language without waiting
-        bundled = json.loads((db.PAI_DIR / "schemes_tr.json").read_text(encoding="utf-8"))
-        for lang, pairs in bundled.items():
-            for src, dst in pairs.items():
-                k = hashlib.sha1(src.encode("utf-8")).hexdigest()
-                con.execute("INSERT OR IGNORE INTO text_tr(lang,src_hash,text) VALUES(?,?,?)", (lang, k, dst))
-    except (OSError, ValueError):
+    try:  # translations made in advance, so scheme names, summaries and benefits show in every language without waiting.
+        # Checked by hand, so they replace any machine translation stored earlier. Many rows per query (fast on Neon).
+        bundled = json.loads(tr_raw.decode("utf-8")) if tr_raw else {}
+        rows = [(lang, hashlib.sha1(src.encode("utf-8")).hexdigest(), dst) for lang, pairs in bundled.items()
+                for src, dst in pairs.items() if src and dst]
+        for i in range(0, len(rows), 200):
+            part = rows[i:i + 200]
+            con.execute("INSERT INTO text_tr(lang,src_hash,text) VALUES " + ",".join(["(?,?,?)"] * len(part))
+                        + " ON CONFLICT(lang, src_hash) DO UPDATE SET text=excluded.text", [v for r in part for v in r])
+    except ValueError:
         pass
     con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('schemes_seed',?)", (stamp,))
     con.execute("UPDATE settings SET value=? WHERE key='schemes_seed'", (stamp,))
