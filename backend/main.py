@@ -3222,6 +3222,8 @@ def grievance_feedback(ref: str, body: GrievanceFeedbackIn, request: Request, us
         raise HTTPException(403, "Only the person who raised it can give feedback.")
     if g["status"] != "Resolved":
         raise HTTPException(409, "Feedback can be given once the grievance is resolved.")
+    if g["rating"]:  # YKB's rule (9 Dec 2026): feedback on a grievance can be given only once
+        raise HTTPException(409, "Feedback has already been given for this grievance. It can be given only once.")
     now = time.time()
     status = g["status"]
     if body.reopen:

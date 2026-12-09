@@ -3,12 +3,12 @@
 // Offline: pages and lists you opened before keep working without internet; changes you make offline are kept by the page
 // (IndexedDB) and sent when the connection comes back. Health records (/api/hrm/), sign-in, the chat assistant and live
 // attendance codes are never stored here.
-const VERSION = "305383ef77";
+const VERSION = "6cbe433969";
 const SHELL = "msabha-shell-" + VERSION;  // the page, its scripts, icons (replaced on every new version)
 const LANGS = "msabha-lang";              // language files (their address changes with their content)
 const API = "msabha-api";                 // last copy of each list or page of data, for offline use
 const FONTS = "msabha-fonts";             // Google fonts for the Indian scripts
-const PRECACHE = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png", "/i18n-base.js?v=e19955e908", "/app.js?v=0b98bb4d5e"];
+const PRECACHE = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png", "/i18n-base.js?v=e19955e908", "/app.js?v=52a60b8bd8"];
 const NO_CACHE_API = /^\/api\/(hrm\/|auth\/(?!me$)|chat|live-codes|checkin|ping|health$|reports\/|grievances\/[^/]+\/photo|photos\/)/;
 
 self.addEventListener("install", e => {
