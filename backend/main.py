@@ -3712,7 +3712,8 @@ def delete_shg(sid: int, request: Request, user=Depends(official), con=Depends(g
 # ---------------------------------------------------------------- government schemes (every login)
 SCHEME_CATEGORIES = ["Agriculture & farmers", "Housing, water & sanitation", "Health", "Women & children", "Education & scholarships",
                      "Jobs & skills", "Business & self-employment", "Pensions & social security", "Banking & insurance",
-                     "Food & ration", "Energy & LPG", "Persons with disabilities", "Other"]
+                     "Food & ration", "Energy & LPG", "Persons with disabilities", "Fisheries & animal husbandry",
+                     "SC/ST, backward classes & minorities", "Village development", "Other"]
 SCHEME_FIELDS = ("name", "category", "level", "department", "summary", "benefits", "eligibility", "documents", "how_to_apply", "apply_url",
                  "source_url", "tags", "benefit", "audience", "status", "updated_on")
 SCHEME_STATUSES = ["open", "automatic", "announced", "closed"]

@@ -3842,8 +3842,9 @@ async function pgAdmin(v, alive) {
 // Officials and the administrator add, edit, hide and restore schemes; villagers can ask the Panchayat for help applying.
 const SCAT = { "Agriculture & farmers": "agri", "Housing, water & sanitation": "house", "Health": "health", "Women & children": "women",
   "Education & scholarships": "edu", "Jobs & skills": "jobs", "Business & self-employment": "biz", "Pensions & social security": "pension",
-  "Banking & insurance": "bank", "Food & ration": "food", "Energy & LPG": "energy", "Persons with disabilities": "pwd", "Other": "other" };
-const SCAT_ICON = { agri: "🌾", house: "🏠", health: "🏥", women: "👩‍👧", edu: "🎓", jobs: "🛠️", biz: "💼", pension: "👴", bank: "🏦", food: "🍚", energy: "⚡", pwd: "♿", other: "📌" };
+  "Banking & insurance": "bank", "Food & ration": "food", "Energy & LPG": "energy", "Persons with disabilities": "pwd",
+  "Fisheries & animal husbandry": "fish", "SC/ST, backward classes & minorities": "social", "Village development": "village", "Other": "other" };
+const SCAT_ICON = { agri: "🌾", house: "🏠", health: "🏥", women: "👩‍👧", edu: "🎓", jobs: "🛠️", biz: "💼", pension: "👴", bank: "🏦", food: "🍚", energy: "⚡", pwd: "♿", fish: "🐟", social: "🤝", village: "🏘️", other: "📌" };
 const catName = c => SCAT[c] ? t("scat_" + SCAT[c]) : c;
 const catIcon = c => SCAT_ICON[SCAT[c]] || "📌";
 const levelName = l => l === "Central" ? t("sch_central") : l === "Tamil Nadu" ? t("sch_tn") : l === "Central + Tamil Nadu" ? t("sch_central_tn") : l === "Panchayat" ? t("sch_local") : l;
