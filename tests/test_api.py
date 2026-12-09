@@ -512,7 +512,7 @@ def test_schemes_notices_photo_check_and_admin_tools():
     # schemes: seeded list, open to everyone, categories and details with a way to apply
     s = C().get("/api/schemes").json()
     assert len(s["schemes"]) >= 40 and not s["can_edit"]
-    kisan = next(x for x in s["schemes"] if x["name"].startswith("PM-KISAN"))
+    kisan = next(x for x in s["schemes"] if "(PM-KISAN)" in x["name"])
     d = C().get(f"/api/schemes/{kisan['id']}").json()
     assert d["benefits"] and d["apply_url"].startswith("https://")
     body = {"name": "Village goat grant", "category": s["schemes"][0]["category"], "summary": "Two goats for widowed women of the village.",
@@ -566,7 +566,7 @@ def test_scheme_rules_status_and_audience():
     for x in s["schemes"]:
         assert x["benefit"] and x["status"] in s["statuses"] and isinstance(x["rules"], dict), x["name"]
     assert any(x["updated_on"] >= "2025-01" for x in s["schemes"])  # latest schemes are marked new
-    kisan = next(x for x in s["schemes"] if x["name"].startswith("PM-KISAN"))
+    kisan = next(x for x in s["schemes"] if "(PM-KISAN)" in x["name"])
     assert "farmer" in kisan["audience"].split()
     gp = a_gp(C(), 16)
     o = official(gp, "9876500190")

@@ -1167,5 +1167,8 @@
 "adm_st_sms_bad": "SMS পাঠানো সেট করা নেই (Vercel-এ SMSGATE_USERNAME, SMSGATE_PASSWORD যোগ করুন, তারপর Redeploy করুন)",
 "nt_sms_skipped": "{n}টি SMS পাঠানো হয়নি: আজকের {m}টি SMS-এর সীমা পূর্ণ। আগামীকাল আবার পাঠান।",
 "light_mode": "লাইট মোড",
-"dark_mode": "ডার্ক মোড"
+"dark_mode": "ডার্ক মোড",
+"scat_fish": "মৎস্য ও প্রাণিসম্পদ",
+"scat_social": "তফসিলি জাতি/উপজাতি, অনগ্রসর শ্রেণি ও সংখ্যালঘু",
+"scat_village": "গ্রাম উন্নয়ন"
 }
